@@ -1,4 +1,5 @@
 #include <arc/project/runtime_application.h>
+#include <arc/project/runtime_scene_control.h>
 
 #include <arc/assets/assets.h>
 #include <arc/assets/package_artifact_reader.h>
@@ -25,7 +26,9 @@ project_error failure(project_error_code code, std::string field, std::string me
 
 using scene_result = core::result<packaged_scene_payload, project_error>;
 
-scene_result read_scene(runtime_catalog_session& session, assets::asset_guid guid)
+} // namespace
+
+scene_result read_packaged_scene(runtime_catalog_session& session, assets::asset_guid guid)
 {
     const auto record = session.catalog().database().query(guid, assets::asset_types::scene);
     if (!record)
@@ -77,8 +80,6 @@ scene_result read_scene(runtime_catalog_session& session, assets::asset_guid gui
                     assets::to_string(guid)));
 }
 
-} // namespace
-
 packaged_runtime_startup_error::packaged_runtime_startup_error(project_error error)
     : std::runtime_error(error.message), error_(std::move(error))
 {
@@ -106,6 +107,7 @@ framework::application_config packaged_runtime_application::configure() const
 
 void packaged_runtime_application::register_services(framework::runtime_service_registry& services)
 {
+    services.emplace<runtime_scene_control>();
     if (registrations_.services) registrations_.services(services);
 }
 
@@ -156,6 +158,7 @@ void packaged_runtime_application::register_worlds(framework::runtime_world_mana
                                    .presentation_enabled = role_ == runtime_launch_role::client &&
                                                            config_.simulation.presentation_enabled});
                 created.push_back(world.id());
+                scene.world = world.id();
                 if (!registrations_.materialize_scene)
                     throw packaged_runtime_startup_error(
                         failure(project_error_code::invalid_scene, "startupScenes",
@@ -236,7 +239,7 @@ packaged_application_result prepare_packaged_application(packaged_application_re
                     "Cooked catalog scene ordering or GUID does not match D0 at index " + std::to_string(index)));
         }
 
-        auto payload = read_scene(request.catalog, scenes[index]);
+        auto payload = read_packaged_scene(request.catalog, scenes[index]);
         if (!payload) return packaged_application_result::failure(std::move(payload).error());
         if (payload.value().bytes.size() > maximum_total_startup_bytes - total_bytes)
             return packaged_application_result::failure(

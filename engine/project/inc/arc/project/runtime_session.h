@@ -5,6 +5,7 @@
  */
 
 #include <arc/project/runtime_application.h>
+#include <arc/project/runtime_scene_control.h>
 #include <arc/assets/cook.h>
 #include <arc/jobs/jobs.h>
 
@@ -54,6 +55,21 @@ enum class packaged_runtime_state : std::uint8_t
 class packaged_runtime_session;
 using packaged_runtime_result = core::result<std::unique_ptr<packaged_runtime_session>, project_error>;
 using packaged_frame_result = core::result<framework::frame_time, project_error>;
+using scene_transition_outcome = core::result<framework::runtime_world_id, project_error>;
+
+/** Optional host-owned scene presentation transaction. prepare must leave the
+ * current presentation usable. commit/rollback release resources while both
+ * worlds still exist. The observer must outlive its attachment to the session. */
+class packaged_scene_presenter
+{
+public:
+    virtual ~packaged_scene_presenter() = default;
+    virtual project_status prepare(framework::runtime_world_id previous, framework::runtime_world& next,
+                                   const packaged_scene_payload& scene) = 0;
+    virtual void commit() noexcept = 0;
+    virtual void rollback() noexcept = 0;
+    virtual void release() noexcept = 0;
+};
 
 /**
  * Owns the D1.2 context, D1.3 catalog, D1.4 application and framework runtime.
@@ -92,7 +108,17 @@ public:
      */
     [[nodiscard]] std::uint64_t active_remote_generation() const noexcept;
 
-    /** Advance an explicit host-measured delta. No work is run while suspended. */
+    /** Replace one managed scene world transactionally on the host thread,
+     * outside advance/dispatch. Other startup worlds and process services survive.
+     * Entity handles are world-local: retain the returned world ID with them. */
+    [[nodiscard]] scene_transition_outcome load_scene(framework::runtime_world_id world, assets::asset_guid scene);
+    [[nodiscard]] scene_transition_outcome restart_scene(framework::runtime_world_id world);
+    /** Attach once after presenter initialization; detach before destroying it. */
+    bool attach_presenter(packaged_scene_presenter& presenter) noexcept;
+    void detach_presenter(packaged_scene_presenter& presenter) noexcept;
+
+    /** Advance a host-measured delta. Suspension skips simulation but still
+     * processes queued scene transitions at the host boundary. */
     [[nodiscard]] packaged_frame_result advance(double delta_seconds);
     /** Forward ordinary platform-neutral events, including close_requested. */
     [[nodiscard]] project_status dispatch(const framework::event& event);
@@ -117,6 +143,8 @@ private:
 
     [[nodiscard]] project_status check_active() const;
     void update_pause_state();
+    void process_scene_request();
+    project_status activate_startup_scenes();
 
     runtime_boot_context boot_;
     std::unique_ptr<assets::derived_data_cache> remote_cache_;
@@ -128,6 +156,8 @@ private:
     bool host_paused_{};
     bool surface_unavailable_{};
     bool stopped_{};
+    bool in_callback_{};
+    packaged_scene_presenter* presenter_{};
 };
 
 /**

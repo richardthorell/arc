@@ -78,14 +78,73 @@ Failure never launches a retained older publication. Baseline activation failure
 also stops an already launched process. Profile selection, Shipping exclusions
 and local viewport Play are unchanged.
 
+## Scene lifetime (LOCAL-4)
+
+`packaged_runtime_session::load_scene(world, asset)` replaces one managed scene
+world, and `restart_scene(world)` reloads its original cooked asset. Both run at
+a host frame boundary. They retain the process, window, mounted catalog and
+process services. Multiple startup worlds remain supported; replacing one does
+not remove the others. The returned world ID replaces the old ID.
+
+Gameplay systems request the same operation through the runtime service:
+
+```cpp
+#include <arc/project/runtime_scene_control.h>
+
+auto* scenes = static_cast<arc::project::runtime_scene_control*>(
+    context.services()->find_service(arc::project::runtime_scene_control_id));
+const auto request = scenes->restart({context.world_id()});
+```
+
+Only one request can be pending or executing; a zero ID means the request was
+not accepted. The next host advance processes it, including while paused.
+`last_result()` reports the request ID, replacement world ID or a recoverable
+error. Scene reads, materialization, system schedule validation, activation and
+presenter preparation finish before the old world is stopped. Failed preparation
+destroys the candidate and retains the current scene. Replacement is currently
+restricted to offline packaged sessions, without an active Live Play baseline.
+
+Install project systems in `materialize_scene`. The optional `activate_scene`
+registration runs after the world's systems start and before its first frame;
+it receives the shared runtime for input and service access. Register jobs with
+`world.track_job()` and cleanup for input contexts/subscriptions with
+`world.on_stop()`. Stop requests cancellation and joins tracked jobs, then runs
+cleanup once in reverse order while entities and services still exist. Cleanup
+callbacks must not throw or register more work. Use a unique input context name
+per world, and `input_player::remove_context()` to release it. Process services
+remain alive; their scene subscriptions must participate in this explicit scope.
+
+Retained entity references should use `framework::runtime_entity`, which pairs
+the world ID with its world-local ECS handle. `worlds().alive(reference)` rejects
+references to a replaced world even if the new ECS reuses the same entity index.
+Old world snapshots are released on destruction.
+
+The Windows presenter stages replacement resources and rebinds before the next
+draw. Teardown releases meshes, textures, materials, GPU Scene instances and
+temporal camera history. Material destruction uses deferred Vulkan retirement
+for in-flight consumers. This is scene replacement, not the asynchronous bundle
+mount/prefetch/unload system described by issue #992.
+
+## Packaged GPU acceptance
+
+Add `--render --timeout 180` to the external SDK acceptance command to run the
+opt-in `--ci-scene-smoke` client path. It captures color and object IDs, requires
+visible geometry, moves a mesh and checks both color and geometry changes,
+restarts the scene twelve times in the same runtime, and verifies a rendered
+960×540 frame after minimizing, restoring and resizing the window. PPM frames
+and a separate GPU result are retained under `rendered/captures/`. Ordinary
+launches do not run the smoke driver. This check requires a Vulkan-capable
+Windows desktop and is separate from the portable CPU tests.
+
 ## Evidence limits and next work
 
 `--ci-smoke-step` exercises the real packaged bootstrap and one simulation tick
 without opening a window. CPU success is **not rendered-frame evidence**. The
-result deliberately records `renderedFramesVerified: false`.
+result records `renderedFramesVerified: false` unless the separate `--render`
+acceptance also passes.
 
-Remaining acceptance includes Windows/Vulkan first-frame unsaved transforms,
-textured output and window recovery; in-process scene switch/restart with
-presenter ownership (LOCAL-4); and the later graphics, interaction, runtime UI,
-content and soak milestones. The native parity fixture is a starting point for
-those checks, not proof of a complete offline match.
+Remaining acceptance includes the editor's first-frame unsaved transform proof,
+an imported textured mesh and material instance, and the later graphics,
+interaction, runtime UI, content and soak milestones. The GPU fixture uses the
+Blank 3D primitive floor; it does not establish the full imported-material GFX-1
+acceptance or a complete offline match.

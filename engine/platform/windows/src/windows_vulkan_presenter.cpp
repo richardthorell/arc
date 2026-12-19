@@ -68,8 +68,9 @@ std::string windows_vulkan_presenter::initialize(void* native_window, project::p
     if (!native_window) return "Windows Vulkan presenter requires a native window";
     auto* runtime = session.runtime();
     if (!runtime || runtime->worlds().ordered_worlds().empty()) return "Packaged runtime has no startup world";
-    world_ = runtime->worlds().find(runtime->worlds().ordered_worlds().front());
-    if (!world_) return "Packaged runtime startup world is unavailable";
+    if (session.scenes().empty()) return "Packaged runtime has no presentation scene";
+    auto* world = runtime->worlds().find(session.scenes().front().world);
+    if (!world) return "Packaged runtime startup world is unavailable";
 
     render::vulkan::vulkan_backend_config backend_config;
     backend_config.instance_extensions = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME};
@@ -87,16 +88,29 @@ std::string windows_vulkan_presenter::initialize(void* native_window, project::p
                                           .high_dpi = true});
     renderer_->set_backend(std::move(created).value());
     session_ = &session;
-    return hydrate_scene();
+    active_.world = world->id();
+    if (auto error = hydrate_scene(*world, session.scenes().front(), active_); !error.empty())
+    {
+        shutdown();
+        return error;
+    }
+    if (!session.attach_presenter(*this))
+    {
+        shutdown();
+        return "Packaged runtime already has a scene presenter";
+    }
+    return {};
 }
 
-std::string windows_vulkan_presenter::hydrate_scene()
+std::string windows_vulkan_presenter::hydrate_scene(framework::runtime_world& world,
+                                                    const project::packaged_scene_payload& payload,
+                                                    scene_residency& resident)
 {
-    if (!renderer_ || !session_ || !world_) return "Windows Vulkan presenter is not initialized";
-    if (session_->scenes().empty() || session_->scenes().front().render_bindings.empty()) return {};
+    if (!renderer_ || !session_) return "Windows Vulkan presenter is not initialized";
+    if (payload.render_bindings.empty()) return {};
     auto* catalog = session_->catalog();
     if (!catalog) return "Packaged runtime catalog is unavailable";
-    auto decoded = project::decode_scene_render_resources(*catalog, session_->scenes().front().render_bindings);
+    auto decoded = project::decode_scene_render_resources(*catalog, payload.render_bindings);
     if (!decoded) return decoded.error();
 
     std::vector<scene::cooked_mesh_upload> meshes;
@@ -108,7 +122,7 @@ std::string windows_vulkan_presenter::hydrate_scene()
         for (auto& [guid, texture] : resource.textures)
             textures.push_back({.asset = guid, .texture = std::move(texture)});
     }
-    if (auto error = scene::hydrate_cooked_scene_textures(*renderer_, textures, texture_residency_); !error.empty())
+    if (auto error = scene::hydrate_cooked_scene_textures(*renderer_, textures, resident.textures); !error.empty())
         return error;
 
     for (auto& resource : decoded.value())
@@ -121,8 +135,8 @@ std::string windows_vulkan_presenter::hydrate_scene()
         if (!descriptor) return descriptor.error();
         if (!resource.material_textures) return "Cooked material has no texture binding manifest";
         std::vector<std::pair<assets::asset_guid, render::texture_handle>> resident;
-        resident.reserve(texture_residency_.size());
-        for (const auto& texture : texture_residency_)
+        resident.reserve(resident.textures.size());
+        for (const auto& texture : resident.textures)
             resident.emplace_back(texture.asset, texture.handle);
         auto bound =
             render::bind_cooked_material_textures(std::move(descriptor).value(), *resource.material_textures, resident);
@@ -141,11 +155,10 @@ std::string windows_vulkan_presenter::hydrate_scene()
                              .descriptor = std::move(bound).value()});
     }
 
-    if (auto error =
-            scene::hydrate_cooked_scene_materials(world_->entities(), *renderer_, materials, material_residency_);
+    if (auto error = scene::hydrate_cooked_scene_materials(world.entities(), *renderer_, materials, resident.materials);
         !error.empty())
         return error;
-    if (auto error = scene::hydrate_cooked_scene_meshes(world_->entities(), *renderer_, meshes, mesh_residency_);
+    if (auto error = scene::hydrate_cooked_scene_meshes(world.entities(), *renderer_, meshes, resident.meshes);
         !error.empty())
         return error;
 
@@ -167,24 +180,24 @@ std::string windows_vulkan_presenter::hydrate_scene()
                 checker.pixels[offset + 2u] = value;
                 checker.pixels[offset + 3u] = std::byte{255};
             }
-        primitive_texture_ = renderer_->create_texture(std::move(checker));
-        if (!primitive_texture_.valid()) return "Cannot create the runtime primitive checker texture";
+        resident.primitive_texture = renderer_->create_texture(std::move(checker));
+        if (!resident.primitive_texture.valid()) return "Cannot create the runtime primitive checker texture";
         render::material_descriptor material;
         material.name = "Default Runtime Primitive Material";
         material.base_color = math::vector4f::one;
-        material.base_color_texture = primitive_texture_;
+        material.base_color_texture = resident.primitive_texture;
         material.roughness = 0.62f;
-        primitive_material_ = renderer_->create_material(std::move(material));
-        if (!primitive_material_.valid()) return "Cannot create the runtime primitive material";
+        resident.primitive_material = renderer_->create_material(std::move(material));
+        if (!resident.primitive_material.valid()) return "Cannot create the runtime primitive material";
         for (const auto& resource : decoded.value())
         {
             if (!resource.procedural_primitive || resource.material) continue;
-            for (const auto entity : world_->entities().entities())
+            for (const auto entity : world.entities().entities())
             {
-                const auto* id = world_->entities().try_get<ecs::persistent_id_component>(entity);
+                const auto* id = world.entities().try_get<ecs::persistent_id_component>(entity);
                 if (!id || id->value != resource.entity) continue;
-                auto* mesh = world_->entities().try_get<scene::mesh_renderer_component>(entity);
-                if (mesh) mesh->material = primitive_material_;
+                auto* mesh = world.entities().try_get<scene::mesh_renderer_component>(entity);
+                if (mesh) mesh->material = resident.primitive_material;
                 break;
             }
         }
@@ -194,9 +207,11 @@ std::string windows_vulkan_presenter::hydrate_scene()
 
 std::string windows_vulkan_presenter::present(std::uint32_t width, std::uint32_t height, float delta_seconds)
 {
-    if (!renderer_ || !world_ || width == 0 || height == 0) return {};
+    if (!renderer_ || width == 0 || height == 0) return {};
+    auto* world = session_ && session_->runtime() ? session_->runtime()->worlds().find(active_.world) : nullptr;
+    if (!world) return "Packaged presentation world is unavailable";
     write_render_smoke_stage("extracting packaged scene frame");
-    const auto extracted = scene::render_scene(world_->entities(), *renderer_, width, height,
+    const auto extracted = scene::render_scene(world->entities(), *renderer_, width, height,
                                                render::render_mode::shaded, render::mesh_visualization_mode::standard,
                                                render::editor_overlay_mode::none, true, {}, delta_seconds);
     write_render_smoke_stage("submitting packaged scene frame");
@@ -229,23 +244,70 @@ std::string windows_vulkan_presenter::present(std::uint32_t width, std::uint32_t
     return {};
 }
 
+project::project_status windows_vulkan_presenter::prepare(framework::runtime_world_id previous,
+                                                          framework::runtime_world& next,
+                                                          const project::packaged_scene_payload& payload)
+{
+    rollback();
+    if (previous != active_.world) return project::project_status::success();
+    pending_.world = next.id();
+    if (auto error = hydrate_scene(next, payload, pending_); !error.empty())
+        return project::project_status::failure({.code = project::project_error_code::invalid_scene,
+                                                 .field = "scene.renderer",
+                                                 .message = std::move(error)});
+    return project::project_status::success();
+}
+
+void windows_vulkan_presenter::commit() noexcept
+{
+    if (!pending_.world.valid()) return;
+    release_scene(active_);
+    active_ = std::move(pending_);
+    pending_ = {};
+}
+
+void windows_vulkan_presenter::rollback() noexcept
+{
+    release_scene(pending_);
+}
+
+void windows_vulkan_presenter::release_scene(scene_residency& resident) noexcept
+{
+    auto* world = session_ && session_->runtime() ? session_->runtime()->worlds().find(resident.world) : nullptr;
+    if (renderer_)
+    {
+        if (world)
+        {
+            renderer_->release_world(static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(&world->entities())));
+            scene::release_cooked_scene_materials(world->entities(), *renderer_, resident.materials);
+            scene::release_cooked_scene_meshes(world->entities(), *renderer_, resident.meshes);
+        }
+        else
+        {
+            for (const auto& material : resident.materials)
+                static_cast<void>(renderer_->destroy_material(material.handle));
+            for (const auto& mesh : resident.meshes)
+                static_cast<void>(renderer_->destroy_mesh(mesh.mesh));
+        }
+        static_cast<void>(renderer_->destroy_material(resident.primitive_material));
+        static_cast<void>(renderer_->destroy_texture(resident.primitive_texture));
+        scene::release_cooked_scene_textures(*renderer_, resident.textures);
+    }
+    resident = {};
+}
+
+void windows_vulkan_presenter::release() noexcept
+{
+    rollback();
+    release_scene(active_);
+    session_ = nullptr;
+}
+
 void windows_vulkan_presenter::shutdown() noexcept
 {
-    // A failed session advance/dispatch destroys the runtime immediately.
-    // Renderer destruction still releases GPU resources when the ECS is gone.
-    if (world_ && session_ && session_->runtime())
-    {
-        scene::unbind_cooked_scene_materials(world_->entities(), material_residency_);
-        if (renderer_) scene::release_cooked_scene_meshes(world_->entities(), *renderer_, mesh_residency_);
-    }
-    if (renderer_) scene::release_cooked_scene_textures(*renderer_, texture_residency_);
+    if (session_) session_->detach_presenter(*this);
+    release();
     renderer_.reset();
-    material_residency_.clear();
-    mesh_residency_.clear();
-    texture_residency_.clear();
-    primitive_texture_ = {};
-    primitive_material_ = {};
-    world_ = nullptr;
     session_ = nullptr;
 }
 } // namespace arc::platform::windows
@@ -266,6 +328,15 @@ std::string windows_vulkan_presenter::present(std::uint32_t, std::uint32_t, floa
     return "Packaged Windows Vulkan renderer is unavailable";
 }
 
+project::project_status windows_vulkan_presenter::prepare(framework::runtime_world_id, framework::runtime_world&,
+                                                          const project::packaged_scene_payload&)
+{
+    return project::project_status::failure({.code = project::project_error_code::invalid_scene,
+                                             .message = "Packaged Windows Vulkan renderer is unavailable"});
+}
+void windows_vulkan_presenter::commit() noexcept {}
+void windows_vulkan_presenter::rollback() noexcept {}
+void windows_vulkan_presenter::release() noexcept {}
 void windows_vulkan_presenter::shutdown() noexcept {}
 } // namespace arc::platform::windows
 #endif

@@ -8,6 +8,7 @@
 #include <compare>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -37,6 +38,14 @@ enum class runtime_world_state : std::uint8_t
     paused,
     faulted,
     stopping
+};
+
+/** Retain both IDs when an entity reference crosses a scene transition.
+ * A bare ecs::entity is only valid within the world that issued it. */
+struct runtime_entity
+{
+    runtime_world_id world{};
+    ecs::entity entity{};
 };
 
 struct runtime_world_descriptor
@@ -93,6 +102,15 @@ class runtime_world
 {
 public:
     runtime_world(memory::memory_system& memory, runtime_world_id id, runtime_world_descriptor descriptor);
+    ~runtime_world();
+
+    /** Scene-owned background work is cancelled and joined before stop callbacks.
+     * Call on the owning runtime thread; jobs must support cooperative cancellation. */
+    void track_job(jobs::job_handle job);
+    /** Release input mappings, subscriptions and other world-owned state on stop.
+     * Callbacks run once, in reverse order, while entities and services still exist.
+     * Callbacks must not throw or register further work. */
+    void on_stop(std::function<void()> cleanup);
 
     [[nodiscard]] runtime_world_id id() const noexcept
     {
@@ -187,6 +205,8 @@ private:
     simulation_tick_id last_completed_tick_{};
     std::uint64_t epoch_{1};
     std::string fault_message_;
+    std::vector<jobs::job_handle> owned_jobs_;
+    std::vector<std::function<void()>> stop_callbacks_;
 };
 
 class runtime_world_manager
@@ -198,6 +218,7 @@ public:
     bool destroy(runtime_world_id id);
     [[nodiscard]] runtime_world* find(runtime_world_id id) noexcept;
     [[nodiscard]] const runtime_world* find(runtime_world_id id) const noexcept;
+    [[nodiscard]] bool alive(runtime_entity entity) const noexcept;
     [[nodiscard]] std::vector<runtime_world_id> ordered_worlds() const;
     [[nodiscard]] std::size_t size() const noexcept
     {

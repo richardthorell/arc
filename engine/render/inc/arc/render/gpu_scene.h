@@ -209,6 +209,8 @@ public:
      * @return Incremental backend update batch for the frame.
      */
     [[nodiscard]] gpu_scene_update_batch synchronize(render_world_packet& packet, std::uint64_t frame_index);
+    /** Retire one world's slots with the same in-flight reuse delay as extraction. */
+    [[nodiscard]] gpu_scene_update_batch release_world(std::uint64_t world_id, std::uint64_t frame_index);
     /** @brief Release all persistent slots and world epochs. */
     void reset();
 

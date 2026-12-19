@@ -12,6 +12,7 @@
 #if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
 #include <arc/platform/windows/packaged_client.h>
 #include "windows_vulkan_presenter.h"
+#include "windows_scene_smoke.h"
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -412,7 +413,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
     namespace fs = std::filesystem;
     namespace project = arc::project;
     const std::string_view packaged_arguments = command_line ? std::string_view(command_line) : std::string_view{};
-    const bool render_smoke = packaged_arguments.find("--ci-render-smoke") != std::string_view::npos;
+    const bool scene_smoke = packaged_arguments.find("--ci-scene-smoke") != std::string_view::npos;
+    const bool render_smoke = scene_smoke || packaged_arguments.find("--ci-render-smoke") != std::string_view::npos;
 #if defined(ARC_WINDOWS_LIVE_PLAY_DEV)
     namespace live = arc::network::live_play_dev;
     auto handoff_pipe = GetStdHandle(STD_INPUT_HANDLE);
@@ -762,6 +764,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
 #else
     record_status(&state, session->surface_ready(config.initial_width, config.initial_height));
     arc::platform::windows::windows_vulkan_presenter presenter;
+    arc::platform::windows::windows_scene_smoke scene_check;
     if (render_smoke) static_cast<void>(write_ci_smoke_diagnostic("initializing packaged renderer"));
     if (const auto error = presenter.initialize(window, *session); !error.empty())
     {
@@ -770,6 +773,14 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
         return boot_failure("Renderer startup failed: " + error);
     }
     if (render_smoke) static_cast<void>(write_ci_smoke_diagnostic("presenting packaged renderer frame"));
+    if (scene_smoke)
+        if (const auto error = scene_check.start(presenter, *session); !error.empty())
+        {
+            presenter.shutdown();
+            DestroyWindow(window);
+            static_cast<void>(session->shutdown());
+            return boot_failure(error);
+        }
 #endif
 
     if (config.visible)
@@ -832,7 +843,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
             }
         }
 #endif
-        if (session->state() == project::packaged_runtime_state::running)
+        if (session->state() == project::packaged_runtime_state::running ||
+            session->state() == project::packaged_runtime_state::suspended)
         {
             auto frame = session->advance(delta);
             if (!frame)
@@ -841,7 +853,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
                 session->request_stop();
                 break;
             }
-            else
+            else if (session->state() == project::packaged_runtime_state::running)
             {
                 RECT client{};
                 if (GetClientRect(window, &client))
@@ -853,6 +865,16 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
                         state.failure = "Renderer frame failed: " + error;
                         session->request_stop();
                     }
+                    else if (scene_smoke)
+                    {
+                        if (const auto error = scene_check.after_present(window, presenter, *session); !error.empty())
+                        {
+                            state.failure = "Scene smoke failed: " + error;
+                            session->request_stop();
+                        }
+                        else if (scene_check.finished())
+                            session->request_stop();
+                    }
                     else if (render_smoke)
                     {
                         static_cast<void>(write_ci_smoke_diagnostic("packaged renderer frame presented"));
@@ -861,8 +883,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
                 }
             }
         }
-        else if (session->state() == project::packaged_runtime_state::suspended)
-            Sleep(8);
+        if (session->state() == project::packaged_runtime_state::suspended) Sleep(8);
 #if defined(ARC_WINDOWS_LIVE_PLAY_DEV)
         live_phase.store(session->state() == project::packaged_runtime_state::suspended ? 2 : 1);
         ++live_ticks;
@@ -910,7 +931,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
     auto stopped = session->shutdown();
     if (!stopped && state.failure.empty()) state.failure = stopped.error().field + ": " + stopped.error().message;
     if (!state.failure.empty()) return boot_failure(state.failure);
-    if (render_smoke && !write_ci_smoke_diagnostic("ARC packaged client render smoke passed"))
+    if (scene_smoke && !scene_check.finished()) return boot_failure("Packaged scene smoke ended before acceptance");
+    if (render_smoke && !write_ci_smoke_diagnostic(scene_smoke ? "ARC packaged client scene smoke passed"
+                                                               : "ARC packaged client render smoke passed"))
         return boot_failure("Cannot publish CI render smoke success diagnostic");
 #else
     runtime.shutdown();

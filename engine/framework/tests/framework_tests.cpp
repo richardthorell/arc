@@ -4,6 +4,8 @@
 #include <catch2/catch_approx.hpp>
 
 #include <memory>
+#include <atomic>
+#include <thread>
 #include <array>
 #include <cstddef>
 #include <stdexcept>
@@ -511,9 +513,9 @@ TEST_CASE("runtime executes fixed phases in order and presentation once per fram
     const auto record = [&world, &phases](arc::ecs::system_phase phase, const char* name)
     {
         REQUIRE(
-            world.systems().add({.name = name, .phase = phase, .execute = [&phases, phase](arc::ecs::system_context&) {
-                                     phases.push_back(phase);
-                                 }}));
+            world.systems().add({.name = name,
+                                 .phase = phase,
+                                 .execute = [&phases, phase](arc::ecs::system_context&) { phases.push_back(phase); }}));
     };
     record(arc::ecs::system_phase::input, "Input");
     record(arc::ecs::system_phase::network_receive, "Network");
@@ -754,4 +756,48 @@ TEST_CASE("runtime worlds can detach an externally attached entity world")
     REQUIRE(world.entities().alive(external_entity));
     REQUIRE(world.detach_entities());
     REQUIRE_FALSE(world.entities().alive(external_entity));
+}
+
+TEST_CASE("runtime world stop cancels owned jobs before releasing subscriptions and entities")
+{
+    recording_application app;
+    arc::framework::runtime host(app);
+    auto& world = host.worlds().create({.install_placeholder_systems = false});
+    const auto entity = world.entities().create();
+    std::atomic<bool> started{}, finished{};
+    auto job = host.jobs().submit(
+        [&]
+        {
+            started.store(true);
+            started.notify_one();
+            const auto cancellation = host.jobs().current_job().cancellation();
+            while (!cancellation.stop_requested())
+                std::this_thread::yield();
+            CHECK(world.entities().alive(entity));
+            finished.store(true);
+        });
+    started.wait(false);
+    world.track_job(job);
+    std::vector<int> cleanup;
+    world.on_stop(
+        [&]
+        {
+            CHECK(finished.load());
+            cleanup.push_back(1);
+        });
+    world.on_stop(
+        [&]
+        {
+            CHECK(finished.load());
+            CHECK(world.entities().alive(entity));
+            cleanup.push_back(2);
+        });
+    world.start();
+    world.stop();
+    CHECK(job.ready());
+    CHECK(cleanup == std::vector<int>{2, 1});
+    world.stop();
+    CHECK(cleanup == std::vector<int>{2, 1});
+    REQUIRE(host.worlds().destroy(world.id()));
+    CHECK(cleanup == std::vector<int>{2, 1});
 }

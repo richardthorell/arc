@@ -101,6 +101,7 @@ target_compile_definitions(arc-platform-windows
 # diagnostics/samples unchanged. Packaged clients link this entry explicitly.
 add_library(arc-platform-windows-packaged-entry STATIC
     src/windows_entry.cpp
+    src/windows_scene_smoke.cpp
     src/windows_vulkan_presenter.cpp
     src/windows_vulkan_presenter.h)
 arc_configure_first_party_target(arc-platform-windows-packaged-entry)
@@ -124,6 +125,7 @@ install(TARGETS arc-platform-windows-packaged-entry EXPORT ARCTargets
 if(ARC_BUILD_LIVE_PLAY_DEV AND TARGET arc-live-play-dev)
     add_library(arc-platform-windows-live-play-entry STATIC
         src/windows_entry.cpp
+        src/windows_scene_smoke.cpp
         src/windows_vulkan_presenter.cpp
         src/windows_vulkan_presenter.h)
     arc_configure_first_party_target(arc-platform-windows-live-play-entry)

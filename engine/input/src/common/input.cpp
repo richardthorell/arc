@@ -122,6 +122,11 @@ bool input_player::set_context_enabled(std::string_view name, bool enabled)
     return true;
 }
 
+bool input_player::remove_context(std::string_view name)
+{
+    return std::erase_if(contexts_, [name](const auto& state) { return state.context.name == name; }) != 0;
+}
+
 bool input_player::set_context_priority(std::string_view name, int priority)
 {
     context_state* state = find_context(name);

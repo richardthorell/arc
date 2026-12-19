@@ -288,6 +288,8 @@ public:
      * @brief Create a renderer-owned material resource and enqueue its upload.
      */
     [[nodiscard]] material_handle create_material(material_descriptor material);
+    /** Retire a material and its GPU program resources after in-flight frames. */
+    bool destroy_material(material_handle handle);
 
     /**
      * @brief Replace an existing renderer material description without changing its handle.
@@ -401,6 +403,8 @@ public:
 
     void request_frame_capture(const render_frame_capture_request& request);
     [[nodiscard]] render_frame_capture_result last_frame_capture() const;
+    /** Drop temporal history and retire scene instances before an ECS world dies. */
+    void release_world(std::uint64_t gpu_scene_world_id);
 
     /**
      * @brief Build and submit one frame.
@@ -416,6 +420,7 @@ private:
         math::matrix4f projection{math::identity<float, 4>()};
         math::vector3f position{};
         math::vector3f forward{0.0f, 0.0f, -1.0f};
+        std::uint64_t world_id{};
         std::uint64_t world_epoch{};
         std::uint32_t width{};
         std::uint32_t height{};

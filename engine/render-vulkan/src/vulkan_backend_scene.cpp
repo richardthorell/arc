@@ -73,6 +73,20 @@ render_submit_result vulkan_render_backend::submit(const render_frame_packet& pa
             upload_material(*material);
             ++shadow_resource_revision_;
         }
+        else if (const auto* destroyed_material = std::get_if<material_destroy_event>(&event.payload))
+        {
+            const auto found = materials_.find(resource_key(destroyed_material->handle));
+            if (found != materials_.end())
+            {
+                auto retired = std::move(found->second.runtime);
+                materials_.erase(found);
+                deferred_releases_.defer(last_profile_.frame_index + frame_resource_count(),
+                                         [this, retired = std::move(retired)]() mutable
+                                         { destroy_material_runtime(retired); });
+                virtual_geometry_material_descriptors_dirty_ = true;
+                ++shadow_resource_revision_;
+            }
+        }
         else if (const auto* environment = std::get_if<environment_upload_event>(&event.payload))
             upload_environment(*environment);
         else if (const auto* destroyed_environment = std::get_if<environment_destroy_event>(&event.payload))

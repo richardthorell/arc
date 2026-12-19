@@ -111,6 +111,8 @@ def extract_archive(archive: Path, destination: Path) -> None:
 def smoke(distribution: Path | None, archive: Path | None, timeout: float,
           arguments: list[str], artifacts: Path | None = None,
           expected_output: str | None = None, expected_configuration: str = "Shipping") -> None:
+    if artifacts is not None and "--ci-scene-smoke" in arguments:
+        (artifacts / "captures" / "result.json").unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(prefix="arc-d3-relocated-") as temporary:
         workspace = Path(temporary)
         stage = workspace / "relocated" / "Shipping"
@@ -130,10 +132,16 @@ def smoke(distribution: Path | None, archive: Path | None, timeout: float,
         env.pop("ELECTRON_RUN_AS_NODE", None)
         env["ARC_SERVER_DATA_ROOT"] = str(writable_data)
         diagnostic = workspace / "ci-smoke-diagnostic.txt"
-        if manifest["role"] == "client" and any(arg in arguments for arg in ("--ci-smoke", "--ci-smoke-step")):
+        if manifest["role"] == "client" and any(arg in arguments for arg in (
+                "--ci-smoke", "--ci-smoke-step", "--ci-render-smoke", "--ci-scene-smoke")):
             env["ARC_CI_SMOKE_LOG"] = str(diagnostic)
         else:
             env.pop("ARC_CI_SMOKE_LOG", None)
+        captures = workspace / "captures"
+        if "--ci-scene-smoke" in arguments:
+            env["ARC_CI_SMOKE_CAPTURE_DIR"] = str(captures)
+        else:
+            env.pop("ARC_CI_SMOKE_CAPTURE_DIR", None)
         command = [str(entry), *arguments]
         if manifest["role"] == "server" and not arguments:
             command += ["--ticks", "10", "--no-sleep"]
@@ -161,6 +169,8 @@ def smoke(distribution: Path | None, archive: Path | None, timeout: float,
                             "entrypoint": manifest["entrypoint"]["value"],
                             "timeoutSeconds": timeout}, indent=2) + "\n", encoding="utf-8")
             shutil.copyfile(stage / "arc-distribution.json", artifacts / "arc-distribution.json")
+            if captures.is_dir():
+                shutil.copytree(captures, artifacts / "captures", dirs_exist_ok=True)
 
         if code != 0:
             raise SmokeFailure(f"relocated {manifest['role']} exited {code}: "

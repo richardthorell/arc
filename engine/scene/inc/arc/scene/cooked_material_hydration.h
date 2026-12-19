@@ -45,4 +45,8 @@ using cooked_material_residencies = std::vector<cooked_material_residency>;
  */
 void unbind_cooked_scene_materials(ecs::world& scene, cooked_material_residencies& residency) noexcept;
 
+/** Unbind and retire the handles owned by this residency, including shared handles once. */
+void release_cooked_scene_materials(ecs::world& scene, render::renderer& renderer,
+                                    cooked_material_residencies& residency) noexcept;
+
 } // namespace arc::scene

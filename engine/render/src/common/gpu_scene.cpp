@@ -233,6 +233,23 @@ void gpu_scene::reset()
     active_instance_count_ = 0;
 }
 
+gpu_scene_update_batch gpu_scene::release_world(std::uint64_t world_id, std::uint64_t frame_index)
+{
+    gpu_scene_update_batch batch{.frame_index = frame_index, .world_id = world_id};
+    std::vector<std::uint32_t> dirty;
+    for (std::uint32_t index = 0; index < slots_.size(); ++index)
+        if (slots_[index].alive && slots_[index].key.world_id == world_id)
+        {
+            destroy_slot(index, frame_index, batch);
+            dirty.push_back(index);
+        }
+    world_epochs_.erase(world_id);
+    batch.active_instance_count = active_instance_count_;
+    batch.capacity = static_cast<std::uint32_t>(slots_.size());
+    batch.dirty_ranges = coalesce_gpu_table_dirty_ranges(dirty);
+    return batch;
+}
+
 const gpu_scene_instance* gpu_scene::find(gpu_scene_instance_handle handle) const noexcept
 {
     if (!handle.valid() || handle.index >= slots_.size()) return nullptr;

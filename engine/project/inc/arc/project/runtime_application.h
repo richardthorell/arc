@@ -26,6 +26,7 @@ struct packaged_scene_payload
     std::string artifact_name;
     io::file_buffer bytes;
     scene::cooked_scene_mesh_bindings render_bindings;
+    framework::runtime_world_id world{};
 };
 
 /**
@@ -44,6 +45,10 @@ struct packaged_game_registrations
         materialize_scene;
     /** Optional server world assembly for dedicated servers with no startup scene. */
     std::function<project_status(framework::runtime_world&)> initialize_headless_world;
+    /** Called once after the scene's systems start, before its first frame.
+     * Install systems in materialize_scene. Register input/subscription cleanup
+     * with world.on_stop and background jobs with world.track_job. */
+    std::function<project_status(framework::runtime&, framework::runtime_world&)> activate_scene;
 };
 
 /** Keeps a structured project_error across framework::runtime::start's exception boundary. */
@@ -85,6 +90,7 @@ public:
     [[nodiscard]] runtime_launch_role role() const noexcept;
 
 private:
+    friend class packaged_runtime_session;
     friend core::result<std::unique_ptr<packaged_runtime_application>, project_error>
     prepare_packaged_application(packaged_application_request request);
 
@@ -110,5 +116,9 @@ using packaged_application_result = core::result<std::unique_ptr<packaged_runtim
  * Caller owns the app and keeps the catalog session alive until shutdown.
  */
 [[nodiscard]] packaged_application_result prepare_packaged_application(packaged_application_request request);
+
+/** Read a bounded scene from the mounted catalog and verify its content hash. */
+[[nodiscard]] core::result<packaged_scene_payload, project_error> read_packaged_scene(runtime_catalog_session& catalog,
+                                                                                      assets::asset_guid guid);
 
 } // namespace arc::project

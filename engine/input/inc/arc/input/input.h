@@ -595,6 +595,8 @@ public:
     [[nodiscard]] std::vector<input_device_id> devices() const;
 
     void add_context(std::string_view name, int priority = 0, bool enabled = true);
+    /** Remove a context and all its action/axis bindings, for scene teardown. */
+    bool remove_context(std::string_view name);
     bool set_context_enabled(std::string_view name, bool enabled);
     bool set_context_priority(std::string_view name, int priority);
 
