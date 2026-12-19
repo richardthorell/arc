@@ -34,11 +34,12 @@ Live Play native library.
 5. Stop terminates the attached process, closes the listener and zeros the
    transport secret. Project close/switch and editor shutdown also stop it.
 
-**Current limitation:** This does not yet automatically reconfigure/compile
-a Development game at Play time, or convert existing project CMake files.
-If a package has not been built with the opt-in entrypoint, the connection
-will time out with a clear diagnostic. Automatic configure/build/cook will
-be added to the #1140 orchestration pipeline once C9 #1136/#1137 is ready.
+**Subsequent integration:** Standalone Play now automatically runs the
+Development configure/build/cook/package workflow before resolving the launch.
+See [Windows Development builds](windows-development-builds.md) for current
+behavior and existing-project requirements. This historical document describes
+the original attachment layer; custom CMake entrypoints still require the opt-in
+Development entry.
 
 ## Protocol and lifecycle
 

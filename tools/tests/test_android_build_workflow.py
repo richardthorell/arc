@@ -5,6 +5,7 @@ import argparse
 from contextlib import redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -38,7 +39,7 @@ class A5WorkflowTests(unittest.TestCase):
         host = self.sdk / "share/arc/android/host"
         host.mkdir(parents=True)
         (host / "host.json").write_text("{}\n")
-        cooker = self.sdk / "bin/arc-cook"
+        cooker = self.sdk / "bin" / ("arc-cook.exe" if os.name == "nt" else "arc-cook")
         cooker.parent.mkdir(parents=True)
         cooker.write_text("mock cooker\n")
         self.plan = {

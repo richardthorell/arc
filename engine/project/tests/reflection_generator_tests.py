@@ -60,6 +60,8 @@ struct old_name {
         self.assertIn("1234567890abcdef1234567890abcdef", second_schema.read_text())
         self.assertIn("0x0123456789abcdefull", first_output.read_text())
         self.assertIn("0x0123456789abcdefull", second_output.read_text())
+        self.assertIn("register_component<fixture::old_name>()", first_output.read_text())
+        self.assertIn("register_component<fixture::new_name>()", second_output.read_text())
 
     def test_duplicate_component_ids_are_rejected(self):
         source = """

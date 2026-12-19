@@ -88,3 +88,7 @@ endif()
 
 include(Catch)
 catch_discover_tests(arc_editor_host_tests)
+
+add_executable(arc_offline_editor_acceptance "${CMAKE_SOURCE_DIR}/tools/offline_editor_acceptance/main.cpp")
+arc_configure_first_party_target(arc_offline_editor_acceptance)
+target_link_libraries(arc_offline_editor_acceptance PRIVATE arc-editor-host)

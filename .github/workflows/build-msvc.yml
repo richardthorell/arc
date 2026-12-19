@@ -85,6 +85,21 @@ jobs:
           npm test --prefix editor -- src/main/windowsDevelopmentBuild.smoke.test.ts
           if ($LASTEXITCODE -ne 0) { throw "Editor Development publication acceptance failed" }
 
+      - name: Verify External Offline Client SDK
+        shell: pwsh
+        run: |
+          python tools/offline_client_acceptance.py --sdk out/build/ci-windows/development-sdk/RelWithDebInfo --editor-host out/build/ci-windows/editor/native/tests/arc_offline_editor_acceptance.exe --artifacts out/offline-client-results
+          if ($LASTEXITCODE -ne 0) { throw "External offline client acceptance failed" }
+
+      - name: Upload Offline Client Evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: _arc-offline-client-development
+          path: out/offline-client-results
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Validate Relocated Shipping Smoke Harness
         run: python -m unittest discover -s tools/tests -p test_relocated_package.py -v
 

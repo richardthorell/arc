@@ -46,7 +46,8 @@ bool decode_component(ecs::world& destination, ecs::entity entity, const persist
 
 bool populate_component(ecs::world& destination, ecs::entity entity,
                         const persistence::archive_component_record& record,
-                        const persistence::component_persistence_registry& registry, std::string& error)
+                        const persistence::component_persistence_registry& registry,
+                        const runtime_scene_registry& project_components, std::string& error)
 {
     if (!record.known)
     {
@@ -54,6 +55,11 @@ bool populate_component(ecs::world& destination, ecs::entity entity,
         return false;
     }
     const auto* persistence = registry.find(record.type);
+    if (persistence && persistence->component && record.schema_version != persistence->component->schema_version)
+    {
+        error = "Cooked component '" + record.name + "' has an unsupported schema version";
+        return false;
+    }
     const bool custom_serialization =
         persistence && persistence->component && persistence->component->custom_serialization;
     if (!custom_serialization)
@@ -115,6 +121,11 @@ bool populate_component(ecs::world& destination, ecs::entity entity,
     ARC_DECODE_SCENE_COMPONENT(ecs::prefab_instance_component);
     ARC_DECODE_SCENE_COMPONENT(ecs::world_region_component);
 #undef ARC_DECODE_SCENE_COMPONENT
+    if (const auto factory = project_components.find_factory(record.type))
+    {
+        error = factory(destination, entity, record, registry);
+        return error.empty();
+    }
     error = "Cooked scene component '" + record.name + "' has no runtime ECS factory";
     return false;
 }
@@ -142,23 +153,85 @@ std::pair<std::string, bool> authored_mesh_source(const persistence::archive_ent
 
 } // namespace
 
+bool runtime_scene_registry::register_component(persistence::component_persistence_descriptor descriptor,
+                                                factory materialize)
+{
+    if (!descriptor.component) return false;
+    const auto type = descriptor.component->id;
+    if (!components_.register_component(std::move(descriptor))) return false;
+    factories_.emplace_back(type, materialize);
+    return true;
+}
+
+bool runtime_scene_registry::register_migration(ecs::component_type_id type, std::uint32_t from, std::uint32_t to,
+                                                persistence::component_migration migration)
+{
+    return migrations_.register_component(type, from, to, std::move(migration));
+}
+
+const persistence::component_persistence_registry& runtime_scene_registry::components() const noexcept
+{
+    return components_;
+}
+
+const persistence::schema_migration_registry& runtime_scene_registry::migrations() const noexcept
+{
+    return migrations_;
+}
+
+runtime_scene_registry::factory runtime_scene_registry::find_factory(ecs::component_type_id type) const noexcept
+{
+    for (const auto& [candidate, materialize] : factories_)
+        if (candidate == type) return materialize;
+    return nullptr;
+}
+
 std::string materialize_cooked_scene(ecs::world& destination, std::span<const std::byte> bytes,
+                                     cooked_scene_mesh_bindings* bindings)
+{
+    return materialize_cooked_scene(destination, bytes, runtime_scene_registry{}, bindings);
+}
+
+std::string materialize_cooked_scene(ecs::world& destination, std::span<const std::byte> bytes,
+                                     const runtime_scene_registry& project_components,
                                      cooked_scene_mesh_bindings* bindings)
 {
     if (bindings) bindings->clear();
     if (destination.live_count() != 0) return "Cooked scene requires an initially empty ECS world";
 
-    persistence::component_persistence_registry components;
-    persistence::schema_migration_registry migrations;
+    auto components = project_components.components();
+    auto migrations = project_components.migrations();
     const auto migration_status = register_persistence_migrations(migrations);
     if (!register_persistence_components(components) || !migration_status)
         return "Cannot initialize runtime scene persistence registry";
 
-    const auto archive = persistence::read_tagged_binary(bytes, components, &migrations);
+    auto archive = persistence::read_tagged_binary(bytes, components, &migrations);
     if (!archive.succeeded()) return "Cannot decode cooked scene: " + archive.error;
     if (!archive.integrity_verified || archive.document.kind != persistence::document_kind::scene ||
         !archive.document.id.valid() || archive.target_identity.empty())
         return "Cooked scene has invalid integrity, identity, kind or cook target";
+
+    // The standalone cooker preserves project records without loading game
+    // DLLs. Resolve those records only through this project's explicit schema.
+    // Stable IDs take precedence; authored names bind previously unknown fields.
+    for (auto& entity : archive.document.entities)
+        for (auto& component : entity.components)
+        {
+            const auto* registered = project_components.components().find(component.type);
+            if (!registered || !registered->component) continue;
+            component.known = true;
+            const auto fields = registered->component->fields;
+            for (auto& field : component.fields)
+            {
+                auto metadata =
+                    std::find_if(fields.begin(), fields.end(), [&](const auto& entry) { return entry.id == field.id; });
+                if (metadata == fields.end() && !field.known)
+                    metadata = std::find_if(fields.begin(), fields.end(),
+                                            [&](const auto& entry) { return entry.name == field.name; });
+                field.known = metadata != fields.end();
+                if (field.known) field.id = metadata->id;
+            }
+        }
 
     std::unordered_map<ecs::entity_guid, ecs::entity, ecs::entity_guid_hash> handles;
     handles.reserve(archive.document.entities.size());
@@ -196,7 +269,7 @@ std::string materialize_cooked_scene(ecs::world& destination, std::span<const st
                     component.type == ecs::component_metadata<ecs::hierarchy_component>().id)
                     return rollback("Cooked scene contains a reserved runtime identity/hierarchy component");
                 std::string error;
-                if (!populate_component(destination, entity, component, components, error))
+                if (!populate_component(destination, entity, component, components, project_components, error))
                     return rollback("Entity " + ecs::to_string(record.id) + ": " + error);
             }
         }

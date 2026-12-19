@@ -1,0 +1,52 @@
+#include "OfflineFixtureRuntime.reflection.h"
+#include <arc/scene/persistence.h>
+#include <arc/scene/runtime_scene.h>
+
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <stdexcept>
+
+// Shipping acceptance has no editor host. Author through the public SDK so
+// serialization and integrity metadata follow the same document contract.
+int main(int argc, char** argv)
+{
+    if (argc != 2) return 2;
+    try
+    {
+        arc::scene::runtime_scene_registry project;
+        if (!OfflineFixture::generated::register_scene_components(project))
+            throw std::runtime_error("Cannot register fixture components");
+        auto components = project.components();
+        arc::persistence::schema_migration_registry migrations;
+        if (!arc::scene::register_persistence_components(components) ||
+            !arc::scene::register_persistence_migrations(migrations))
+            throw std::runtime_error("Cannot register scene persistence");
+
+        std::ifstream input(argv[1], std::ios::binary);
+        if (!input) throw std::runtime_error("Cannot open fixture scene");
+        const std::string text{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+        input.close();
+        auto source = arc::persistence::read_reflected_json(text, components, &migrations);
+        if (!source.succeeded() || !source.integrity_verified || source.document.entities.empty())
+            throw std::runtime_error("Cannot read fixture scene: " + source.error);
+
+        const OfflineFixture::gameplay_stats_component value{.health = 73.0F};
+        arc::persistence::archive_component_record record;
+        const auto encoded = components.encode(
+            arc::ecs::component_metadata<OfflineFixture::gameplay_stats_component>().id, &value, record);
+        if (!encoded) throw std::runtime_error(encoded.error().message);
+        source.document.entities.front().components.push_back(std::move(record));
+        const auto output = arc::persistence::write_reflected_json(source.document, true);
+        if (!output) throw std::runtime_error(output.error().message);
+        const auto saved = arc::persistence::document_store{0}.save_json(argv[1], output.value());
+        if (!saved.succeeded) throw std::runtime_error(saved.error);
+        std::cout << "ARC offline authored value 73\n";
+        return 0;
+    }
+    catch (const std::exception& error)
+    {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

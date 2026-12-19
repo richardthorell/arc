@@ -144,6 +144,72 @@ TEST_CASE("ordinary reflected components use generated field access codecs")
     REQUIRE(destination.value == Catch::Approx(source.value));
 }
 
+TEST_CASE("Inspector stable field IDs survive a schema-free cook and JSON roundtrip")
+{
+    const std::string source = R"({"format":"arc.scene","formatVersion":3,
+        "scene":{"id":"00000000000000010000000000000002","name":"Project schema"},
+        "entities":[{"id":"00000000000000030000000000000004","components":{
+          "OldName":{"typeId":"102030405060708090a0b0c0d0e0f001","version":2,
+            "_arcFieldIds":{"0000000000001001":"old_value"},"old_value":73}}}],"dependencies":[]})";
+    arc::persistence::component_persistence_registry empty;
+    const auto parsed = arc::persistence::read_reflected_json(source, empty);
+    REQUIRE(parsed.succeeded());
+    const auto& component = parsed.document.entities.front().components.front();
+    CHECK_FALSE(component.known);
+    REQUIRE(component.fields.size() == 1);
+    CHECK(component.fields.front().id == 0x1001u);
+    const auto json = arc::persistence::write_reflected_json(parsed.document, false);
+    REQUIRE(json);
+    const auto restored = arc::persistence::read_reflected_json(json.value(), empty);
+    REQUIRE(restored.succeeded());
+    CHECK(restored.document.entities.front().components.front().fields.front().id == 0x1001u);
+    const auto binary = arc::persistence::write_tagged_binary(restored.document, "windows-x64-vulkan");
+    REQUIRE(binary);
+    const auto registered = arc::persistence::read_tagged_binary(binary.value(), make_registry());
+    REQUIRE(registered.succeeded());
+    test_value_component value;
+    REQUIRE(make_registry().decode(test_component.id, &value, registered.document.entities.front().components.front()));
+    CHECK(value.value == 73.0);
+    auto invalid_number = registered.document.entities.front().components.front();
+    invalid_number.fields.front().value.kind = arc::persistence::archive_value_kind::string;
+    invalid_number.fields.front().value.string = "73";
+    CHECK_FALSE(make_registry().decode(test_component.id, &value, invalid_number));
+    CHECK(value.value == 73.0);
+
+    for (const auto invalid : {R"("bad":"old_value")", R"("0000000000000000":"old_value")",
+                               R"("0000000000001001":"old_value","0000000000001002":"old_value")"})
+    {
+        auto malformed = source;
+        const std::string valid = R"("0000000000001001":"old_value")";
+        malformed.replace(malformed.find(valid), valid.size(), invalid);
+        CHECK_FALSE(arc::persistence::read_reflected_json(malformed, empty).succeeded());
+    }
+}
+
+TEST_CASE("Reflected float decoding accepts integer tokens and rejects overflow without assignment")
+{
+    auto field = test_fields[0];
+    field.value_size = sizeof(float);
+    auto descriptor = test_component;
+    descriptor.size = sizeof(float);
+    descriptor.alignment = alignof(float);
+    descriptor.fields = {&field, 1};
+    arc::persistence::component_persistence_registry registry;
+    REQUIRE(registry.register_component({&descriptor}));
+    auto record = make_document().entities.front().components.front();
+    record.fields.resize(1);
+    auto& input = record.fields.front().value;
+    input.kind = arc::persistence::archive_value_kind::signed_integer;
+    input.signed_integer = -73;
+    float value{};
+    REQUIRE(registry.decode(descriptor.id, &value, record));
+    CHECK(value == -73.0f);
+    input.kind = arc::persistence::archive_value_kind::floating_point;
+    input.floating_point = 1.0e100;
+    CHECK_FALSE(registry.decode(descriptor.id, &value, record));
+    CHECK(value == -73.0f);
+}
+
 TEST_CASE("tagged binary is deterministic and rejects component corruption")
 {
     const auto document = make_document();

@@ -3,9 +3,11 @@
 Blank 3D and Rendering Sample projects have two independent Windows client
 profiles: `windows-x64-vulkan` uses Shipping, and
 `windows-x64-vulkan-development` uses RelWithDebInfo. Select the Development
-profile in the editor's Build workflow before using Windows Standalone Play.
-Building publishes a saved package; Play captures the unsaved authoring scene
-through the existing private baseline and cooked-content service.
+profile in the editor's Build workflow for an explicit build, or press Windows
+Standalone Play to build it automatically. Play runs incremental compilation,
+cooking and publication before capturing the unsaved authoring scene through
+the private baseline and cooked-content service. It never falls back to an old
+executable when the current build fails.
 
 The Windows adapter supports Debug, RelWithDebInfo, and Shipping Vulkan client
 profiles. It resolves the SDK for the selected configuration and uses a separate
@@ -76,8 +78,14 @@ project and CMake files remain unchanged. Run it with `npm test --prefix editor
 `ARC_WINDOWS_BUILD_TEST_VS` to the installed Development SDK, CMake executable,
 and Visual Studio installation respectively.
 
-The smoke validates compilation and SDK imports. It does not establish rendered
-pixels or complete the fresh-project automatic build-on-Play workflow; those
-remain the WIN-1 visual checks and WIN-3 orchestration work.
+Build preparation reports `starting` before a child exists. Stop, project
+switch/close and editor shutdown cancel that attempt's build and wait for
+cleanup. A baseline activation failure stops the child and releases the private
+content server. Shipping and local viewport Play retain their existing paths.
+
+The smoke validates compilation and SDK imports. Unit tests cover preparation
+ordering and cancellation; these checks do not establish rendered pixels or
+the unsaved transform on the first visible frame. That remains Windows/Vulkan
+visual acceptance. See [offline client acceptance](offline-client-acceptance.md).
 
 Refs #379, #411, #1140.

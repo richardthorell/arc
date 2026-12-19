@@ -206,7 +206,14 @@ def generate_cpp(components: list[Component], headers: list[pathlib.Path], names
                   f"        id, canonical_name, {q(component.display_name)}, {component.schema_version}, "
                   f"sizeof({qualified}), alignof({qualified}), fields, false, false, {q(component.tooltip)}}};",
                   "};", ""]
-    lines += ["} // namespace arc::ecs", ""]
+    lines += ["} // namespace arc::ecs", "", f"namespace {namespace}", "{",
+              "template <class Registry> bool register_scene_components(Registry& registry)", "{"]
+    registrations = []
+    for component in components:
+        qualified = f"{component_namespace}::{component.cpp_name}" if component_namespace else component.cpp_name
+        registrations.append(f"registry.template register_component<{qualified}>()")
+    lines += ["    return " + " &&\n           ".join(registrations) + ";", "}",
+              f"}} // namespace {namespace}", ""]
     return "\n".join(lines)
 
 

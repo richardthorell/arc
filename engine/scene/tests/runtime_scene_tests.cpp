@@ -8,10 +8,35 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <span>
 #include <string>
 #include <utility>
 #include <vector>
+
+struct offline_scene_component
+{
+    float value{100.0f};
+    float added{7.0f};
+};
+
+namespace arc::ecs
+{
+template <> struct component_traits<offline_scene_component>
+{
+    static constexpr bool reflected = true;
+    static constexpr component_type_id id{0xfed0000000000001ull, 0xfed0000000000002ull};
+    static constexpr std::array<component_field_descriptor, 2> fields{{
+        {1u, "value", "Value", reflected_field_kind::floating_point, reflected_field_flags::serialized,
+         offsetof(offline_scene_component, value), sizeof(float)},
+        {2u, "added", "Added", reflected_field_kind::floating_point, reflected_field_flags::serialized,
+         offsetof(offline_scene_component, added), sizeof(float)},
+    }};
+    static constexpr component_descriptor descriptor{
+        id,     "offline.value", "Offline Value", 2, sizeof(offline_scene_component), alignof(offline_scene_component),
+        fields, false,           false,           {}};
+};
+} // namespace arc::ecs
 
 namespace
 {
@@ -99,6 +124,86 @@ TEST_CASE("D1.7 cooked scene rolls back partially materialized worlds")
     const auto error = arc::scene::materialize_cooked_scene(world, data);
     CHECK(error.find("Unregistered Gameplay Component") != std::string::npos);
     CHECK(world.live_count() == 0);
+}
+
+TEST_CASE("Project scene registrations preserve values and migrate additive schemas")
+{
+    arc::scene::runtime_scene_registry registry;
+    REQUIRE(registry.register_component<offline_scene_component>());
+    REQUIRE(registry.register_migration(arc::ecs::component_metadata<offline_scene_component>().id, 1, 2,
+                                        [](arc::persistence::archive_component_record&)
+                                        { return arc::persistence::persistence_status::success(); }));
+    auto document = authored_scene(true);
+    arc::persistence::archive_component_record component;
+    const offline_scene_component authored{73.0f, 7.0f};
+    REQUIRE(
+        registry.components().encode(arc::ecs::component_metadata<offline_scene_component>().id, &authored, component));
+    component.schema_version = 1;
+    component.fields.resize(1);
+    // Match a standalone cook that preserved a project component without its DLL.
+    component.known = false;
+    component.fields.front().known = false;
+    component.fields.front().id = 0x12345678u;
+    document.entities.back().components.push_back(component);
+    const auto bytes = cooked_bytes(document);
+    for (int load = 0; load < 3; ++load)
+    {
+        arc::ecs::world world;
+        REQUIRE(arc::scene::materialize_cooked_scene(world, bytes, registry).empty());
+        REQUIRE(world.live_count() == 2);
+        const auto entity = world.entities().back();
+        REQUIRE(world.has<offline_scene_component>(entity));
+        CHECK(world.get<offline_scene_component>(entity).value == 73.0f);
+        CHECK(world.get<offline_scene_component>(entity).added == 7.0f);
+    }
+    document.entities.back().components.back().schema_version = 3;
+    arc::ecs::world rejected;
+    CHECK_FALSE(arc::scene::materialize_cooked_scene(rejected, cooked_bytes(document), registry).empty());
+    CHECK(rejected.live_count() == 0);
+}
+
+TEST_CASE("Project scene registrations require a factory and cannot replace engine schemas")
+{
+    arc::scene::runtime_scene_registry registry;
+    REQUIRE(registry.register_component({&arc::ecs::component_metadata<offline_scene_component>()}, nullptr));
+    const offline_scene_component value{73.0f, 7.0f};
+    arc::persistence::archive_component_record component;
+    REQUIRE(
+        registry.components().encode(arc::ecs::component_metadata<offline_scene_component>().id, &value, component));
+    auto document = authored_scene(true);
+    document.entities.back().components.push_back(component);
+    arc::ecs::world world;
+    CHECK(arc::scene::materialize_cooked_scene(world, cooked_bytes(document), registry).find("factory") !=
+          std::string::npos);
+    CHECK(world.live_count() == 0);
+    REQUIRE(registry.register_component<arc::scene::name_component>());
+    CHECK_FALSE(arc::scene::materialize_cooked_scene(world, cooked_bytes(authored_scene(false)), registry).empty());
+    CHECK(world.live_count() == 0);
+}
+
+TEST_CASE("Project cooked stable field IDs survive names changing and unknown fields roll back")
+{
+    arc::scene::runtime_scene_registry registry;
+    REQUIRE(registry.register_component<offline_scene_component>());
+    auto document = authored_scene(true);
+    arc::persistence::archive_component_record component;
+    const offline_scene_component authored{73.0f, 7.0f};
+    REQUIRE(
+        registry.components().encode(arc::ecs::component_metadata<offline_scene_component>().id, &authored, component));
+    component.fields.front().name = "previous_name";
+    component.fields.front().known = false;
+    component.known = false;
+    document.entities.back().components.push_back(component);
+    arc::ecs::world world;
+    REQUIRE(arc::scene::materialize_cooked_scene(world, cooked_bytes(document), registry).empty());
+    CHECK(world.get<offline_scene_component>(world.entities().back()).value == 73.0f);
+
+    document.entities.back().components.back().fields.front().id = 999u;
+    arc::ecs::world rejected;
+    arc::scene::cooked_scene_mesh_bindings bindings{{.entity = {1u, 2u}}};
+    CHECK_FALSE(arc::scene::materialize_cooked_scene(rejected, cooked_bytes(document), registry, &bindings).empty());
+    CHECK(rejected.live_count() == 0);
+    CHECK(bindings.empty());
 }
 
 namespace
@@ -299,6 +404,28 @@ TEST_CASE("V3.4b editor v4 MeshRenderer field names migrate to the runtime schem
     CHECK(field->name == "casts_shadows");
     CHECK(field->id == 5u);
     CHECK(field->known);
+}
+
+TEST_CASE("Current editor MeshRenderer aliases survive cooking without a version migration")
+{
+    auto document = authored_mesh_scene();
+    auto& component = document.entities.front().components.back();
+    component.schema_version = arc::ecs::component_metadata<arc::scene::mesh_renderer_component>().schema_version;
+    const std::pair<std::string_view, std::string_view> aliases[]{{"casts_shadows", "castsShadows"},
+                                                                  {"receives_shadows", "receivesShadows"},
+                                                                  {"shadow_lod_bias", "shadowLodBias"},
+                                                                  {"maximum_shadow_distance", "maximumShadowDistance"}};
+    for (auto& field : component.fields)
+        for (const auto& [canonical, authored] : aliases)
+            if (field.name == canonical)
+            {
+                field.name = authored;
+                field.id = 0;
+                field.known = false;
+            }
+    arc::ecs::world world;
+    REQUIRE(arc::scene::materialize_cooked_scene(world, cooked_bytes(document)).empty());
+    CHECK(world.has<arc::scene::mesh_renderer_component>(world.entities().front()));
 }
 
 TEST_CASE("Authored component names repair provisional stable type IDs before migration")
