@@ -97,6 +97,21 @@ void runtime_world::install_placeholder_systems()
     }
 }
 
+runtime_world::~runtime_world()
+{
+    stop();
+}
+
+void runtime_world::track_job(jobs::job_handle job)
+{
+    owned_jobs_.push_back(std::move(job));
+}
+
+void runtime_world::on_stop(std::function<void()> cleanup)
+{
+    stop_callbacks_.push_back(std::move(cleanup));
+}
+
 void runtime_world::start()
 {
     if (state_ == runtime_world_state::running || state_ == runtime_world_state::paused) return;
@@ -114,8 +129,16 @@ void runtime_world::start()
 
 void runtime_world::stop() noexcept
 {
-    if (state_ == runtime_world_state::stopped) return;
+    if (state_ == runtime_world_state::stopping) return;
     state_ = runtime_world_state::stopping;
+    for (const auto& job : owned_jobs_)
+        static_cast<void>(job.request_cancel());
+    for (const auto& job : owned_jobs_)
+        static_cast<void>(job.wait_result());
+    owned_jobs_.clear();
+    for (auto callback = stop_callbacks_.rbegin(); callback != stop_callbacks_.rend(); ++callback)
+        if (*callback) (*callback)();
+    stop_callbacks_.clear();
     state_ = runtime_world_state::stopped;
 }
 
@@ -260,6 +283,13 @@ bool runtime_world_manager::destroy(runtime_world_id id)
     if (found == worlds_.end()) return false;
     (*found)->stop();
     worlds_.erase(found);
+    std::erase_if(snapshots_,
+                  [&](const auto& snapshot)
+                  {
+                      if (snapshot.metadata.world != id) return false;
+                      snapshot_bytes_ -= snapshot.metadata.estimated_bytes;
+                      return true;
+                  });
     rebuild_execution_order();
     return true;
 }
@@ -276,6 +306,12 @@ const runtime_world* runtime_world_manager::find(runtime_world_id id) const noex
     const auto found =
         std::find_if(worlds_.begin(), worlds_.end(), [id](const auto& value) { return value->id() == id; });
     return found == worlds_.end() ? nullptr : found->get();
+}
+
+bool runtime_world_manager::alive(runtime_entity entity) const noexcept
+{
+    const auto* world = find(entity.world);
+    return world && world->entities().alive(entity.entity);
 }
 
 const std::vector<runtime_world*>& runtime_world_manager::execution_order() const noexcept

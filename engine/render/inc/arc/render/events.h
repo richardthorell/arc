@@ -51,6 +51,7 @@ enum class render_event_type : std::uint8_t
     texture_stream_evict,
     texture_destroy,
     material_upload,
+    material_destroy,
     environment_upload,
     environment_destroy,
     viewport_resize,
@@ -307,6 +308,11 @@ struct material_upload_event
     std::string label;
 };
 
+struct material_destroy_event
+{
+    material_handle handle{};
+};
+
 /**
  * @brief Upload or replace an environment description.
  */
@@ -506,10 +512,11 @@ using render_event_payload =
                  virtual_mesh_upload_event, virtual_mesh_destroy_event, virtual_geometry_page_upload_event,
                  virtual_geometry_page_evict_event, lighting_geometry_upload_event, lighting_geometry_destroy_event,
                  texture_upload_event, texture_stream_register_event, texture_stream_upload_event,
-                 texture_stream_evict_event, texture_destroy_event, material_upload_event, environment_upload_event,
-                 environment_destroy_event, viewport_resize_event, draw_mesh_event, directional_light_event,
-                 point_light_event, spot_light_event, area_light_event, gpu_resource_table_update_event,
-                 gpu_scene_update_event, lighting_scene_update_event, render_world_event, debug_marker_event>;
+                 texture_stream_evict_event, texture_destroy_event, material_upload_event, material_destroy_event,
+                 environment_upload_event, environment_destroy_event, viewport_resize_event, draw_mesh_event,
+                 directional_light_event, point_light_event, spot_light_event, area_light_event,
+                 gpu_resource_table_update_event, gpu_scene_update_event, lighting_scene_update_event,
+                 render_world_event, debug_marker_event>;
 
 /**
  * @brief Thread-producible typed render event.
@@ -623,6 +630,7 @@ public:
     /**
      * @brief Append a material upload request.
      */
+    void material_destroy(material_handle handle);
     void material_upload(material_handle handle, std::shared_ptr<const material_descriptor> material,
                          std::string label = {});
 

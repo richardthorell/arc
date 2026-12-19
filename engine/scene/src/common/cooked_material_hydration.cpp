@@ -55,7 +55,12 @@ std::string hydrate_cooked_scene_materials(ecs::world& scene, render::renderer& 
     for (const auto& [guid, index] : unique_materials)
     {
         auto handle = renderer.create_material(uploads[index].descriptor);
-        if (!handle.valid()) return "Renderer failed to allocate a cooked material handle";
+        if (!handle.valid())
+        {
+            for (const auto& [asset, allocated] : handles)
+                static_cast<void>(renderer.destroy_material(allocated));
+            return "Renderer failed to allocate a cooked material handle";
+        }
         handles.emplace(guid, handle);
     }
     cooked_material_residencies staged;
@@ -79,5 +84,13 @@ void unbind_cooked_scene_materials(ecs::world& scene, cooked_material_residencie
         if (component && component->material == item.handle) component->material = {};
     }
     residency.clear();
+}
+
+void release_cooked_scene_materials(ecs::world& scene, render::renderer& renderer,
+                                    cooked_material_residencies& residency) noexcept
+{
+    for (const auto& item : residency)
+        if (renderer.material_alive(item.handle)) static_cast<void>(renderer.destroy_material(item.handle));
+    unbind_cooked_scene_materials(scene, residency);
 }
 } // namespace arc::scene

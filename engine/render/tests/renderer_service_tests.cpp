@@ -791,3 +791,59 @@ TEST_CASE("renderer creates environment resources")
     REQUIRE(lifecycle.events[0].type() == arc::render::render_event_type::environment_upload);
     REQUIRE(lifecycle.events[1].type() == arc::render::render_event_type::environment_destroy);
 }
+
+TEST_CASE("renderer retires materials and rejects stale handles across repeated scene lifetimes")
+{
+    arc::render::renderer renderer;
+    arc::render::material_handle previous;
+    for (std::uint64_t iteration = 1; iteration <= 20; ++iteration)
+    {
+        const auto handle = renderer.create_material({.name = "scene material"});
+        CHECK(renderer.material_alive(handle));
+        CHECK(renderer.material_data_for(handle));
+        CHECK(handle != previous);
+        const auto uploads = renderer.frame_queue().commit(iteration * 2);
+        CHECK(uploads.events.front().type() == arc::render::render_event_type::material_upload);
+        REQUIRE(renderer.destroy_material(handle));
+        CHECK_FALSE(renderer.material_alive(handle));
+        CHECK(renderer.material_data_for(handle) == nullptr);
+        CHECK_FALSE(renderer.update_material(handle, {}));
+        CHECK_FALSE(renderer.destroy_material(handle));
+        const auto retired = renderer.frame_queue().commit(iteration * 2 + 1);
+        REQUIRE(retired.events.size() == 2);
+        CHECK(retired.events.front().type() == arc::render::render_event_type::material_destroy);
+        CHECK(retired.events.back().type() == arc::render::render_event_type::gpu_resource_table_update);
+        previous = handle;
+    }
+}
+
+TEST_CASE("renderer world release invalidates reused camera history without disturbing another world")
+{
+    using namespace arc::render;
+    auto backend = std::make_unique<recording_backend>();
+    auto* observed = backend.get();
+    renderer service;
+    service.set_backend(std::move(backend));
+    std::uint64_t frame{};
+    const auto submit = [&](std::uint64_t world_id)
+    {
+        render_world_packet world;
+        world.gpu_scene_world_id = world_id;
+        world.render_view_id = world_id + 100;
+        world.camera.output_width = world.camera.render_width = 320;
+        world.camera.output_height = world.camera.render_height = 240;
+        render_event_buffer events;
+        render_event_writer(events).render_world(std::make_shared<const render_world_packet>(world));
+        service.frame_queue().submit(std::move(events));
+        REQUIRE(service.render_frame(++frame, make_clear_present_graph("world lifetime")));
+        return observed->last_camera.history_valid;
+    };
+    CHECK_FALSE(submit(1));
+    CHECK(submit(1));
+    CHECK_FALSE(submit(2));
+    CHECK(submit(2));
+    service.release_world(1);
+    CHECK(submit(2));
+    CHECK_FALSE(submit(1));
+    CHECK(submit(1));
+}

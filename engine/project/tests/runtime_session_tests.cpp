@@ -50,6 +50,7 @@ struct packaged_world_fixture
     assets::asset_guid first = assets::generate_asset_guid();
     assets::asset_guid second = assets::generate_asset_guid();
     arc::io::file_buffer scene_data = bytes("valid cooked scene");
+    arc::io::file_buffer second_scene_data;
     arc::jobs::job_system jobs{
         {.worker_count = 1, .run_inline = false, .io_worker_count = 2, .enable_render_thread = false}};
     arc::io::async_file_service native_files{jobs};
@@ -64,7 +65,7 @@ struct packaged_world_fixture
         fs::remove_all(root, error);
     }
 
-    void stage(bool server = false, bool two_scenes = false)
+    void stage(bool server = false, bool two_scenes = false, bool second_startup = true)
     {
         assets::derived_data_cache cache({.root = root / "cache"});
         assets::cache_error error;
@@ -79,6 +80,9 @@ struct packaged_world_fixture
 
         const auto add_scene = [&](assets::asset_guid guid)
         {
+            const auto& data = guid == second && !second_scene_data.empty() ? second_scene_data : scene_data;
+            const auto scene_hash = assets::hash_bytes(data);
+            REQUIRE(cache.put_blob(scene_hash, data, error));
             cooked.roots.push_back(guid);
             cooked.dependency_closure.push_back(guid);
             cooked.artifacts.push_back({.asset = guid,
@@ -86,8 +90,8 @@ struct packaged_world_fixture
                                         .name = "main/scene",
                                         .schema = assets::artifact_schemas::scene,
                                         .schema_version = 1,
-                                        .hash = hash,
-                                        .size = scene_data.size(),
+                                        .hash = scene_hash,
+                                        .size = data.size(),
                                         .chunk = "startup"});
         };
         if (!server || two_scenes) add_scene(first);
@@ -122,7 +126,7 @@ struct packaged_world_fixture
         manifest.finalizer = "windows-directory";
         manifest.entrypoint = {.kind = "executable", .value = executable};
         if (!server || two_scenes) manifest.startup_scenes.push_back(assets::to_string(first));
-        if (two_scenes) manifest.startup_scenes.push_back(assets::to_string(second));
+        if (two_scenes && second_startup) manifest.startup_scenes.push_back(assets::to_string(second));
         manifest.runtime_config = "Config/runtime.json";
         manifest.cook_manifests = {fs::relative(cook_path, root).generic_string()};
 
@@ -714,7 +718,7 @@ TEST_CASE("D1.6 server surfaces faulted simulation worlds and destroys the sessi
 namespace
 {
 
-arc::io::file_buffer cooked_startup_scene()
+arc::io::file_buffer cooked_startup_scene(std::string name_value = "Relocated Player")
 {
     arc::persistence::component_persistence_registry registry;
     REQUIRE(arc::scene::register_persistence_components(registry));
@@ -725,7 +729,7 @@ arc::io::file_buffer cooked_startup_scene()
     scene.name = "D1.8 packaged integration scene";
     arc::persistence::archive_entity_record entity;
     entity.id = {0x789, 0xabc};
-    const arc::scene::name_component name{"Relocated Player"};
+    const arc::scene::name_component name{std::move(name_value)};
     arc::persistence::archive_component_record component;
     REQUIRE(registry.encode(arc::ecs::component_metadata<arc::scene::name_component>().id, &name, component));
     entity.components.push_back(std::move(component));
@@ -898,4 +902,285 @@ TEST_CASE("D1.8 relocated client can restart and release mounts repeatedly with 
         REQUIRE(session->shutdown());
         CHECK(fixture.files.telemetry().mounted_providers == 0);
     }
+}
+
+TEST_CASE("LOCAL-4 switches cooked scenes and restarts in one runtime with bounded world ownership")
+{
+    packaged_world_fixture fixture;
+    fixture.scene_data = cooked_startup_scene();
+    fixture.second_scene_data = cooked_startup_scene("Scene B Actor");
+    fixture.stage(false, true, false);
+    relocate_distribution(fixture);
+    std::vector<std::weak_ptr<int>> system_owners;
+    std::size_t activated{}, stopped{}, ticks{};
+    auto request = request_for(fixture);
+    request.registrations.materialize_scene = [&](framework::runtime_world& world,
+                                                  const project::packaged_scene_payload& payload,
+                                                  arc::scene::cooked_scene_mesh_bindings& bindings)
+    {
+        const auto error = arc::scene::materialize_cooked_scene(world.entities(), payload.bytes, &bindings);
+        if (!error.empty()) return project::project_status::failure({.message = error});
+        auto owner = std::make_shared<int>(0);
+        system_owners.push_back(owner);
+        REQUIRE(world.systems().add({.name = "scene-owned-system",
+                                     .phase = arc::ecs::system_phase::movement,
+                                     .execute = [&, owner](arc::ecs::system_context&)
+                                     {
+                                         ++*owner;
+                                         ++ticks;
+                                     }}));
+        return project::project_status::success();
+    };
+    request.registrations.activate_scene = [&](framework::runtime& runtime, framework::runtime_world& world)
+    {
+        ++activated;
+        const auto context = "scene-" + std::to_string(world.id().value);
+        runtime.input().player(0).add_context(context);
+        world.on_stop(
+            [&, context]
+            {
+                CHECK(runtime.input().player(0).remove_context(context));
+                ++stopped;
+            });
+        return project::project_status::success();
+    };
+    auto started = project::start_packaged_runtime(std::move(request));
+    REQUIRE(started);
+    auto session = std::move(started).value();
+    auto* runtime = session->runtime();
+    auto world_id = session->scenes().front().world;
+    const framework::runtime_entity original{world_id,
+                                             runtime->worlds().find(world_id)->entities().entities_snapshot().front()};
+    REQUIRE(runtime->worlds().alive(original));
+    runtime->worlds().set_snapshot_budget(1024 * 1024);
+    REQUIRE(runtime->capture_snapshot(world_id).succeeded);
+    const auto mount_count = fixture.files.telemetry().mounted_providers;
+    for (int iteration = 0; iteration < 12; ++iteration)
+    {
+        const auto old_id = world_id;
+        auto switched = iteration < 2 ? session->load_scene(world_id, iteration == 0 ? fixture.second : fixture.first)
+                                      : session->restart_scene(world_id);
+        REQUIRE(switched);
+        world_id = switched.value();
+        CHECK(world_id != old_id);
+        CHECK(session->runtime() == runtime);
+        CHECK(runtime->worlds().size() == 1);
+        CHECK(runtime->worlds().find(old_id) == nullptr);
+        CHECK_FALSE(runtime->worlds().alive(original));
+        CHECK(runtime->worlds().snapshots().empty());
+        CHECK_FALSE(runtime->input().player(0).set_context_enabled("scene-" + std::to_string(old_id.value), true));
+        CHECK(session->scenes().front().world == world_id);
+        CHECK(session->scenes().front().guid == (iteration == 0 ? fixture.second : fixture.first));
+        auto& entities = runtime->worlds().find(world_id)->entities();
+        CHECK(entities.get<arc::scene::name_component>(entities.entities_snapshot().front()).value ==
+              (iteration == 0 ? "Scene B Actor" : "Relocated Player"));
+        CHECK(stopped + 1 == activated);
+        CHECK(std::count_if(system_owners.begin(), system_owners.end(),
+                            [](const auto& owner) { return !owner.expired(); }) == 1);
+        REQUIRE(session->advance(1.0 / 60.0));
+        CHECK(fixture.files.telemetry().mounted_providers == mount_count);
+    }
+    CHECK(ticks == 12);
+    REQUIRE(session->shutdown());
+    CHECK(stopped == activated);
+    CHECK(std::all_of(system_owners.begin(), system_owners.end(), [](const auto& owner) { return owner.expired(); }));
+    CHECK(fixture.files.telemetry().mounted_providers == 0);
+}
+
+TEST_CASE("LOCAL-4 failed scene preparation preserves the current world and rolls back staged ownership")
+{
+    packaged_world_fixture fixture;
+    fixture.stage(false, true, false);
+    std::size_t stopped{};
+    int failure_mode{};
+    auto request = request_for(fixture);
+    const auto materialize = request.registrations.materialize_scene;
+    request.registrations.materialize_scene = [&](framework::runtime_world& world,
+                                                  const project::packaged_scene_payload& payload,
+                                                  arc::scene::cooked_scene_mesh_bindings& bindings)
+    {
+        world.on_stop([&] { ++stopped; });
+        auto result = materialize(world, payload, bindings);
+        if (failure_mode == 1) return project::project_status::failure({.message = "unsupported schema"});
+        if (failure_mode == 2) throw std::runtime_error("materializer exception");
+        if (failure_mode == 3)
+            REQUIRE(world.systems().add({.name = "invalid schedule",
+                                         .phase = arc::ecs::system_phase::movement,
+                                         .after = {"missing-system"},
+                                         .execute = [](arc::ecs::system_context&) {}}));
+        return result;
+    };
+    request.registrations.activate_scene = [&](framework::runtime&, framework::runtime_world&)
+    {
+        if (failure_mode == 4) return project::project_status::failure({.message = "activation failed"});
+        return project::project_status::success();
+    };
+    auto started = project::start_packaged_runtime(std::move(request));
+    REQUIRE(started);
+    auto session = std::move(started).value();
+    const auto current = session->scenes().front().world;
+    auto* original = session->runtime()->worlds().find(current);
+    CHECK_FALSE(session->load_scene(current, assets::generate_asset_guid()));
+    CHECK(stopped == 0);
+    for (failure_mode = 1; failure_mode <= 4; ++failure_mode)
+    {
+        CHECK_FALSE(session->load_scene(current, fixture.second));
+        CHECK(stopped == static_cast<std::size_t>(failure_mode));
+        CHECK(session->runtime()->worlds().size() == 1);
+        CHECK(session->runtime()->worlds().find(current) == original);
+        CHECK(session->scenes().front().guid == fixture.first);
+        REQUIRE(session->advance(1.0 / 60.0));
+    }
+    failure_mode = 0;
+    fixture.corrupt_scene_bytes();
+    CHECK_FALSE(session->restart_scene(current));
+    CHECK(session->runtime()->worlds().find(current) == original);
+    REQUIRE(session->advance(1.0 / 60.0));
+}
+
+TEST_CASE("LOCAL-4 gameplay queues transitions and receives recoverable results while paused")
+{
+    packaged_world_fixture fixture;
+    fixture.stage(false, true, false);
+    auto request = request_for(fixture);
+    std::uint64_t submitted{};
+    auto materialize = request.registrations.materialize_scene;
+    request.registrations.materialize_scene = [&](framework::runtime_world& world,
+                                                  const project::packaged_scene_payload& payload,
+                                                  arc::scene::cooked_scene_mesh_bindings& bindings)
+    {
+        auto result = materialize(world, payload, bindings);
+        if (payload.guid == fixture.first)
+            REQUIRE(world.systems().add({.name = "load B",
+                                         .phase = arc::ecs::system_phase::gameplay_commands,
+                                         .execute = [&, id = world.id()](arc::ecs::system_context& context)
+                                         {
+                                             auto* control = static_cast<project::runtime_scene_control*>(
+                                                 context.services()->find_service(project::runtime_scene_control_id));
+                                             submitted = control->load(id, fixture.second);
+                                             CHECK(submitted != 0);
+                                             CHECK(control->restart(id) == 0);
+                                         }}));
+        return result;
+    };
+    auto started = project::start_packaged_runtime(std::move(request));
+    REQUIRE(started);
+    auto session = std::move(started).value();
+    auto* control =
+        session->runtime()->services().find<project::runtime_scene_control>(project::runtime_scene_control_id);
+    REQUIRE(control);
+    const auto previous = session->scenes().front().world;
+    REQUIRE(session->advance(1.0 / 60.0));
+    CHECK(session->scenes().front().guid == fixture.first);
+    REQUIRE(session->pause());
+    REQUIRE(session->advance(0));
+    const auto switched = control->last_result();
+    REQUIRE(switched);
+    CHECK(switched->request == submitted);
+    CHECK_FALSE(switched->error);
+    CHECK(switched->world != previous);
+    CHECK(session->state() == project::packaged_runtime_state::suspended);
+    CHECK(session->runtime()->worlds().find(switched->world)->state() == framework::runtime_world_state::paused);
+    const auto stale = control->restart(previous);
+    REQUIRE(stale != 0);
+    REQUIRE(session->advance(0));
+    REQUIRE(control->last_result()->error);
+    CHECK(control->last_result()->request == stale);
+    CHECK(session->scenes().front().world == switched->world);
+    REQUIRE(session->resume());
+    REQUIRE(session->advance(1.0 / 60.0));
+}
+
+TEST_CASE("LOCAL-4 presenter rollback and commit precede world destruction and shutdown")
+{
+    packaged_world_fixture fixture;
+    fixture.stage(false, true, false);
+    auto started = project::start_packaged_runtime(request_for(fixture));
+    REQUIRE(started);
+    auto session = std::move(started).value();
+    struct presenter final : project::packaged_scene_presenter
+    {
+        project::packaged_runtime_session& session;
+        framework::runtime_world_id old{}, staged{}, active{};
+        bool fail{true}, released{};
+        std::size_t commits{}, rollbacks{};
+        explicit presenter(project::packaged_runtime_session& value) : session(value) {}
+        ~presenter() override
+        {
+            session.detach_presenter(*this);
+        }
+        project::project_status prepare(framework::runtime_world_id previous, framework::runtime_world& next,
+                                        const project::packaged_scene_payload& scene) override
+        {
+            old = previous;
+            staged = next.id();
+            CHECK(scene.world == staged);
+            CHECK(session.runtime()->worlds().find(old));
+            CHECK_FALSE(session.restart_scene(old)); // Reentrant host callbacks cannot replace a world.
+            if (fail) return project::project_status::failure({.message = "renderer preparation failed"});
+            return project::project_status::success();
+        }
+        void commit() noexcept override
+        {
+            CHECK(session.runtime()->worlds().find(old));
+            CHECK(session.runtime()->worlds().find(staged));
+            CHECK(session.runtime()->worlds().find(old)->state() == framework::runtime_world_state::stopped);
+            active = staged;
+            ++commits;
+        }
+        void rollback() noexcept override
+        {
+            CHECK(session.runtime()->worlds().find(old));
+            CHECK(session.runtime()->worlds().find(staged));
+            CHECK(session.runtime()->worlds().find(staged)->state() == framework::runtime_world_state::stopped);
+            CHECK(session.runtime()->worlds().find(old)->state() == framework::runtime_world_state::running);
+            ++rollbacks;
+        }
+        void release() noexcept override
+        {
+            CHECK(session.runtime()->worlds().find(active));
+            released = true;
+        }
+    } observed(*session);
+    REQUIRE(session->attach_presenter(observed));
+    CHECK_FALSE(session->attach_presenter(observed));
+    const auto original = session->scenes().front().world;
+    CHECK_FALSE(session->load_scene(original, fixture.second));
+    CHECK(observed.rollbacks == 1);
+    CHECK(observed.commits == 0);
+    CHECK(session->runtime()->worlds().size() == 1);
+    CHECK(session->runtime()->worlds().find(original));
+    observed.fail = false;
+    auto switched = session->load_scene(original, fixture.second);
+    REQUIRE(switched);
+    CHECK(observed.active == switched.value());
+    CHECK(observed.commits == 1);
+    CHECK(session->runtime()->worlds().find(original) == nullptr);
+    REQUIRE(session->shutdown());
+    CHECK(observed.released);
+    REQUIRE(session->shutdown());
+}
+
+TEST_CASE("LOCAL-4 replacing one startup world preserves the other world and process services")
+{
+    packaged_world_fixture fixture;
+    fixture.stage(false, true);
+    std::vector<std::string> events;
+    auto request = request_for(fixture);
+    request.registrations.services = [&](framework::runtime_service_registry& services)
+    { services.emplace<lifecycle_service>(events); };
+    auto started = project::start_packaged_runtime(std::move(request));
+    REQUIRE(started);
+    auto session = std::move(started).value();
+    const auto first = session->scenes()[0].world;
+    const auto second = session->scenes()[1].world;
+    auto* retained = session->runtime()->worlds().find(second);
+    REQUIRE(session->restart_scene(first));
+    CHECK(session->runtime()->worlds().find(second) == retained);
+    CHECK(session->runtime()->worlds().size() == 2);
+    CHECK(session->scenes()[1].world == second);
+    CHECK(events == std::vector<std::string>{"service:start"});
+    REQUIRE(session->advance(1.0 / 60.0));
+    REQUIRE(session->shutdown());
+    CHECK(events == std::vector<std::string>{"service:start", "service:shutdown"});
 }

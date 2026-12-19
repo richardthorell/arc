@@ -1372,6 +1372,38 @@ bool renderer::update_material(material_handle handle, material_descriptor mater
     return true;
 }
 
+bool renderer::destroy_material(material_handle handle)
+{
+    if (!material_handles_.release(handle)) return false;
+    material_data_.erase(renderer_resource_key(handle));
+    render_event_buffer buffer;
+    render_event_writer writer(buffer);
+    writer.material_destroy(handle);
+    auto table_update = gpu_resources_.tombstone(gpu_resource_table_kind::material, handle, resource_frame_index_);
+    if (!table_update.updates.empty())
+        writer.gpu_resource_table_update(std::make_shared<gpu_table_update_batch>(std::move(table_update)));
+    frame_queue_.submit(std::move(buffer));
+    return true;
+}
+
+void renderer::release_world(std::uint64_t world_id)
+{
+    std::erase_if(temporal_views_, [world_id](const auto& entry) { return entry.second.world_id == world_id; });
+    render_event_buffer buffer;
+    render_event_writer writer(buffer);
+    auto update = gpu_scene_.release_world(world_id, resource_frame_index_);
+    if (!update.updates.empty()) writer.gpu_scene_update(std::make_shared<gpu_scene_update_batch>(std::move(update)));
+    const auto lighting = lighting_scene_.snapshot();
+    if (lighting.world_id == world_id)
+    {
+        auto retired = lighting_scene_.synchronize(world_id, lighting.world_epoch, resource_frame_index_, {});
+        buffer.push({.payload = lighting_scene_update_event{
+                         .batch = std::make_shared<lighting_scene_update_batch>(std::move(retired))}});
+        lighting_scene_.reset();
+    }
+    frame_queue_.submit(std::move(buffer));
+}
+
 environment_handle renderer::create_environment(environment_descriptor environment)
 {
     const environment_handle handle = environment_handles_.allocate();
@@ -1771,6 +1803,7 @@ render_submit_result renderer::render_frame(std::uint64_t frame_index, const ren
                     .projection = stable_projection,
                     .position = prepared->camera.position,
                     .forward = prepared->camera.forward,
+                    .world_id = prepared->gpu_scene_world_id,
                     .world_epoch = prepared->world_epoch,
                     .width = prepared->camera.output_width,
                     .height = prepared->camera.output_height,

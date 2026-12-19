@@ -376,3 +376,31 @@ TEST_CASE("GPU transparent reference sort is stable back to front within pipelin
     REQUIRE(sorted[1].instance_index == 3u);
     REQUIRE(sorted[2].instance_index == 5u);
 }
+
+TEST_CASE("GPU Scene world release retires only its own instances and bounds restart capacity")
+{
+    using namespace arc::render;
+    gpu_scene scene;
+    render_world_packet retained;
+    retained.gpu_scene_world_id = 1;
+    retained.items.push_back({.mesh = {.index = 1, .generation = 1}, .object_id = {.index = 1, .generation = 1}});
+    const auto initial = scene.synchronize(retained, 1);
+    const auto retained_handle = initial.updates.back().handle;
+    for (std::uint64_t frame = 2; frame < 102; ++frame)
+    {
+        render_world_packet transient;
+        transient.gpu_scene_world_id = frame;
+        transient.items = retained.items;
+        const auto created = scene.synchronize(transient, frame);
+        const auto transient_handle = created.updates.back().handle;
+        REQUIRE(scene.find(transient_handle));
+        const auto released = scene.release_world(frame, frame);
+        REQUIRE(released.updates.size() == 1);
+        CHECK(released.updates.front().kind == gpu_scene_update_kind::destroy);
+        CHECK(released.active_instance_count == 1);
+        CHECK_FALSE(scene.find(transient_handle));
+        CHECK(scene.find(retained_handle));
+        CHECK(scene.capacity() <= default_gpu_table_slot_reuse_delay_frames + 2);
+        CHECK(scene.release_world(frame, frame).updates.empty());
+    }
+}

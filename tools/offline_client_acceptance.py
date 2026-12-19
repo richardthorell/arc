@@ -174,11 +174,14 @@ def run(args: argparse.Namespace) -> None:
             raise SmokeFailure("Relocated client did not execute the shared project code")
         if stdout.count("ARC offline client value 63") != 1:
             raise SmokeFailure("Relocated client did not execute the project fixed-step system exactly once")
+        if args.render:
+            smoke(release, None, args.timeout, ["--ci-scene-smoke"], artifacts / "rendered",
+                  expected_output="ARC packaged client scene smoke passed", expected_configuration=args.configuration)
         shutil.copyfile(release / "arc-distribution.json", artifacts / "arc-distribution.json")
         (artifacts / "result.json").write_text(json.dumps({
             "status": "passed", "tasks": ["LOCAL-1", "LOCAL-2"], "sdk": identity,
             "projectGuid": project_guid, "fixtureDataVersion": version,
-            "editorModule": "loaded", "client": "relocated-fixed-step", "renderedFramesVerified": False,
+            "editorModule": "loaded", "client": "relocated-fixed-step", "renderedFramesVerified": args.render,
             "inspectorSaveReopenAndPlayVerified": bool(args.editor_host), "authoredValue": 73, "runtimeValue": 63,
         }, indent=2) + "\n", encoding="utf-8")
 
@@ -193,6 +196,7 @@ def main() -> int:
     parser.add_argument("--generator", default="Ninja")
     parser.add_argument("--cmake", default="cmake")
     parser.add_argument("--timeout", type=float, default=30)
+    parser.add_argument("--render", action="store_true", help="Run packaged Vulkan captures, scene restarts and window recovery")
     args = parser.parse_args()
     try:
         run(args)

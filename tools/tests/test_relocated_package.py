@@ -130,6 +130,25 @@ class DistributionFixture(TestCase):
             smoke_runner.smoke(None, archive, 5, [], expected_output="10 simulation ticks")
         self.assertEqual(launch.call_args.args[0][1:], ["--ticks", "10", "--no-sleep"])
 
+    def test_failed_gpu_smoke_retains_captures_without_a_stale_success_result(self) -> None:
+        artifacts = self.root / "gpu-results"
+        (artifacts / "captures").mkdir(parents=True)
+        (artifacts / "captures/result.json").write_text('{"renderedFramesVerified":true}')
+
+        def failed_launch(*args, **kwargs):
+            environment = kwargs["env"]
+            Path(environment["ARC_CI_SMOKE_LOG"]).write_text("scene restart failed")
+            captures = Path(environment["ARC_CI_SMOKE_CAPTURE_DIR"])
+            captures.mkdir()
+            (captures / "frame-1.ppm").write_bytes(b"partial capture")
+            return mock.Mock(returncode=1, stdout="", stderr="")
+
+        with mock.patch.object(smoke_runner.subprocess, "run", side_effect=failed_launch):
+            with self.assertRaisesRegex(smoke_runner.SmokeFailure, "scene restart failed"):
+                smoke_runner.smoke(self.distribution, None, 5, ["--ci-scene-smoke"], artifacts)
+        self.assertEqual((artifacts / "captures/frame-1.ppm").read_bytes(), b"partial capture")
+        self.assertFalse((artifacts / "captures/result.json").exists())
+
     def test_launch_failure_and_timeout_are_reported(self) -> None:
         with mock.patch.object(smoke_runner.subprocess, "run") as launch:
             launch.return_value = mock.Mock(returncode=1, stdout="", stderr="missing startup scene")

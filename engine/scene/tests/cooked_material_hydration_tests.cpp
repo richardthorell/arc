@@ -104,6 +104,16 @@ TEST_CASE("V3.4d.3 binds shared material assets and unbinds stale ECS handles")
     CHECK(residency.empty());
     CHECK_FALSE(scene.get<arc::scene::mesh_renderer_component>(one).material.valid());
     CHECK_FALSE(scene.get<arc::scene::mesh_renderer_component>(two).material.valid());
+    CHECK(renderer.material_alive(handle));
+    REQUIRE(renderer.destroy_material(handle));
+    REQUIRE(arc::scene::hydrate_cooked_scene_materials(scene, renderer, uploads, residency).empty());
+    const auto replacement = residency.front().handle;
+    CHECK(replacement != handle);
+    arc::scene::release_cooked_scene_materials(scene, renderer, residency);
+    CHECK_FALSE(renderer.material_alive(replacement));
+    CHECK_FALSE(scene.get<arc::scene::mesh_renderer_component>(one).material.valid());
+    CHECK_FALSE(scene.get<arc::scene::mesh_renderer_component>(two).material.valid());
+    CHECK(residency.empty());
 }
 
 TEST_CASE("V3.4d.3 refuses invalid bindings without changing ECS")

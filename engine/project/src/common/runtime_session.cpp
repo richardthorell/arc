@@ -2,6 +2,7 @@
 #include <arc/assets/remote_content_discovery.h>
 
 #include <exception>
+#include <algorithm>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -27,6 +28,19 @@ project_error unknown_failure(std::string_view stage)
     return failure(project_error_code::process_failed, std::string(stage),
                    "Packaged runtime " + std::string(stage) + " failed with an unknown exception");
 }
+
+struct callback_scope
+{
+    bool& active;
+    explicit callback_scope(bool& value) : active(value)
+    {
+        active = true;
+    }
+    ~callback_scope()
+    {
+        active = false;
+    }
+};
 
 } // namespace
 
@@ -76,6 +90,148 @@ std::uint64_t packaged_runtime_session::active_remote_generation() const noexcep
     return active_remote_generation_;
 }
 
+bool packaged_runtime_session::attach_presenter(packaged_scene_presenter& presenter) noexcept
+{
+    if (presenter_ || stopped_ || in_callback_) return false;
+    presenter_ = &presenter;
+    return true;
+}
+
+void packaged_runtime_session::detach_presenter(packaged_scene_presenter& presenter) noexcept
+{
+    if (presenter_ == &presenter) presenter_ = nullptr;
+}
+
+scene_transition_outcome packaged_runtime_session::restart_scene(framework::runtime_world_id world)
+{
+    const auto found =
+        std::find_if(scenes().begin(), scenes().end(), [world](const auto& scene) { return scene.world == world; });
+    if (found == scenes().end())
+        return scene_transition_outcome::failure(
+            failure(project_error_code::invalid_scene, "scene.world", "Scene world is missing or has been replaced"));
+    return load_scene(world, found->guid);
+}
+
+scene_transition_outcome packaged_runtime_session::load_scene(framework::runtime_world_id previous,
+                                                              assets::asset_guid guid)
+{
+    auto active = check_active();
+    if (!active) return scene_transition_outcome::failure(std::move(active).error());
+    if (in_callback_ || runtime_->worlds().executing())
+        return scene_transition_outcome::failure(
+            failure(project_error_code::invalid_scene, "scene.boundary",
+                    "Queue scene requests through runtime_scene_control from runtime callbacks"));
+    if (active_remote_generation_ != 0)
+        return scene_transition_outcome::failure(
+            failure(project_error_code::invalid_scene, "scene.content",
+                    "Scene replacement requires an offline packaged session, without an active Live Play baseline"));
+    auto& scenes = application_->scenes_;
+    const auto found =
+        std::find_if(scenes.begin(), scenes.end(), [previous](const auto& scene) { return scene.world == previous; });
+    auto* old_world = runtime_->worlds().find(previous);
+    if (found == scenes.end() || !old_world || !guid.valid())
+        return scene_transition_outcome::failure(
+            failure(project_error_code::invalid_scene, "scene.world", "Scene world or replacement asset is invalid"));
+
+    callback_scope scope(in_callback_);
+    framework::runtime_world_id staged{};
+    bool presentation_prepared{};
+    const auto rollback = [&]
+    {
+        // Activation may have started jobs that use staged render bindings.
+        // Drain them before the presenter releases those resources.
+        if (auto* world = runtime_->worlds().find(staged)) world->stop();
+        if (presentation_prepared && presenter_) presenter_->rollback();
+        if (staged.valid()) static_cast<void>(runtime_->worlds().destroy(staged));
+    };
+    try
+    {
+        auto loaded = read_packaged_scene(*catalog_, guid);
+        if (!loaded) return scene_transition_outcome::failure(std::move(loaded).error());
+        auto payload = std::move(loaded).value();
+        auto& world =
+            runtime_->worlds().create({.name = "Scene " + assets::to_string(guid),
+                                       .role = old_world->role(),
+                                       .seed = old_world->seed(),
+                                       .install_placeholder_systems = false,
+                                       .presentation_enabled = boot_.launch.role == runtime_launch_role::client &&
+                                                               runtime_->config().simulation.presentation_enabled});
+        staged = world.id();
+        payload.world = staged;
+        auto materialized = application_->registrations_.materialize_scene(world, payload, payload.render_bindings);
+        if (!materialized)
+        {
+            rollback();
+            return scene_transition_outcome::failure(std::move(materialized).error());
+        }
+        world.start();
+        if (application_->registrations_.activate_scene)
+        {
+            auto activated = application_->registrations_.activate_scene(*runtime_, world);
+            if (!activated)
+            {
+                rollback();
+                return scene_transition_outcome::failure(std::move(activated).error());
+            }
+        }
+        if (old_world->state() == framework::runtime_world_state::paused) world.pause();
+        if (presenter_)
+        {
+            presentation_prepared = true;
+            auto prepared = presenter_->prepare(previous, world, payload);
+            if (!prepared)
+            {
+                rollback();
+                return scene_transition_outcome::failure(std::move(prepared).error());
+            }
+        }
+        // All fallible work is complete. Join old world jobs before releasing
+        // their resource bindings, while entities and shared services still exist.
+        old_world->stop();
+        if (presenter_) presenter_->commit();
+        static_cast<void>(runtime_->worlds().destroy(previous));
+        *found = std::move(payload);
+        return scene_transition_outcome::success(staged);
+    }
+    catch (const std::exception& error)
+    {
+        rollback();
+        return scene_transition_outcome::failure(exception_failure("scene", error));
+    }
+    catch (...)
+    {
+        rollback();
+        return scene_transition_outcome::failure(unknown_failure("scene"));
+    }
+}
+
+void packaged_runtime_session::process_scene_request()
+{
+    auto* control = runtime_->services().find<runtime_scene_control>(runtime_scene_control_id);
+    if (!control) return;
+    const auto pending = control->take();
+    if (!pending) return;
+    auto outcome = pending->scene ? load_scene(pending->world, *pending->scene) : restart_scene(pending->world);
+    scene_transition_result result{.request = pending->id, .previous_world = pending->world};
+    if (outcome)
+        result.world = outcome.value();
+    else
+        result.error = std::move(outcome).error();
+    control->complete(std::move(result));
+}
+
+project_status packaged_runtime_session::activate_startup_scenes()
+{
+    if (application_->registrations_.activate_scene)
+        for (const auto& scene : scenes())
+        {
+            auto* world = runtime_->worlds().find(scene.world);
+            auto activated = application_->registrations_.activate_scene(*runtime_, *world);
+            if (!activated) return activated;
+        }
+    return project_status::success();
+}
+
 project_status packaged_runtime_session::check_active() const
 {
     if (stopped_ || !runtime_)
@@ -99,6 +255,7 @@ packaged_frame_result packaged_runtime_session::advance(double delta_seconds)
 {
     auto active = check_active();
     if (!active) return packaged_frame_result::failure(std::move(active).error());
+    process_scene_request();
     if (host_paused_ || surface_unavailable_)
     {
         auto skipped = last_frame_;
@@ -109,6 +266,7 @@ packaged_frame_result packaged_runtime_session::advance(double delta_seconds)
 
     try
     {
+        callback_scope scope(in_callback_);
         last_frame_ = runtime_->advance(delta_seconds);
         for (const auto id : runtime_->worlds().ordered_worlds())
         {
@@ -148,6 +306,7 @@ project_status packaged_runtime_session::dispatch(const framework::event& event)
     if (!active) return active;
     try
     {
+        callback_scope scope(in_callback_);
         runtime_->dispatch(event);
         return project_status::success();
     }
@@ -243,6 +402,9 @@ project_status packaged_runtime_session::shutdown() noexcept
     if (stopped_) return project_status::success();
     stopped_ = true;
     project_status outcome = project_status::success();
+
+    if (runtime_) runtime_->worlds().stop_all();
+    if (auto* presenter = std::exchange(presenter_, nullptr)) presenter->release();
 
     if (runtime_)
     {
@@ -379,6 +541,8 @@ packaged_runtime_result start_packaged_runtime(packaged_runtime_request request)
         session->runtime_ = std::make_unique<framework::runtime>(*session->application_);
         session->runtime_->set_platform_capabilities(session->boot_.launch.host.capabilities);
         session->runtime_->start();
+        auto activated = session->activate_startup_scenes();
+        if (!activated) return packaged_runtime_result::failure(std::move(activated).error());
         // Only a successful runtime start after the exact remote provider was
         // mounted qualifies as L1.3 native scene activation.
         session->active_remote_generation_ = verified_generation;

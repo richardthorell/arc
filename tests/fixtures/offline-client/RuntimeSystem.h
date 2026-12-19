@@ -15,8 +15,9 @@ inline bool install(arc::framework::runtime_world& world)
         {.name = "offline.fixed-step",
          .phase = arc::ecs::system_phase::gameplay_commands,
          .components = {{arc::ecs::component_type<component>(), arc::ecs::component_access_mode::write}},
-         .execute = [](arc::ecs::system_context& context)
+         .execute = [completed = false](arc::ecs::system_context& context) mutable
          {
+             if (completed) return;
              bool visited = false;
              context.owner().view<component>().each(
                  [&](arc::ecs::entity entity, const component&)
@@ -28,6 +29,7 @@ inline bool install(arc::framework::runtime_world& world)
                      visited = true;
                  });
              if (!visited) throw std::runtime_error("Cooked project component is missing");
+             completed = true;
          }});
 }
 } // namespace offline_fixture
