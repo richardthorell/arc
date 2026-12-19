@@ -1118,10 +1118,11 @@ archive_result read_reflected_json(std::string_view text, const component_persis
                 std::unordered_set<ecs::component_field_id> seen_ids;
                 for (const auto& [id_text, name] : ids->items())
                 {
-                    const auto id = parse_field_id(id_text);
-                    if (!id || *id == 0 || !name.is_string() || name.get_ref<const std::string&>().empty() ||
-                        name == "typeId" || name == "version" || name == "_arcFieldIds" ||
-                        !seen_ids.insert(*id).second || !authored_ids.emplace(name.get<std::string>(), *id).second)
+                    const auto stable_field_id = parse_field_id(id_text);
+                    if (!stable_field_id || *stable_field_id == 0 || !name.is_string() ||
+                        name.get_ref<const std::string&>().empty() || name == "typeId" || name == "version" ||
+                        name == "_arcFieldIds" || !seen_ids.insert(*stable_field_id).second ||
+                        !authored_ids.emplace(name.get<std::string>(), *stable_field_id).second)
                     {
                         result.error = "component stable field identity metadata is invalid or duplicated";
                         return result;
