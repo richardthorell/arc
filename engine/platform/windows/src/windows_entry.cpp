@@ -52,6 +52,7 @@ struct window_state
 #if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
     arc::project::packaged_runtime_session* session{};
     std::string failure;
+    bool pause_on_focus_loss{true};
 #endif
 };
 
@@ -197,7 +198,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
                                                     : arc::framework::event_type::focus_lost;
                 forward_event(state, event);
 #if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
-                if (state && state->session &&
+                if (state && state->session && state->pause_on_focus_loss &&
                     (state->session->state() == arc::project::packaged_runtime_state::running ||
                      state->session->state() == arc::project::packaged_runtime_state::suspended))
                     record_status(state, message == WM_SETFOCUS ? state->session->resume() : state->session->pause());
@@ -725,7 +726,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
                        .controllers = &controller_manager
 #if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
                        ,
-                       .session = session.get()
+                       .session = session.get(),
+                       .pause_on_focus_loss = !scene_smoke
 #endif
     };
     const arc::framework::application_config& config = runtime.config();

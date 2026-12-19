@@ -133,7 +133,10 @@ visible geometry, moves a mesh and checks both color and geometry changes,
 restarts the scene twelve times in the same runtime, and verifies a rendered
 960×540 frame after minimizing, restoring and resizing the window. PPM frames
 and a separate GPU result are retained under `rendered/captures/`. Ordinary
-launches do not run the smoke driver. This check requires a Vulkan-capable
+launches do not run the smoke driver. Automated scene smoke keeps running on
+focus loss, so using another desktop application cannot stall the test; it still
+checks suspension on minimize. Normal client launches retain focus-loss pause.
+This check requires a Vulkan-capable
 Windows desktop and is separate from the portable CPU tests.
 
 The native swapchain keeps its frame fence signaled through command recording,

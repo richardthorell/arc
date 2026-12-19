@@ -83,6 +83,11 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
     if (!world || runtime->worlds().size() != 1) return "Scene smoke lost its active world";
     if (capture_id_ == 1)
     {
+        // The automated client must keep progressing when another desktop app
+        // gains focus. Surface loss/minimization still suspends it below.
+        SendMessageW(static_cast<HWND>(native_window), WM_KILLFOCUS, 0, 0);
+        if (session.state() != project::packaged_runtime_state::running)
+            return "Automated scene smoke suspended after focus loss";
         first_pixels_ = color->data;
         first_objects_ = objects->data;
         bool moved{};
@@ -135,8 +140,9 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
         if (color->width != 960 || color->height != 540) return "Restored capture has a stale viewport extent";
         std::ofstream report(directory_ / "result.json");
         report << "{\"renderedFramesVerified\":true,\"sceneRestarts\":" << restarts_
-               << ",\"transformChangedPixels\":true,\"resizeMinimizeRestoreVerified\":true,\"geometryPixels\":"
-               << geometry_pixels << ",\"resourceCountsVerified\":" << (initial_resources_.enabled ? "true" : "false")
+               << ",\"transformChangedPixels\":true,\"backgroundFocusLossVerified\":true"
+               << ",\"resizeMinimizeRestoreVerified\":true,\"geometryPixels\":" << geometry_pixels
+               << ",\"resourceCountsVerified\":" << (initial_resources_.enabled ? "true" : "false")
                << ",\"materialCount\":" << resources.material_table_entries
                << ",\"textureCount\":" << resources.texture_table_entries
                << ",\"geometryCount\":" << resources.geometry_table_entries << "}\n";
