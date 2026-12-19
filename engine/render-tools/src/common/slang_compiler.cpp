@@ -214,9 +214,20 @@ std::filesystem::path make_temporary_directory()
     std::error_code error;
     const auto root = std::filesystem::temp_directory_path(error);
     if (error) return {};
-    const auto directory = root / ("arc-slang-" + std::to_string(++sequence));
-    std::filesystem::create_directories(directory, error);
-    return error ? std::filesystem::path{} : directory;
+#if defined(_WIN32)
+    const auto process = GetCurrentProcessId();
+#else
+    const auto process = getpid();
+#endif
+    // Each compiler process owns its scratch files. A stale directory or a
+    // concurrent creator must never become ours merely because it exists.
+    for (unsigned attempt = 0; attempt < 64; ++attempt)
+    {
+        const auto directory = root / ("arc-slang-" + std::to_string(process) + "-" + std::to_string(++sequence));
+        if (std::filesystem::create_directory(directory, error)) return directory;
+        if (error && error != std::errc::file_exists) return {};
+    }
+    return {};
 }
 
 bool reports_pinned_slang_version(std::string_view output)
