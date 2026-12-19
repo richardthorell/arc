@@ -37,6 +37,12 @@ Windows client profile. Keep the existing Shipping profile and startup scenes.
 Ensure the Windows Vulkan target, runtime module, and RelWithDebInfo build
 configuration are enabled, then build the new profile.
 
+Projects with older custom CMake entry code must link
+`ARC::PlatformWindowsLivePlayEntry` when `ARC_ENABLE_LIVE_PLAY_DEV` is enabled,
+as the current templates do. Runtime output registration checks that dependency
+before publication, including through wrapper targets. Ignoring the option
+cannot publish a package falsely labelled as Development-capable.
+
 Standalone Play selects a matching client profile for the host architecture and
 project renderer, preferring RelWithDebInfo over Debug. Shipping, headless,
 disabled-target, and other-architecture profiles are excluded regardless of
