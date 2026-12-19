@@ -135,6 +135,12 @@ export class WindowsLivePlaySession {
     }
   }
 
+  beginPreparation(): void {
+    if (this.current || this.snapshotValue.state !== 'stopped')
+      throw new Error('Stop the existing Windows Live Play session before starting a new one');
+    this.update({ state: 'starting', pid: null, error: null });
+  }
+
   async start(input: WindowsLivePlayLaunch): Promise<WindowsLivePlaySnapshot> {
     if (this.platform !== 'win32') throw new Error('Windows standalone Play is only supported on Windows');
     if (this.current) throw new Error('A Windows Live Play session is already active');

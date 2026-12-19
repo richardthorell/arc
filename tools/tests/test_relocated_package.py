@@ -81,6 +81,15 @@ class DistributionFixture(TestCase):
         with self.assertRaisesRegex(smoke_runner.SmokeFailure, "undeclared file"):
             smoke_runner.verify_distribution(self.distribution)
 
+    def test_development_requires_an_explicit_matching_configuration(self) -> None:
+        self.manifest["target"]["configuration"] = "RelWithDebInfo"
+        self.write_manifest()
+        with self.assertRaisesRegex(smoke_runner.SmokeFailure, "expected Shipping"):
+            smoke_runner.verify_distribution(self.distribution)
+        smoke_runner.verify_distribution(self.distribution, "RelWithDebInfo")
+        with self.assertRaisesRegex(smoke_runner.SmokeFailure, "expected Debug"):
+            smoke_runner.verify_distribution(self.distribution, "Debug")
+
     def test_rejects_unsafe_inventory_and_symbol_leaks(self) -> None:
         self.manifest["files"][0]["path"] = "../escape.exe"
         self.write_manifest()

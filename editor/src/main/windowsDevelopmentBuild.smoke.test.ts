@@ -9,6 +9,7 @@ import { resolveWindowsBuildEnvironment } from './windowsBuildWorkflow';
 import { selectWindowsLivePlayProfile } from './windowsLivePlayProfile';
 import { resolvePublishedWindowsLivePlay } from './windowsLivePlaySession';
 import { windowsToolchainSettingKeys } from './windowsToolchain';
+import { WindowsPlayPreparation } from './windowsPlayPreparation';
 import { runWorkflowProcess } from './workflowProcess';
 
 const sdk = process.env.ARC_WINDOWS_BUILD_TEST_SDK;
@@ -63,12 +64,22 @@ it.skipIf(process.platform !== 'win32' || !sdk || !cmake || !studio)(
         () => cooker,
         (configuration) => resolveWindowsBuildEnvironment(tool, settings, configuration),
       );
-      const result = await service.execute({
-        action: 'build',
-        profile: selected.profile.id,
-        targetId: selected.targetId,
-        destination: 'none',
-        sessionId: '',
+      const result = await new WindowsPlayPreparation().run({
+        workflows: service,
+        request: {
+          action: 'build',
+          profile: selected.profile.id,
+          targetId: selected.targetId,
+          destination: 'none',
+          sessionId: '',
+        },
+        isCurrent: () => true,
+        preparing: () => {},
+        cleanup: async () => {},
+        launch: async (assertCurrent, build) => {
+          assertCurrent();
+          return build;
+        },
       });
       expect(result.state, [result.error, ...service.snapshot().output].join('\n')).toBe('succeeded');
       const published = resolvePublishedWindowsLivePlay(

@@ -683,6 +683,19 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
     // without requiring a GPU or opening a window. Normal launches are unchanged.
     if (packaged_arguments.find("--ci-smoke") != std::string_view::npos)
     {
+        if (packaged_arguments.find("--ci-smoke-step") != std::string_view::npos)
+        {
+            auto& smoke_runtime = *session->runtime();
+            smoke_runtime.pause();
+            if (!smoke_runtime.step(1)) return boot_failure("Cannot schedule CI fixed step");
+            const auto frame = smoke_runtime.advance(0.0);
+            if (frame.completed_ticks != 1 || !smoke_runtime.running())
+                return boot_failure("Packaged client CI fixed step failed");
+            for (const auto id : smoke_runtime.worlds().ordered_worlds())
+                if (const auto* world = smoke_runtime.worlds().find(id);
+                    world && world->state() == arc::framework::runtime_world_state::faulted)
+                    return boot_failure("Packaged client CI fixed step failed: " + world->fault_message());
+        }
         auto stopped = session->shutdown();
         if (!stopped) return boot_failure(stopped.error().field + ": " + stopped.error().message);
         if (!write_ci_smoke_diagnostic("ARC packaged client bootstrap smoke passed"))

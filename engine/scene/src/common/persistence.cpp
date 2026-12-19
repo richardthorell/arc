@@ -20,6 +20,26 @@ namespace arc::scene
 namespace
 {
 
+constexpr std::pair<std::string_view, std::string_view> mesh_field_aliases[]{
+    {"castsShadows", "casts_shadows"},
+    {"receivesShadows", "receives_shadows"},
+    {"shadowLodBias", "shadow_lod_bias"},
+    {"maximumShadowDistance", "maximum_shadow_distance"},
+    {"representationPolicy", "representation"},
+    {"affectsIndirectLighting", "affects_indirect_lighting"},
+    {"surfaceCardDensityBias", "surface_card_density_bias"},
+    {"distanceFieldResolutionBias", "distance_field_resolution_bias"},
+    {"visibleInHardwareTracing", "visible_in_hardware_tracing"},
+    {"motionVectors", "motion_vectors"},
+    {"receiveDecals", "receive_decals"},
+    {"occlusionCulling", "occlusion_culling"},
+    {"boundsScale", "bounds_scale"},
+    {"minimumDrawDistance", "minimum_draw_distance"},
+    {"maximumDrawDistance", "maximum_draw_distance"},
+    {"forcedLod", "forced_lod"},
+    {"lodBias", "lod_bias"},
+};
+
 template <class Component>
 bool register_component(persistence::component_persistence_registry& registry,
                         std::initializer_list<std::string> names = {})
@@ -353,7 +373,22 @@ persistence::persistence_status decode_mesh_renderer(void* component,
     for (const auto& field : record.fields)
     {
         bool valid = true;
-        switch (field.id)
+        auto field_id = field.id;
+        if (!field.known)
+        {
+            // Editor documents use these aliases even at the current schema
+            // version, where a version migration is intentionally not run.
+            const auto alias = std::find_if(std::begin(mesh_field_aliases), std::end(mesh_field_aliases),
+                                            [&](const auto& entry) { return field.name == entry.first; });
+            if (alias != std::end(mesh_field_aliases))
+            {
+                const auto fields = ecs::component_metadata<mesh_renderer_component>().fields;
+                const auto metadata = std::find_if(fields.begin(), fields.end(),
+                                                   [&](const auto& entry) { return entry.name == alias->second; });
+                if (metadata != fields.end()) field_id = metadata->id;
+            }
+        }
+        switch (field_id)
         {
             // Legacy asset slots are resolved from the dependency manifest.
             case 0x0000000000000001ull:
@@ -596,25 +631,6 @@ persistence::persistence_status register_persistence_migrations(persistence::sch
     {
         // Editor v4 scene documents use camelCase, while schema v5 uses the
         // reflected snake_case names. Rebind IDs before cooking/binary output.
-        constexpr std::pair<std::string_view, std::string_view> aliases[]{
-            {"castsShadows", "casts_shadows"},
-            {"receivesShadows", "receives_shadows"},
-            {"shadowLodBias", "shadow_lod_bias"},
-            {"maximumShadowDistance", "maximum_shadow_distance"},
-            {"representationPolicy", "representation"},
-            {"affectsIndirectLighting", "affects_indirect_lighting"},
-            {"surfaceCardDensityBias", "surface_card_density_bias"},
-            {"distanceFieldResolutionBias", "distance_field_resolution_bias"},
-            {"visibleInHardwareTracing", "visible_in_hardware_tracing"},
-            {"motionVectors", "motion_vectors"},
-            {"receiveDecals", "receive_decals"},
-            {"occlusionCulling", "occlusion_culling"},
-            {"boundsScale", "bounds_scale"},
-            {"minimumDrawDistance", "minimum_draw_distance"},
-            {"maximumDrawDistance", "maximum_draw_distance"},
-            {"forcedLod", "forced_lod"},
-            {"lodBias", "lod_bias"},
-        };
         const auto fields = ecs::component_metadata<mesh_renderer_component>().fields;
         component.fields.erase(std::remove_if(component.fields.begin(), component.fields.end(), [](const auto& field)
                                               { return !field.known && field.name == "baseColorTint"; }),
@@ -622,9 +638,9 @@ persistence::persistence_status register_persistence_migrations(persistence::sch
         for (auto& field : component.fields)
         {
             if (field.known) continue;
-            const auto alias = std::find_if(std::begin(aliases), std::end(aliases),
+            const auto alias = std::find_if(std::begin(mesh_field_aliases), std::end(mesh_field_aliases),
                                             [&](const auto& entry) { return field.name == entry.first; });
-            if (alias == std::end(aliases)) continue;
+            if (alias == std::end(mesh_field_aliases)) continue;
             const auto metadata = std::find_if(fields.begin(), fields.end(),
                                                [&](const auto& entry) { return entry.name == alias->second; });
             if (metadata == fields.end()) continue;

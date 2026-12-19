@@ -115,8 +115,24 @@ if(ARC_BUILD_BENCHMARKS)
 endif()
 
 set(_arc_build_commit "$ENV{GITHUB_SHA}")
+set(_arc_build_dirty false)
+find_package(Git QUIET)
+if(GIT_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
+    if(NOT _arc_build_commit)
+        execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse HEAD
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+            OUTPUT_VARIABLE _arc_build_commit OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET)
+    endif()
+    execute_process(COMMAND "${GIT_EXECUTABLE}" status --porcelain --untracked-files=normal
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        OUTPUT_VARIABLE _arc_source_changes ERROR_QUIET)
+    if(_arc_source_changes)
+        set(_arc_build_dirty true)
+    endif()
+endif()
 if(NOT _arc_build_commit)
-    set(_arc_build_commit "local")
+    set(_arc_build_commit "unknown")
 endif()
 file(GENERATE
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/build-manifest-$<CONFIG>.json"
@@ -124,7 +140,9 @@ file(GENERATE
 "{
   \"format\": \"arc-build-manifest\",
   \"version\": 1,
+  \"engineVersion\": \"${PROJECT_VERSION}\",
   \"commit\": \"${_arc_build_commit}\",
+  \"sourceDirty\": ${_arc_build_dirty},
   \"configuration\": \"$<CONFIG>\",
   \"target\": \"${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}\",
   \"system\": \"${CMAKE_SYSTEM_NAME}\",
@@ -137,6 +155,12 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/build-manifest-$<CONFIG>.json"
     DESTINATION .
     RENAME build-manifest.json
     COMPONENT manifests)
+# Keep configuration-specific provenance with component-installed SDKs too.
+# Multi-config installations must not overwrite another configuration's record.
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/build-manifest-$<CONFIG>.json"
+    DESTINATION "share/arc/sdk/$<CONFIG>"
+    RENAME build-manifest.json
+    COMPONENT sdk)
 if(ARC_SHIPPING_CONTENT_DIR)
     if(NOT EXISTS "${ARC_SHIPPING_CONTENT_DIR}")
         message(FATAL_ERROR "ARC_SHIPPING_CONTENT_DIR does not exist: ${ARC_SHIPPING_CONTENT_DIR}")

@@ -142,6 +142,21 @@ jobs:
           python tools/d4_headless_shipping_acceptance.py --sdk out/d3-sdk-installed --cooker out/build/d3-cooker/tools/asset_cooker/arc-cook.exe --workspace out/d4-acceptance --artifacts out/d4-results --timeout 30
           if ($LASTEXITCODE -ne 0) { throw "D4.1 headless server Shipping acceptance failed" }
 
+      - name: Verify External Offline Shipping Client
+        shell: pwsh
+        run: |
+          python tools/offline_client_acceptance.py --sdk out/d3-sdk-installed --cooker out/build/d3-cooker/tools/asset_cooker/arc-cook.exe --configuration Shipping --artifacts out/offline-shipping-results
+          if ($LASTEXITCODE -ne 0) { throw "External offline Shipping client acceptance failed" }
+
+      - name: Upload Offline Shipping Evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: _arc-offline-client-shipping
+          path: out/offline-shipping-results
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Upload D4 Headless Package and Diagnostics
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

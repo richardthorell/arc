@@ -31,7 +31,7 @@ def _relative(name: str) -> PurePosixPath:
     return path
 
 
-def verify_distribution(root: Path) -> dict:
+def verify_distribution(root: Path, expected_configuration: str = "Shipping") -> dict:
     document_path = root / "arc-distribution.json"
     if not document_path.is_file() or document_path.is_symlink():
         raise SmokeFailure("missing arc-distribution.json")
@@ -39,8 +39,8 @@ def verify_distribution(root: Path) -> dict:
         manifest = json.loads(document_path.read_text(encoding="utf-8"))
         if manifest["format"] != "arc.distribution" or manifest["formatVersion"] != 1:
             raise SmokeFailure("incompatible D0 distribution manifest")
-        if manifest["target"]["configuration"] != "Shipping":
-            raise SmokeFailure("expected Shipping distribution")
+        if manifest["target"]["configuration"] != expected_configuration:
+            raise SmokeFailure(f"expected {expected_configuration} distribution")
         if manifest["entrypoint"]["kind"] != "executable":
             raise SmokeFailure("expected a native executable entrypoint")
         if manifest["role"] not in ("client", "server"):
@@ -110,7 +110,7 @@ def extract_archive(archive: Path, destination: Path) -> None:
 
 def smoke(distribution: Path | None, archive: Path | None, timeout: float,
           arguments: list[str], artifacts: Path | None = None,
-          expected_output: str | None = None) -> None:
+          expected_output: str | None = None, expected_configuration: str = "Shipping") -> None:
     with tempfile.TemporaryDirectory(prefix="arc-d3-relocated-") as temporary:
         workspace = Path(temporary)
         stage = workspace / "relocated" / "Shipping"
@@ -120,7 +120,7 @@ def smoke(distribution: Path | None, archive: Path | None, timeout: float,
         else:
             assert distribution is not None
             shutil.copytree(distribution, stage)
-        manifest = verify_distribution(stage)
+        manifest = verify_distribution(stage, expected_configuration)
         entry = stage.joinpath(*PurePosixPath(manifest["entrypoint"]["value"]).parts)
         unrelated_working_directory = workspace / "unrelated-working-directory"
         unrelated_working_directory.mkdir()
@@ -130,7 +130,7 @@ def smoke(distribution: Path | None, archive: Path | None, timeout: float,
         env.pop("ELECTRON_RUN_AS_NODE", None)
         env["ARC_SERVER_DATA_ROOT"] = str(writable_data)
         diagnostic = workspace / "ci-smoke-diagnostic.txt"
-        if manifest["role"] == "client" and "--ci-smoke" in arguments:
+        if manifest["role"] == "client" and any(arg in arguments for arg in ("--ci-smoke", "--ci-smoke-step")):
             env["ARC_CI_SMOKE_LOG"] = str(diagnostic)
         else:
             env.pop("ARC_CI_SMOKE_LOG", None)

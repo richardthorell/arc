@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <set>
 #include <tuple>
 #include <unordered_set>
@@ -253,6 +254,21 @@ bool write_signed_integer(std::byte* destination, std::size_t size, std::int64_t
     return true;
 }
 
+std::optional<double> floating_value(const archive_value& input)
+{
+    switch (input.kind)
+    {
+        case archive_value_kind::floating_point:
+            return std::isfinite(input.floating_point) ? std::optional(input.floating_point) : std::nullopt;
+        case archive_value_kind::signed_integer:
+            return static_cast<double>(input.signed_integer);
+        case archive_value_kind::unsigned_integer:
+            return static_cast<double>(input.unsigned_integer);
+        default:
+            return std::nullopt;
+    }
+}
+
 bool decode_reflected_field(const ecs::component_field_descriptor& field, const archive_value& input, void* component)
 {
     if (field.offset == ecs::component_field_descriptor::invalid_offset || field.value_size == 0) return false;
@@ -270,19 +286,25 @@ bool decode_reflected_field(const ecs::component_field_descriptor& field, const 
             return input.kind == archive_value_kind::unsigned_integer &&
                    write_integer(data, field.value_size, input.unsigned_integer);
         case ecs::reflected_field_kind::floating_point:
-            if (input.kind != archive_value_kind::floating_point || !std::isfinite(input.floating_point)) return false;
+        {
+            // JSON has no declared numeric type: an Inspector float entered as
+            // 73 is an integer token, including when cooked without its schema.
+            const auto number = floating_value(input);
+            if (!number) return false;
             if (field.value_size == sizeof(float))
             {
-                const auto value = static_cast<float>(input.floating_point);
+                if (std::abs(*number) > std::numeric_limits<float>::max()) return false;
+                const auto value = static_cast<float>(*number);
                 std::memcpy(data, &value, sizeof(value));
                 return true;
             }
             if (field.value_size == sizeof(double))
             {
-                std::memcpy(data, &input.floating_point, sizeof(double));
+                std::memcpy(data, &*number, sizeof(double));
                 return true;
             }
             return false;
+        }
         case ecs::reflected_field_kind::string:
             if (input.kind != archive_value_kind::string) return false;
             *reinterpret_cast<std::string*>(data) = input.string;
@@ -296,9 +318,9 @@ bool decode_reflected_field(const ecs::component_field_descriptor& field, const 
             for (std::size_t index = 0; index < count; ++index)
             {
                 const auto& item = input.array[index];
-                if (item.kind != archive_value_kind::floating_point || !std::isfinite(item.floating_point))
-                    return false;
-                const auto value = static_cast<float>(item.floating_point);
+                const auto number = floating_value(item);
+                if (!number || std::abs(*number) > std::numeric_limits<float>::max()) return false;
+                const auto value = static_cast<float>(*number);
                 std::memcpy(data + index * sizeof(float), &value, sizeof(value));
             }
             return true;
@@ -508,7 +530,10 @@ json document_payload_json(const archive_document& document)
         {
             json value{{"typeId", ecs::to_string(component.type)}, {"version", component.schema_version}};
             for (const auto& field : component.fields)
+            {
                 value[field.name] = value_to_json(field.value);
+                if (!component.known) value["_arcFieldIds"][field_id_string(field.id)] = field.name;
+            }
             record["components"][component.name] = std::move(value);
         }
         if (entity.extensions.kind == archive_value_kind::object)
@@ -1074,18 +1099,48 @@ archive_result read_reflected_json(std::string_view text, const component_persis
             else
                 component.type = ecs::detail::fallback_type_id(component_name);
             component.known = registered != nullptr;
-            if (source_component.size() > limits.maximum_fields_per_component + 2u)
+            if (source_component.size() >
+                limits.maximum_fields_per_component + (source_component.contains("_arcFieldIds") ? 3u : 2u))
             {
                 result.error = "component exceeds the configured field limit";
                 return result;
             }
+            // Inspector-authored project schemas carry stable IDs even when
+            // the cooker intentionally does not load their module DLL.
+            std::unordered_map<std::string, ecs::component_field_id> authored_ids;
+            if (const auto ids = source_component.find("_arcFieldIds"); ids != source_component.end())
+            {
+                if (!ids->is_object() || ids->size() > limits.maximum_fields_per_component)
+                {
+                    result.error = "component stable field identity metadata is malformed";
+                    return result;
+                }
+                std::unordered_set<ecs::component_field_id> seen_ids;
+                for (const auto& [id_text, name] : ids->items())
+                {
+                    const auto id = parse_field_id(id_text);
+                    if (!id || *id == 0 || !name.is_string() || name.get_ref<const std::string&>().empty() ||
+                        name == "typeId" || name == "version" || name == "_arcFieldIds" ||
+                        !seen_ids.insert(*id).second || !authored_ids.emplace(name.get<std::string>(), *id).second)
+                    {
+                        result.error = "component stable field identity metadata is invalid or duplicated";
+                        return result;
+                    }
+                }
+            }
             for (const auto& [field_name, source_field] : source_component.items())
             {
-                if (field_name == "version" || field_name == "typeId") continue;
+                if (field_name == "version" || field_name == "typeId" || field_name == "_arcFieldIds") continue;
                 archive_field_record field;
                 field.name = field_name;
-                const auto* descriptor = registered ? find_field(*registered->component, field_name) : nullptr;
-                field.id = descriptor ? descriptor->id : unknown_field_id(field_name);
+                const auto authored = authored_ids.find(field_name);
+                const auto* descriptor =
+                    registered ? (authored != authored_ids.end() ? find_field(*registered->component, authored->second)
+                                                                 : find_field(*registered->component, field_name))
+                               : nullptr;
+                field.id = authored != authored_ids.end() ? authored->second
+                           : descriptor                   ? descriptor->id
+                                                          : unknown_field_id(field_name);
                 field.known = descriptor != nullptr;
                 if (!value_from_json(source_field, field.value, 0, limits))
                 {

@@ -136,11 +136,15 @@ def _is_shader_related(path: str) -> bool:
 def _is_cooker_related(path: str) -> bool:
     return (
         path.startswith("templates/")
+        or path.startswith("tests/fixtures/offline-client/")
+        or path.startswith("tools/offline_editor_acceptance/")
         or path.startswith("engine/assets/")
         or path.startswith("tools/asset_cooker/")
         or path.startswith("tools/project_cli/")
         or path in {
             "tools/d3_shipping_acceptance.py",
+            "tools/offline_client_acceptance.py",
+            "tools/tests/test_offline_client_acceptance.py",
             "tools/d4_headless_shipping_acceptance.py",
             "tools/d4_headless_stop_acceptance.py",
             "tools/tests/test_d4_headless_stop.py",
