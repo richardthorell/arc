@@ -28,6 +28,7 @@ function fixture(
     cmakeGraph?: boolean;
     emitNativeArtifact?: boolean;
     development?: boolean;
+    configuration?: string;
   } = {},
 ) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'arc shipping workflow '));
@@ -45,7 +46,7 @@ function fixture(
     engineVersion: '0.1.0',
     profile: 'custom-release',
     targetId: 'windows-x64-vulkan',
-    configuration: 'Shipping',
+    configuration: options.configuration ?? 'Shipping',
     platform: 'windows',
     architecture: 'x86_64',
     renderer: 'vulkan',
@@ -129,7 +130,7 @@ function fixture(
               platform: plan.platform,
               architecture: plan.architecture,
               renderer: plan.renderer,
-              configuration: 'shipping',
+              configuration: plan.configuration === 'Shipping' ? 'shipping' : 'development',
             },
           }),
         );
@@ -164,6 +165,8 @@ function fixture(
   const environment = {
     cmake: process.execPath,
     sdkRoot: path.join(root, 'SDK'),
+    configuration: plan.configuration,
+    livePlayDevelopment: true,
     visualStudio: path.join(root, 'VS'),
     generator: 'Visual Studio 17 2022',
     ...(options.development
@@ -220,6 +223,45 @@ function fixture(
 }
 
 describe('Windows Shipping workflow', () => {
+  it.each(['Debug', 'RelWithDebInfo'])(
+    'publishes a compatible %s client with the Development bridge',
+    async (configuration) => {
+      const value = fixture({ configuration });
+      expect((await value.run()).state).toBe('succeeded');
+      const configure = value.runProcess.mock.calls[0][0].args;
+      expect(configure).toContain('-DARC_ENABLE_LIVE_PLAY_DEV=ON');
+      expect(configure).toContain(`-DCMAKE_CONFIGURATION_TYPES=${configuration}`);
+      for (const flag of ['DEBUG_LIBRARIES', 'DEBUG_LIBRARIES_ONLY', 'UCRT_LIBRARIES'])
+        expect(configure).toContain(`-DCMAKE_INSTALL_${flag}=${configuration === 'Debug' ? 'ON' : 'OFF'}`);
+      expect(JSON.parse(fs.readFileSync(value.record, 'utf8')).runtime).toEqual({
+        configuration,
+        livePlayDevelopment: true,
+      });
+    },
+  );
+
+  it('fails before work when the SDK has no Development bridge', async () => {
+    const value = fixture({ configuration: 'RelWithDebInfo' });
+    value.environment.livePlayDevelopment = false;
+    await expect(value.run()).rejects.toThrow('ARC_BUILD_LIVE_PLAY_DEV');
+    expect(value.runProcess).not.toHaveBeenCalled();
+    expect(fs.readFileSync(value.record, 'utf8')).toBe('previous successful package');
+  });
+
+  it('keeps Shipping and Development CMake trees separate and explicitly disables the Shipping bridge', async () => {
+    const value = fixture();
+    expect((await value.run()).state).toBe('succeeded');
+    const shipping = value.runProcess.mock.calls[0][0].args;
+    expect(shipping).toContain('-DARC_ENABLE_LIVE_PLAY_DEV=OFF');
+    expect(shipping).toContain('-DCMAKE_INSTALL_DEBUG_LIBRARIES=OFF');
+    expect(JSON.parse(fs.readFileSync(value.record, 'utf8')).runtime.livePlayDevelopment).toBe(false);
+    value.runProcess.mockClear();
+    value.plan.configuration = 'RelWithDebInfo';
+    value.environment.configuration = 'RelWithDebInfo';
+    expect((await value.run()).state).toBe('succeeded');
+    const development = value.runProcess.mock.calls[0][0].args;
+    expect(development[development.indexOf('-B') + 1]).not.toBe(shipping[shipping.indexOf('-B') + 1]);
+  });
   it('reads a bounded SDK module hierarchy from generated MSBuild project references', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'arc sdk project graph '));
     roots.push(root);
@@ -411,7 +453,7 @@ describe('Windows Shipping workflow', () => {
     expect(windowsBuildCapability(value.plan, undefined, 'win32').available).toBe(false);
     expect(windowsBuildCapability(value.plan, value.environment, 'linux').available).toBe(false);
     value.plan.configuration = 'Debug';
-    await expect(value.run()).rejects.toThrow('Windows Shipping');
+    await expect(value.run()).rejects.toThrow('SDK configuration');
     expect(value.runProcess).not.toHaveBeenCalled();
   });
   it('rejects output escape without running a command', async () => {

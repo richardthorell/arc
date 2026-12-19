@@ -32,6 +32,7 @@ import type { AndroidTargetReference } from '../common/androidDeviceTypes';
 import { SourceControlService } from './sourceControlService';
 import { BuildService } from './buildService';
 import { WindowsLivePlaySession, resolvePublishedWindowsLivePlay } from './windowsLivePlaySession';
+import { selectWindowsLivePlayProfile } from './windowsLivePlayProfile';
 import { livePlayInspectPayloadSchema } from '../common/livePlayProtocol';
 import { emptyLivePlayHierarchy } from '../common/livePlayHierarchyState';
 import { LivePlayHierarchyRecovery } from './livePlayHierarchyRecovery';
@@ -1215,7 +1216,12 @@ void app.whenReady().then(async () => {
       buildMonitor.observeWorkflow(snapshot, buildMonitorProject());
       sendToActiveRenderer('workflow:state', snapshot);
     },
-    () => resolveWindowsBuildEnvironment(projectService?.projectTool() ?? '', settingsService?.snapshot() ?? null),
+    (configuration) =>
+      resolveWindowsBuildEnvironment(
+        projectService?.projectTool() ?? '',
+        settingsService?.snapshot() ?? null,
+        configuration,
+      ),
     () => projectSettingsService?.isBusy() ?? false,
     (project, runId, stream, text) => buildMonitor.appendRaw(project, runId, stream, text),
   );
@@ -1489,11 +1495,7 @@ void app.whenReady().then(async () => {
       throw new Error('Stop the existing Windows Live Play session before starting a new one');
     // The renderer cannot supply any executable path, cwd, build identity or
     // credentials. The current project's native workflow plan owns all paths.
-    const profile = project.descriptor.cookProfiles.find((p) => p.platform === 'windows');
-    if (!profile) throw new Error('No Windows cook/build profile is configured for this project');
-    const arch = profile.architecture === 'x86_64' ? 'x64' : profile.architecture;
-    const renderer = profile.renderer === 'none' ? 'headless' : profile.renderer;
-    const targetId = `windows-${arch}-${renderer}`;
+    const { profile, targetId } = selectWindowsLivePlayProfile(project.descriptor);
     const plan = await buildService.plan({
       action: 'runBuilt',
       profile: profile.id,
@@ -1509,6 +1511,7 @@ void app.whenReady().then(async () => {
       plan.projectGuid,
       plan.profile,
       plan.targetId,
+      plan,
     );
     const authority = {
       projectGuid: plan.projectGuid,

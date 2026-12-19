@@ -49,6 +49,7 @@ jobs:
           -DCMAKE_BUILD_TYPE=RelWithDebInfo
           -DARC_BUILD_EDITOR=ON
           -DARC_BUILD_RENDER_VULKAN=ON
+          -DARC_BUILD_LIVE_PLAY_DEV=ON
           -DARC_BUILD_SAMPLES=ON
           -DARC_WARNINGS_AS_ERRORS=ON
           -DBUILD_TESTING=ON
@@ -62,6 +63,27 @@ jobs:
 
       - name: Run Native Tests
         run: ctest --test-dir out/build/ci-windows --output-on-failure
+
+      - name: Set Up Node for Development Publication Acceptance
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.2
+          cache: npm
+          cache-dependency-path: editor/package-lock.json
+
+      - name: Verify Editor Development Build Publication
+        shell: pwsh
+        run: |
+          cmake --build out/build/ci-windows --target arc-development-sdk --parallel
+          if ($LASTEXITCODE -ne 0) { throw "Development SDK install failed" }
+          npm ci --prefix editor
+          if ($LASTEXITCODE -ne 0) { throw "Editor dependency installation failed" }
+          $env:ARC_WINDOWS_BUILD_TEST_SDK = (Resolve-Path out/build/ci-windows/development-sdk/RelWithDebInfo).Path
+          $env:ARC_WINDOWS_BUILD_TEST_CMAKE = (Get-Command cmake).Source
+          $env:ARC_WINDOWS_BUILD_TEST_VS = $env:VSINSTALLDIR
+          if (-not $env:ARC_WINDOWS_BUILD_TEST_VS) { throw "Visual Studio installation is unavailable" }
+          npm test --prefix editor -- src/main/windowsDevelopmentBuild.smoke.test.ts
+          if ($LASTEXITCODE -ne 0) { throw "Editor Development publication acceptance failed" }
 
       - name: Validate Relocated Shipping Smoke Harness
         run: python -m unittest discover -s tools/tests -p test_relocated_package.py -v

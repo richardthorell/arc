@@ -3,9 +3,9 @@
 include(CMakeFindDependencyMacro)
 
 # Shipping is an ARC project configuration, not one of CMake's built-in
-# configurations. Register it for every SDK consumer so generated and custom
-# projects can select the same configuration exposed by the installed targets.
-if(CMAKE_CONFIGURATION_TYPES)
+# configurations. Register it for ordinary SDK consumers. An explicitly
+# opted-in Development client must retain its non-Shipping configuration set.
+if(CMAKE_CONFIGURATION_TYPES AND NOT ARC_ENABLE_LIVE_PLAY_DEV)
     list(FIND CMAKE_CONFIGURATION_TYPES Shipping _arc_shipping_index)
     if(_arc_shipping_index EQUAL -1)
         list(APPEND CMAKE_CONFIGURATION_TYPES Shipping)

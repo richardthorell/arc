@@ -8,7 +8,11 @@ import { queryProjectWorkflowPlan } from './projectWorkflowPlanner';
 import { createCookWorkflowAdapter } from './cookWorkflowAdapter';
 import { ProjectWorkflowRunner } from './projectWorkflowRunner';
 import type { CookWorkflowOptions } from '../common/projectWorkflowTypes';
-import { createWindowsBuildWorkflow, type WindowsBuildEnvironment } from './windowsBuildWorkflow';
+import {
+  createWindowsBuildWorkflow,
+  windowsBuildCapability,
+  type WindowsBuildEnvironment,
+} from './windowsBuildWorkflow';
 
 /** Resolve only known locations belonging to the selected project-tool installation/build. */
 export function resolveWorkflowCooker(projectTool: string): string {
@@ -45,7 +49,7 @@ export class CookWorkflowService {
     private readonly legacyBusy: () => boolean,
     private readonly publish: (snapshot: WorkflowExecutionSnapshot) => void,
     private readonly cooker: (tool: string) => string = resolveWorkflowCooker,
-    private readonly buildEnvironment: () => WindowsBuildEnvironment | undefined = () => undefined,
+    private readonly buildEnvironment: (configuration: string) => WindowsBuildEnvironment | undefined = () => undefined,
     private readonly onRawOutput: (
       project: ArcProjectCandidate,
       runId: string,
@@ -99,7 +103,9 @@ export class CookWorkflowService {
           epoch: this.authorityEpoch,
           tool: executableIdentity(this.tool()),
           cooker: executableIdentity(this.cooker(this.tool())),
-          buildEnvironment: this.buildEnvironment(),
+          buildEnvironments: [...new Set(project.descriptor.cookProfiles.map((profile) => profile.configuration))].map(
+            (configuration) => [configuration, this.buildEnvironment(configuration)],
+          ),
         }),
       )
       .digest('hex');
@@ -114,25 +120,24 @@ export class CookWorkflowService {
       // The native planner remains authoritative and validates the pair before execution.
       const targetId = `${profile.platform}-${profile.architecture === 'x86_64' ? 'x64' : profile.architecture}-${profile.renderer === 'none' ? 'headless' : profile.renderer}`;
       if (!project.descriptor.targetPlatforms.some((target) => target.enabled && target.id === targetId)) return [];
+      const capability = windowsBuildCapability(
+        {
+          ...profile,
+          action: 'build',
+          destination: 'none',
+          sessionId: '',
+          engineVersion: project.descriptor.engineVersion,
+        },
+        this.buildEnvironment(profile.configuration),
+      );
       return [
         {
           id: profile.id,
           targetId,
           platform: profile.platform,
           label: `${profile.id} — ${profile.configuration} / ${profile.architecture} / ${profile.renderer} / ${profile.textures.outputs.join(', ')}`,
-          editorBuildAvailable:
-            process.platform === 'win32' &&
-            profile.platform === 'windows' &&
-            profile.configuration === 'Shipping' &&
-            Boolean(this.buildEnvironment()),
-          editorBuildReason:
-            profile.platform !== 'windows' || process.platform !== 'win32'
-              ? 'The Editor currently supports full packaged builds only for Windows Shipping on Windows. Use arc-project build for other platforms.'
-              : profile.configuration !== 'Shipping'
-                ? 'The current Editor runtime build adapter supports only the Windows Shipping profile.'
-                : !this.buildEnvironment()
-                  ? 'Configure CMake, Visual Studio and an installed ARC SDK in Editor Settings.'
-                  : undefined,
+          editorBuildAvailable: capability.available,
+          editorBuildReason: capability.reason,
         },
       ];
     });
@@ -161,7 +166,11 @@ export class CookWorkflowService {
     if (!project?.writable) throw new Error('Cooking requires a writable open project');
     const tool = this.tool();
     const cooker = this.cooker(tool);
-    const environment = request.action === 'build' ? structuredClone(this.buildEnvironment()) : undefined;
+    const configuration = project.descriptor.cookProfiles.find(
+      (profile) => profile.id === request.profile,
+    )?.configuration;
+    if (!configuration) throw new Error('The selected build profile is not in the current project');
+    const environment = request.action === 'build' ? structuredClone(this.buildEnvironment(configuration)) : undefined;
     const environmentIdentity = JSON.stringify(environment);
     if (!cooker) throw new Error('ARC cooker is unavailable in the selected SDK');
     const toolStamp = () =>
@@ -210,7 +219,7 @@ export class CookWorkflowService {
           toolStamp() === sdkIdentity &&
           descriptorHash() === hash &&
           runtimeConfigHash() === capturedConfigHash &&
-          (request.action !== 'build' || JSON.stringify(this.buildEnvironment()) === environmentIdentity)
+          (request.action !== 'build' || JSON.stringify(this.buildEnvironment(configuration)) === environmentIdentity)
         );
       } catch {
         return false;
@@ -224,7 +233,7 @@ export class CookWorkflowService {
     this.emit();
     try {
       const plan = await queryProjectWorkflowPlan(tool, descriptorPath, request);
-      if (!current() || plan.projectGuid !== project.descriptor.guid)
+      if (!current() || plan.projectGuid !== project.descriptor.guid || plan.configuration !== configuration)
         throw new Error('Workflow cancelled or project/SDK changed while planning');
       const expectedStages = request.action === 'build' ? 'validate,configure,compile,cook,package' : 'validate,cook';
       if (plan.stages.join(',') !== expectedStages) throw new Error('Unexpected native workflow stages');

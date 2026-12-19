@@ -6,7 +6,7 @@ namespace arc::project
 {
 
 /**
- * First Windows Shipping output adapter. Publishes a validated, self-contained
+ * Windows Debug, RelWithDebInfo and Shipping output adapter. Publishes a validated, self-contained
  * directory without running a cooker or depending on an installed editor/SDK.
  *
  * The caller stages and inventories the native dependency closure. The adapter

@@ -8,6 +8,13 @@ import { WindowsLivePlaySession, resolvePublishedWindowsLivePlay } from './windo
 const projectGuid = '11111111-1111-1111-1111-111111111111';
 const targetId = 'windows-x64-vulkan';
 const profile = 'windows-default';
+const expected = {
+  engineVersion: '0.1.0',
+  platform: 'windows',
+  architecture: 'x86_64',
+  renderer: 'vulkan',
+  configuration: 'Debug',
+};
 const folders: string[] = [];
 const sessions: WindowsLivePlaySession[] = [];
 
@@ -28,7 +35,9 @@ function projectFixture(): { projectRoot: string; packageOutput: string; executa
     path.join(output, 'arc-distribution.json'),
     JSON.stringify({
       projectGuid,
-      target: { id: targetId, cookProfile: profile, configuration: 'Debug' },
+      engineVersion: expected.engineVersion,
+      role: 'client',
+      target: { ...expected, id: targetId, cookProfile: profile },
       entrypoint: { kind: 'executable', value: 'ExampleGame.exe' },
     }),
   );
@@ -36,6 +45,7 @@ function projectFixture(): { projectRoot: string; packageOutput: string; executa
     path.join(packageOutput, 'current-workflow.json'),
     JSON.stringify({
       projectGuid,
+      runtime: { configuration: 'Debug', livePlayDevelopment: true },
       artifacts: [
         {
           kind: 'package',
@@ -65,10 +75,47 @@ function sessionContext(): NativeLivePlayLaunchContext {
 }
 
 describe('Windows Live Play published artifact authority', () => {
+  it.each(['role', 'platform', 'architecture', 'renderer', 'configuration', 'engineVersion', 'bridge'])(
+    'rejects a stale or wrong %s publication',
+    (field) => {
+      const fixture = projectFixture();
+      if (field === 'bridge') {
+        const recordPath = path.join(fixture.packageOutput, 'current-workflow.json');
+        const record = JSON.parse(fs.readFileSync(recordPath, 'utf8')) as { runtime?: unknown };
+        delete record.runtime;
+        fs.writeFileSync(recordPath, JSON.stringify(record));
+      } else {
+        const manifestPath = path.join(path.dirname(fixture.executable), 'arc-distribution.json');
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as Record<string, unknown> & {
+          target: Record<string, unknown>;
+        };
+        if (field === 'role' || field === 'engineVersion') manifest[field] = field === 'role' ? 'server' : '9.9.9';
+        else manifest.target[field] = field === 'configuration' ? 'RelWithDebInfo' : 'incompatible';
+        fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+      }
+      expect(() =>
+        resolvePublishedWindowsLivePlay(
+          fixture.projectRoot,
+          fixture.packageOutput,
+          projectGuid,
+          profile,
+          targetId,
+          expected,
+        ),
+      ).toThrow(/incompatible/);
+    },
+  );
   it('resolves only the exact project-published Windows profile and entrypoint', () => {
     const fixture = projectFixture();
     expect(
-      resolvePublishedWindowsLivePlay(fixture.projectRoot, fixture.packageOutput, projectGuid, profile, targetId),
+      resolvePublishedWindowsLivePlay(
+        fixture.projectRoot,
+        fixture.packageOutput,
+        projectGuid,
+        profile,
+        targetId,
+        expected,
+      ),
     ).toEqual({
       executable: fs.realpathSync(fixture.executable),
       cwd: path.dirname(fs.realpathSync(fixture.executable)),
@@ -81,6 +128,7 @@ describe('Windows Live Play published artifact authority', () => {
         projectGuid,
         'other-profile',
         targetId,
+        expected,
       ),
     ).toThrow(/Build the selected Windows profile/);
     expect(() =>
@@ -90,6 +138,7 @@ describe('Windows Live Play published artifact authority', () => {
         '33333333-3333-3333-3333-333333333333',
         profile,
         targetId,
+        expected,
       ),
     ).toThrow(/different project/);
   });
@@ -105,14 +154,28 @@ describe('Windows Live Play published artifact authority', () => {
     base.target.configuration = 'Shipping';
     fs.writeFileSync(manifestPath, JSON.stringify(base));
     expect(() =>
-      resolvePublishedWindowsLivePlay(fixture.projectRoot, fixture.packageOutput, projectGuid, profile, targetId),
+      resolvePublishedWindowsLivePlay(
+        fixture.projectRoot,
+        fixture.packageOutput,
+        projectGuid,
+        profile,
+        targetId,
+        expected,
+      ),
     ).toThrow(/incompatible/);
 
     base.target.configuration = 'Debug';
     base.entrypoint.value = '../../../../outside.exe';
     fs.writeFileSync(manifestPath, JSON.stringify(base));
     expect(() =>
-      resolvePublishedWindowsLivePlay(fixture.projectRoot, fixture.packageOutput, projectGuid, profile, targetId),
+      resolvePublishedWindowsLivePlay(
+        fixture.projectRoot,
+        fixture.packageOutput,
+        projectGuid,
+        profile,
+        targetId,
+        expected,
+      ),
     ).toThrow();
   });
 });

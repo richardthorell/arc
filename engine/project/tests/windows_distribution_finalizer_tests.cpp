@@ -3,9 +3,11 @@
 #include <arc/assets/assets.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -90,9 +92,12 @@ struct directory_fixture
 };
 } // namespace
 
-TEST_CASE("D2.1 Windows directory finalizer publishes a verified relocatable Shipping payload")
+TEST_CASE("Windows directory finalizer publishes verified relocatable Shipping and Development payloads")
 {
     directory_fixture fixture;
+    const auto configuration = GENERATE("Shipping", "RelWithDebInfo", "Debug");
+    fixture.workflow.configuration = configuration;
+    fixture.manifest.target.configuration = configuration;
     project::windows_directory_finalizer finalizer;
     REQUIRE(project::run_distribution_finalizer(fixture.request(), finalizer));
     REQUIRE(fs::is_regular_file(fixture.output / "arc-distribution.json"));
@@ -104,6 +109,11 @@ TEST_CASE("D2.1 Windows directory finalizer publishes a verified relocatable Shi
     fs::rename(fixture.output, relocated);
     CHECK(fs::is_regular_file(relocated / "Config/runtime.json"));
     CHECK(fs::is_regular_file(relocated / "arc-distribution.json"));
+    std::ifstream input(relocated / "arc-distribution.json");
+    const std::string text{std::istreambuf_iterator<char>{input}, std::istreambuf_iterator<char>{}};
+    const auto manifest = project::parse_distribution_manifest(text);
+    REQUIRE(manifest);
+    CHECK(manifest.value().target.configuration == configuration);
 }
 
 TEST_CASE("D2.1 Windows finalizer rejects corrupt or missing dependency payload without publishing")
@@ -143,12 +153,20 @@ TEST_CASE("D2.1 Windows finalizer rejects undeclared staged files and refuses ou
     CHECK(outcome.error().field == "outputRoot");
 }
 
-TEST_CASE("D2.1 Windows finalizer does not accept unsupported platform or non-shipping configuration")
+TEST_CASE("Windows finalizer does not accept unsupported platform or configuration")
 {
     directory_fixture fixture;
     project::windows_directory_finalizer finalizer;
-    fixture.manifest.target.configuration = "Debug";
-    fixture.workflow.configuration = "Debug";
+    SECTION("Unsupported configuration")
+    {
+        fixture.manifest.target.configuration = "Release";
+        fixture.workflow.configuration = "Release";
+    }
+    SECTION("Unsupported platform")
+    {
+        fixture.manifest.target.platform = "linux";
+        fixture.workflow.platform = "linux";
+    }
     auto outcome = project::run_distribution_finalizer(fixture.request(), finalizer);
     REQUIRE_FALSE(outcome);
     CHECK(outcome.error().field == "target");

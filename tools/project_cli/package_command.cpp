@@ -112,18 +112,21 @@ int handle_package_command(const std::vector<std::string>& args, bool json_outpu
                       << '\n';
         return 0;
     }
-    if (workflow.value().platform != "windows" || workflow.value().configuration != "Shipping")
-        return fail(json_output, "target", "D2.3 currently supports Windows Shipping distributions only");
+    const auto& configuration = workflow.value().configuration;
+    if (workflow.value().platform != "windows" ||
+        (configuration != "Shipping" && configuration != "RelWithDebInfo" && configuration != "Debug"))
+        return fail(json_output, "target", "Windows distributions require Debug, RelWithDebInfo or Shipping");
 
     const auto cook_path = source_path(context.value().root, *cook_arg);
     const auto cooked = assets::load_cook_manifest(cook_path);
     if (!cooked) return fail(json_output, "cookManifest", cooked.error().message);
     const auto& target = cooked.value().target;
     const bool matches =
-        target.platform == assets::cook_platform::windows &&
+        target.platform == assets::cook_platform::windows && target.name == workflow.value().profile &&
         target.architecture == (workflow.value().architecture == "arm64" ? assets::cook_architecture::arm64
                                                                          : assets::cook_architecture::x86_64) &&
-        target.configuration == assets::cook_configuration::shipping &&
+        target.configuration == (configuration == "Shipping" ? assets::cook_configuration::shipping
+                                                             : assets::cook_configuration::development) &&
         ((workflow.value().renderer == "none" && target.renderer == assets::cook_renderer::none) ||
          (workflow.value().renderer == "vulkan" && target.renderer == assets::cook_renderer::vulkan) ||
          (workflow.value().renderer == "direct3d12" && target.renderer == assets::cook_renderer::direct3d12));
