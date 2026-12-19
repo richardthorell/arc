@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <charconv>
 #include <chrono>
 #include <cctype>
 #include <cstring>
@@ -239,6 +240,11 @@ bool valid_authority(const launch_handoff& handoff)
 }
 } // namespace
 
+content_handoff::~content_handoff() noexcept
+{
+    erase_bytes(token.data(), token.size());
+}
+
 launch_handoff::~launch_handoff() noexcept
 {
     erase_bytes(secret.data(), secret.size());
@@ -269,8 +275,12 @@ bool read_launch_handoff(std::uintptr_t handle, launch_handoff& result, std::str
     }
     const auto parsed = json::parse(payload, nullptr, false);
     erase_bytes(payload.data(), payload.size());
-    if (parsed.is_discarded() || !exact_keys(parsed, {"port", "secret", "projectGuid", "buildId", "targetProfile",
-                                                      "sessionId", "instanceId", "schemaHash", "capabilities"}))
+    const bool has_content = parsed.is_object() && parsed.contains("content");
+    if (parsed.is_discarded() ||
+        !(has_content ? exact_keys(parsed, {"port", "secret", "projectGuid", "buildId", "targetProfile", "sessionId",
+                                            "instanceId", "schemaHash", "capabilities", "content"})
+                      : exact_keys(parsed, {"port", "secret", "projectGuid", "buildId", "targetProfile", "sessionId",
+                                            "instanceId", "schemaHash", "capabilities"})))
     {
         error = "Invalid Live Play launch handoff schema";
         return false;
@@ -310,6 +320,49 @@ bool read_launch_handoff(std::uintptr_t handle, launch_handoff& result, std::str
         candidate.secret[i] = static_cast<std::uint8_t>((high << 4) | low);
     }
     erase_bytes(secret.data(), secret.size());
+    if (has_content)
+    {
+        const auto& raw = parsed.at("content");
+        content_handoff content;
+        std::uint64_t generation{}, authoring_revision{};
+        if (!exact_keys(raw, {"origin", "token", "sceneGuid", "sceneAssetGuid", "authoringSha256", "authoringRevision",
+                              "descriptorSha256", "generation", "textureFamily"}) ||
+            !field(raw, "origin", content.origin) || !field(raw, "token", content.token) ||
+            !field(raw, "sceneGuid", content.scene_guid) || !field(raw, "sceneAssetGuid", content.scene_asset_guid) ||
+            !field(raw, "authoringSha256", content.authoring_sha256) ||
+            !field(raw, "descriptorSha256", content.descriptor_sha256) ||
+            !field(raw, "textureFamily", content.texture_family) || !safe_number(raw, "generation", generation) ||
+            generation == 0 || !safe_number(raw, "authoringRevision", authoring_revision) ||
+            !guid(content.scene_guid) || !guid(content.scene_asset_guid) || !hash(content.authoring_sha256) ||
+            !hash(content.descriptor_sha256) || content.token.size() != 64 ||
+            !std::all_of(content.token.begin(), content.token.end(),
+                         [](unsigned char ch) { return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'); }) ||
+            content.texture_family.empty() || content.texture_family.size() > 32 ||
+            !std::all_of(content.texture_family.begin(), content.texture_family.end(), [](unsigned char ch)
+                         { return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || ch == '_' || ch == '-'; }))
+        {
+            error = "Invalid private Live Play content pairing";
+            return false;
+        }
+        constexpr std::string_view loopback_origin_prefix = "http://127.0.0.1:";
+        if (!std::string_view(content.origin).starts_with(loopback_origin_prefix))
+        {
+            error = "Live Play C9 pairing requires a local Development content listener";
+            return false;
+        }
+        const auto port_text = std::string_view(content.origin).substr(loopback_origin_prefix.size());
+        std::uint32_t content_port{};
+        auto [end, ec] = std::from_chars(port_text.data(), port_text.data() + port_text.size(), content_port);
+        if (ec != std::errc{} || end != port_text.data() + port_text.size() || content_port == 0 ||
+            content_port > 65535)
+        {
+            error = "Invalid Live Play C9 listener authority";
+            return false;
+        }
+        content.generation = generation;
+        content.authoring_revision = authoring_revision;
+        candidate.content = std::move(content);
+    }
     if (!valid_authority(candidate))
     {
         error = "Invalid Live Play session authority";
@@ -324,6 +377,7 @@ bool read_launch_handoff(std::uintptr_t handle, launch_handoff& result, std::str
     result.instance_id = std::move(candidate.instance_id);
     result.schema_hash = std::move(candidate.schema_hash);
     result.capabilities = std::move(candidate.capabilities);
+    result.content = std::move(candidate.content);
     return true;
 }
 
@@ -339,6 +393,8 @@ bool client::connected() const noexcept
 
 void client::close() noexcept
 {
+    resume_outbound_sequence_ = std::max(resume_outbound_sequence_, outbound_sequence_);
+    resume_inbound_sequence_ = std::max(resume_inbound_sequence_, inbound_sequence_);
     if (connected()) close_socket(native_socket(socket_));
     socket_ = -1;
     outbound_sequence_ = 0;
@@ -362,7 +418,22 @@ void client::close() noexcept
 bool client::connect(const launch_handoff& handoff, std::string& error)
 {
     close();
+    resume_outbound_sequence_ = 0;
+    resume_inbound_sequence_ = 0;
+    return connect_impl(handoff, error, false);
+}
+
+bool client::reconnect(const launch_handoff& handoff, std::string& error)
+{
+    close();
+    return connect_impl(handoff, error, true);
+}
+
+bool client::connect_impl(const launch_handoff& handoff, std::string& error, bool resume)
+{
     error.clear();
+    outbound_sequence_ = resume ? resume_outbound_sequence_ : 0;
+    inbound_sequence_ = resume ? resume_inbound_sequence_ : 0;
     if (!valid_authority(handoff))
     {
         error = "Invalid Live Play session authority";
@@ -412,8 +483,9 @@ bool client::connect(const launch_handoff& handoff, std::string& error)
         close();
         return false;
     }
-    const json hello = {
-        {"schemaHash", handoff.schema_hash}, {"lastReceivedSequence", 0}, {"capabilities", handoff.capabilities}};
+    const json hello = {{"schemaHash", handoff.schema_hash},
+                        {"lastReceivedSequence", inbound_sequence_},
+                        {"capabilities", handoff.capabilities}};
     if (!send_message("hello", hello.dump(), error))
     {
         close();
@@ -437,11 +509,11 @@ bool client::connect(const launch_handoff& handoff, std::string& error)
         !result.at("protocol").is_string() || result.at("protocol") != "arc.live-play" ||
         !result.at("protocolVersion").is_number_integer() || result.at("protocolVersion") != protocol_version ||
         !field(result, "sender", sender) || sender != "editor" || !field(result, "type", type) ||
-        type != "hello.accepted" || !safe_number(result, "sequence", sequence) || sequence != 1 ||
-        !result.at("messageId").is_string() || !token(result.at("messageId").get<std::string>()) ||
-        result.at("projectGuid") != project_guid_ || result.at("buildId") != build_id_ ||
-        result.at("targetProfile") != target_profile_ || result.at("sessionId") != session_id_ ||
-        result.at("instanceId") != instance_id_)
+        type != "hello.accepted" || !safe_number(result, "sequence", sequence) ||
+        (resume ? sequence <= inbound_sequence_ : sequence != 1) || !result.at("messageId").is_string() ||
+        !token(result.at("messageId").get<std::string>()) || result.at("projectGuid") != project_guid_ ||
+        result.at("buildId") != build_id_ || result.at("targetProfile") != target_profile_ ||
+        result.at("sessionId") != session_id_ || result.at("instanceId") != instance_id_)
     {
         error = "Live Play editor handshake identity or protocol mismatch";
         close();
@@ -450,7 +522,7 @@ bool client::connect(const launch_handoff& handoff, std::string& error)
     const auto& payload = result.at("payload");
     std::uint64_t acknowledged = 0;
     if (!exact_keys(payload, {"capabilities", "lastReceivedSequence"}) ||
-        !safe_number(payload, "lastReceivedSequence", acknowledged) || acknowledged != 1 ||
+        !safe_number(payload, "lastReceivedSequence", acknowledged) || acknowledged != outbound_sequence_ ||
         !parse_capabilities(payload.at("capabilities"), negotiated_capabilities_))
     {
         error = "Invalid Live Play handshake capability response";
@@ -466,6 +538,7 @@ bool client::connect(const launch_handoff& handoff, std::string& error)
             return false;
         }
     inbound_sequence_ = sequence;
+    resume_inbound_sequence_ = sequence;
     return true;
 }
 
@@ -501,13 +574,15 @@ bool client::send_message(std::string_view type, const std::string& payload_json
                          {"type", std::string(type)},
                          {"payload", std::move(payload)}};
     const auto serialized = object.dump();
+    // A send may reach the editor even when the socket reports failure.
+    // Reserve the sequence before IO so reconnect can never replay it.
+    outbound_sequence_ = sequence;
     if (!send_frame(native_socket(socket_), serialized.data(), serialized.size()))
     {
         error = "Cannot send Live Play runtime frame";
         close();
         return false;
     }
-    outbound_sequence_ = sequence;
     return true;
 }
 
@@ -544,6 +619,164 @@ bool client::send_ack(std::string_view request_id, std::uint64_t applied_revisio
         json{{"status", "applied"}, {"requestId", std::string(request_id)}, {"appliedRevision", applied_revision}}
             .dump(),
         error);
+}
+
+bool client::send_rejected_ack(std::string_view request_id, std::string_view code, std::string& error)
+{
+    if (!token(request_id) ||
+        (code != "unknown_entity" && code != "stale_revision" && code != "permission_denied" &&
+         code != "unsupported_operation" && code != "schema_mismatch" && code != "invalid_request" &&
+         code != "restart_required" && code != "resync_required" && code != "busy"))
+    {
+        error = "Invalid Live Play command rejection";
+        return false;
+    }
+    return send_message("command.ack",
+                        json{{"status", "rejected"},
+                             {"requestId", std::string(request_id)},
+                             {"error", {{"code", std::string(code)}, {"message", "Runtime edit was not applied"}}}}
+                            .dump(),
+                        error);
+}
+
+bool client::send_hierarchy_snapshot(const hierarchy_snapshot& snapshot, std::string& error)
+{
+    if (std::find(negotiated_capabilities_.begin(), negotiated_capabilities_.end(), "entity.inspect") ==
+        negotiated_capabilities_.end())
+    {
+        error = "Runtime inspection is not negotiated";
+        return false;
+    }
+    // 64 pages x 64 entities, with each JSON frame comfortably below 64 KiB.
+    if (snapshot.entities.size() > 4096 || snapshot.world_revision > maximum_js_safe_integer)
+    {
+        error = "Runtime hierarchy snapshot exceeds protocol bounds";
+        return false;
+    }
+    const auto encode_entity = [](const inspection_entity& entity) -> json
+    {
+        return entity.authored ? json{{"kind", "authored"}, {"entityGuid", entity.id}}
+                               : json{{"kind", "runtime"}, {"runtimeEntityId", entity.id}};
+    };
+    const auto valid = [](const inspection_entity& entity)
+    { return entity.authored ? guid(entity.id) : token(entity.id); };
+    for (const auto& item : snapshot.entities)
+    {
+        if (item.name.size() > 256 || !valid(item.entity) || (item.parent && !valid(*item.parent)))
+        {
+            error = "Invalid runtime hierarchy entity";
+            return false;
+        }
+    }
+
+    constexpr std::size_t page_size = 64;
+    const auto pages = std::max<std::size_t>(1, (snapshot.entities.size() + page_size - 1) / page_size);
+    for (std::size_t page = 0; page < pages; ++page)
+    {
+        json entities = json::array();
+        const auto end = std::min(snapshot.entities.size(), (page + 1) * page_size);
+        for (auto i = page * page_size; i < end; ++i)
+        {
+            const auto& item = snapshot.entities[i];
+            entities.push_back({{"entity", encode_entity(item.entity)},
+                                {"parent", item.parent ? encode_entity(*item.parent) : json(nullptr)},
+                                {"name", item.name}});
+        }
+        const json payload = {{"worldRevision", snapshot.world_revision},
+                              {"entities", std::move(entities)},
+                              {"complete", snapshot.complete},
+                              {"pageIndex", page},
+                              {"pageCount", pages}};
+        if (!send_message("hierarchy.snapshot", payload.dump(-1, ' ', false, json::error_handler_t::replace), error))
+            return false;
+    }
+    return true;
+}
+
+bool client::send_hierarchy_changed(const hierarchy_delta& delta, std::string& error)
+{
+    if (std::find(negotiated_capabilities_.begin(), negotiated_capabilities_.end(), "entity.inspect") ==
+            negotiated_capabilities_.end() ||
+        delta.changes.size() > 64 || delta.world_revision <= delta.base_revision ||
+        delta.world_revision > maximum_js_safe_integer)
+    {
+        error = "Invalid or unauthorized runtime hierarchy delta";
+        return false;
+    }
+    const auto encode_entity = [](const inspection_entity& entity) -> json
+    {
+        return entity.authored ? json{{"kind", "authored"}, {"entityGuid", entity.id}}
+                               : json{{"kind", "runtime"}, {"runtimeEntityId", entity.id}};
+    };
+    const auto valid = [](const inspection_entity& entity)
+    { return entity.authored ? guid(entity.id) : token(entity.id); };
+    json changes = json::array();
+    for (const auto& change : delta.changes)
+    {
+        if (!valid(change.item.entity))
+        {
+            error = "Invalid runtime hierarchy delta entity";
+            return false;
+        }
+        if (change.kind == hierarchy_change_kind::removed)
+            changes.push_back({{"kind", "removed"}, {"entity", encode_entity(change.item.entity)}});
+        else
+        {
+            if (change.item.name.size() > 256 || (change.item.parent && !valid(*change.item.parent)))
+            {
+                error = "Invalid runtime hierarchy upsert";
+                return false;
+            }
+            changes.push_back({{"kind", "upsert"},
+                               {"value",
+                                {{"entity", encode_entity(change.item.entity)},
+                                 {"parent", change.item.parent ? encode_entity(*change.item.parent) : json(nullptr)},
+                                 {"name", change.item.name}}}});
+        }
+    }
+    const json payload = {{"baseRevision", delta.base_revision},
+                          {"worldRevision", delta.world_revision},
+                          {"changes", std::move(changes)}};
+    return send_message("hierarchy.changed", payload.dump(-1, ' ', false, json::error_handler_t::replace), error);
+}
+
+bool client::send_inspection_result(const component_inspection& result, std::string& error)
+{
+    if (std::find(negotiated_capabilities_.begin(), negotiated_capabilities_.end(), "entity.inspect") ==
+            negotiated_capabilities_.end() ||
+        result.runtime_revision > maximum_js_safe_integer || result.properties.size() > 64)
+    {
+        error = "Runtime component inspection is not negotiated or exceeds bounds";
+        return false;
+    }
+    const auto& target = result.request;
+    const json entity = target.entity.authored ? json{{"kind", "authored"}, {"entityGuid", target.entity.id}}
+                                               : json{{"kind", "runtime"}, {"runtimeEntityId", target.entity.id}};
+    json properties = json::array();
+    for (const auto& item : result.properties)
+    {
+        json value;
+        if (item.kind == inspection_value_kind::numeric_array)
+        {
+            value = item.numbers;
+            if (item.numbers.size() > 16) return false;
+        }
+        else if (item.kind == inspection_value_kind::boolean)
+            value = item.flag;
+        else
+        {
+            if (item.text.size() > 2048) return false;
+            value = item.text;
+        }
+        properties.push_back({{"path", item.path}, {"value", std::move(value)}});
+    }
+    const json payload = {{"requestId", target.request_id},
+                          {"entity", entity},
+                          {"component", {{"typeId", target.component}, {"schemaVersion", target.schema_version}}},
+                          {"runtimeRevision", result.runtime_revision},
+                          {"properties", std::move(properties)}};
+    return send_message("component.inspect.result", payload.dump(-1, ' ', false, json::error_handler_t::replace),
+                        error);
 }
 
 bool client::send_content_generation(std::uint64_t generation, std::string_view status, std::string& error)
@@ -650,6 +883,9 @@ std::optional<incoming_message> client::poll(std::uint32_t timeout_ms, std::stri
     }
     const auto& payload = parsed.at("payload");
     std::uint64_t seen = 0;
+    std::optional<property_edit> edit;
+    std::optional<inspection_request> inspection;
+    std::optional<offered_baseline> baseline;
     // L1.3b1 recognizes cooked baseline metadata but does not touch ECS or
     // content IO. The game host must ask the verified C9 loader to activate it.
     if (type == "scene.baseline.offer")
@@ -671,10 +907,53 @@ std::optional<incoming_message> client::poll(std::uint32_t timeout_ms, std::stri
             close();
             return std::nullopt;
         }
+        baseline = offered_baseline{.scene_guid = scene,
+                                    .authoring_sha256 = authored_hash,
+                                    .cooked_release_sha256 = release_hash,
+                                    .authoring_revision = authoring_revision,
+                                    .cooked_generation = generation};
         pending_baseline_request_ = message_id;
         pending_baseline_scene_ = std::move(scene);
         pending_baseline_release_ = std::move(release_hash);
         pending_baseline_generation_ = generation;
+    }
+    else if (type == "entity.property.set")
+    {
+        const bool allowed = std::find(negotiated_capabilities_.begin(), negotiated_capabilities_.end(),
+                                       "entity.edit") != negotiated_capabilities_.end();
+        if (allowed) edit = decode_property_edit(message_id, payload.dump());
+        if (!allowed || !edit)
+        {
+            error = "Invalid or unauthorized Live Play entity edit";
+            close();
+            return std::nullopt;
+        }
+    }
+    else if (type == "component.inspect.request")
+    {
+        const bool allowed = std::find(negotiated_capabilities_.begin(), negotiated_capabilities_.end(),
+                                       "entity.inspect") != negotiated_capabilities_.end();
+        if (allowed) inspection = decode_inspection_request(message_id, payload.dump());
+        if (!allowed || !inspection)
+        {
+            error = "Invalid or unauthorized Live Play inspection request";
+            close();
+            return std::nullopt;
+        }
+    }
+    else if (type == "session.resync.request")
+    {
+        std::string reason;
+        const bool allowed = std::find(negotiated_capabilities_.begin(), negotiated_capabilities_.end(),
+                                       "entity.inspect") != negotiated_capabilities_.end();
+        if (!allowed || !exact_keys(payload, {"lastReceivedSequence", "reason"}) ||
+            !safe_number(payload, "lastReceivedSequence", seen) || seen > outbound_sequence_ ||
+            !field(payload, "reason", reason) || (reason != "reconnected" && reason != "gap" && reason != "overflow"))
+        {
+            error = "Invalid or unauthorized Live Play resynchronization request";
+            close();
+            return std::nullopt;
+        }
     }
     else if (type != "heartbeat" || !exact_keys(payload, {"lastReceivedSequence"}) ||
              !safe_number(payload, "lastReceivedSequence", seen) || seen > outbound_sequence_)
@@ -684,7 +963,8 @@ std::optional<incoming_message> client::poll(std::uint32_t timeout_ms, std::stri
         return std::nullopt;
     }
     inbound_sequence_ = sequence;
-    return incoming_message{std::move(type), std::move(message_id), sequence, std::move(text)};
+    return incoming_message{std::move(type), std::move(message_id), sequence,           std::move(text),
+                            std::move(edit), std::move(inspection), std::move(baseline)};
 }
 
 std::uint64_t client::last_received_sequence() const noexcept

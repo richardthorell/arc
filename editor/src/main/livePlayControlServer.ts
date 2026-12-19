@@ -35,6 +35,9 @@ export type LivePlayControlStatus = {
   instanceId: string;
   lastReceivedSequence: number;
   lastError: string | null;
+  /** Only negotiated permissions of the currently authenticated game peer. */
+  capabilities: readonly LivePlayCapability[];
+  lastHeartbeatAtMs: number | null;
 };
 
 type Peer = {
@@ -69,8 +72,10 @@ export class LivePlayControlServer {
   private port: number | null = null;
   private lastError: string | null = null;
   private lastReceivedSequence = 0;
+  private lastHeartbeatAtMs: number | null = null;
   private outgoingSequence = 0;
   private pendingBaseline: Extract<LivePlayMessage, { type: 'scene.baseline.offer' }> | null = null;
+  private lastResyncAtMs = 0;
 
   constructor(private readonly options: LivePlayControlOptions) {}
 
@@ -82,6 +87,8 @@ export class LivePlayControlServer {
       instanceId: this.options.authority.instanceId,
       lastReceivedSequence: this.lastReceivedSequence,
       lastError: this.lastError,
+      capabilities: [...(this.activePeer?.ready ? this.activePeer.capabilities : [])],
+      lastHeartbeatAtMs: this.lastHeartbeatAtMs,
     };
   }
 
@@ -114,6 +121,8 @@ export class LivePlayControlServer {
     this.secret.fill(0);
     this.secret = randomBytes(authSecretBytes);
     this.lastReceivedSequence = 0;
+    this.lastHeartbeatAtMs = null;
+    this.lastResyncAtMs = 0;
     this.outgoingSequence = 0;
     this.lastError = null;
     const server = createServer((socket) => this.accept(socket));
@@ -163,6 +172,8 @@ export class LivePlayControlServer {
     for (const peer of this.peers) peer.socket.destroy();
     this.peers.clear();
     this.activePeer = null;
+    this.lastHeartbeatAtMs = null;
+    this.lastResyncAtMs = 0;
     this.lastReceivedSequence = 0;
     this.outgoingSequence = 0;
     this.pendingBaseline = null;
@@ -191,7 +202,61 @@ export class LivePlayControlServer {
     return true;
   }
 
-  private message(type: 'heartbeat' | 'hello.accepted' | 'scene.baseline.offer', payload: unknown): LivePlayMessage {
+  /**
+   * Trusted editor-main process only. The peer must negotiate entity.edit,
+   * and runtime world mutation remains disabled until L1.4b implements it.
+   */
+  sendAuthoringProperty(payload: Extract<LivePlayMessage, { type: 'entity.property.set' }>['payload']): string | null {
+    const peer = this.activePeer;
+    if (
+      !peer?.ready ||
+      !peer.capabilities.includes('entity.edit') ||
+      !this.options.grantedCapabilities.includes('entity.edit')
+    )
+      return null;
+    const command = this.message('entity.property.set', payload);
+    return this.send(peer, command) ? command.messageId : null;
+  }
+
+  /** L1.5a: selected runtime entity/component only; UI routing in L1.5b. */
+  sendInspectRequest(
+    payload: Extract<LivePlayMessage, { type: 'component.inspect.request' }>['payload'],
+  ): string | null {
+    const peer = this.activePeer;
+    if (
+      !peer?.ready ||
+      !peer.capabilities.includes('entity.inspect') ||
+      !this.options.grantedCapabilities.includes('entity.inspect')
+    )
+      return null;
+    const command = this.message('component.inspect.request', payload);
+    return this.send(peer, command) ? command.messageId : null;
+  }
+
+  /** Trusted, rate-limited full hierarchy repair; no runtime mutation or raw ECS reads. */
+  sendResyncRequest(reason: 'reconnected' | 'gap' | 'overflow'): boolean {
+    const peer = this.activePeer;
+    if (!peer?.ready || !peer.capabilities.includes('entity.inspect')) return false;
+    if (Date.now() - this.lastResyncAtMs < 600) return false;
+    const request = this.message('session.resync.request', {
+      lastReceivedSequence: this.lastReceivedSequence,
+      reason,
+    });
+    if (!this.send(peer, request)) return false;
+    this.lastResyncAtMs = Date.now();
+    return true;
+  }
+
+  private message(
+    type:
+      | 'heartbeat'
+      | 'hello.accepted'
+      | 'scene.baseline.offer'
+      | 'entity.property.set'
+      | 'component.inspect.request'
+      | 'session.resync.request',
+    payload: unknown,
+  ): LivePlayMessage {
     const item = {
       protocol: LIVE_PLAY_PROTOCOL,
       protocolVersion: LIVE_PLAY_VERSION,
@@ -295,6 +360,7 @@ export class LivePlayControlServer {
         this.reject(peer, 'invalid_resume_sequence');
         return;
       }
+      const resumed = this.state === 'disconnected' || this.state === 'error';
       const capabilities = item.payload.capabilities.filter((cap) => this.options.grantedCapabilities.includes(cap));
       const accepted = this.message('hello.accepted', {
         capabilities,
@@ -308,7 +374,9 @@ export class LivePlayControlServer {
       peer.socket.setTimeout(this.options.idleTimeoutMs ?? 30000);
       this.state = 'connected';
       this.lastError = null;
+      this.lastResyncAtMs = 0;
       this.notify();
+      if (resumed) this.sendResyncRequest('reconnected');
       return;
     }
     if (item.type === 'hello' || item.type === 'hello.accepted' || item.type === 'hello.rejected') {
@@ -341,13 +409,16 @@ export class LivePlayControlServer {
       }
       this.pendingBaseline = null;
     }
+    const skippedSequence = item.sequence > this.lastReceivedSequence + 1;
     this.lastReceivedSequence = result.nextSequence;
+    if (item.type === 'heartbeat') this.lastHeartbeatAtMs = Date.now();
     this.notify();
     try {
       this.options.onMessage?.(item);
     } catch {
       // Never dispatch untrusted frames a second time after an observer failure.
     }
+    if (skippedSequence) this.sendResyncRequest('gap');
   }
 
   private reject(peer: Peer, reason: string): void {

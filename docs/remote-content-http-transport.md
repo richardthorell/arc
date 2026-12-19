@@ -147,3 +147,229 @@ immutable byte framing, cancellation and cache identity stay in place.
 coupled to VFS or packaged runtime hosting. `arc-io` remains responsible for
 filesystem, async file services and VFS. See `docs/arc-http.md` for the
 editor/runtime integration boundary.
+
+## C9.2f1 — Demand-loaded verified cooked chunks
+
+`prepare_lazy_remote_generation(...)` is a metadata-first alternative to
+`acquire_remote_generation(...)`. Given a previously C9.1-validated release,
+it fetches (or reuses) only the SHA-verified `.arccookmanifest`, checks the
+target/build, chunk declarations, artifact mapping, non-overlapping ranges
+and the declared bounds, and returns an **unmounted** lazy provider.
+The caller explicitly publishes the metadata at a safe runtime boundary via
+`cooked_asset_catalog::mount_remote_provider(provider)`.
+
+The normal cooked Asset Database and VFS resolve logical GUID artifacts
+without exposing URLs. On the first read of an uncached artifact, a general
+worker coordinates an IO-worker `arc-http` GET for its **entire** containing
+immutable `.arcpak` object; existing SHA-256/response validation and
+persistent CAS ingestion run before any bytes are returned. The provider
+then checks ARC package magic, declared offsets and the addressed artifact
+hash from the cook manifest. Later reads use the verified cached object.
+Offline-only metadata mounting returns a typed cache miss on uncached reads.
+
+**Security and availability boundaries:** the lazy provider reports
+metadata availability before all referenced chunk bodies are verified.
+Corrupt, cancelled or offline reads fail closed and never leak unverified
+bytes, but lazy mounting does not automatically switch the VFS to a
+lower-priority last-good provider on read failure. A runtime may retain
+and explicitly reactivate that provider. The original fully verified
+acquisition/mount path remains unchanged for callers needing all-or-nothing
+generation activation. This is demand-loading by **chunk**, not a byte-range
+HTTP streaming optimization: whole-object SHA-256 must pass first.
+Concurrent duplicate coalescing, retries, transfer budgets, persistent
+quota/pinning and runtime startup/orchestration are follow-on C9.2f2/g
+and C9.3 tasks.
+
+The new Catch2 coverage uses actual cooker-generated ARC package fixtures and
+an injectable IO-worker fetcher; no external service or credentials are needed.
+
+## C9.2f2 — Coalesced immutable object transfer and bounded retries
+
+The shared `remote_object_download_coordinator` provides an explicit,
+reusable transfer-policy boundary for `arc-assets`. A coordinator can be
+shared across lazy remote providers and eager generation acquisition, provided
+the callers use the same ARC job scheduler and derived-data cache instance.
+
+- Every SHA-256 CAS miss is keyed by immutable object hash: concurrent
+  requests for the same object join one in-flight leader, then verify the
+  completed CAS entry. A cancelled follower returns immediately without
+  cancelling an unrelated leader.
+- Downloads are restricted by both a concurrent-request cap (default 4)
+  and an aggregate declared in-flight response-byte budget (default 512 MiB).
+  These settings are configurable via `remote_download_limits` when
+  constructing a shared coordinator.
+- Only **transport timeouts, connection failures and rate limiting** are
+  retried, at most 3 attempts by default with bounded exponential backoff.
+  Authorization failures, missing resources, redirects, TLS/origin validation,
+  invalid response framing, digest mismatch and CAS failures are never
+  retried. Cancellation ends queued, waiting and retrying requests.
+- The coordinator runs on general worker threads and schedules HTTP jobs on
+  IO workers. Verified full immutable objects are ingested into the existing
+  persistent CAS before any waiter receives success.
+- Eager generation acquisition remains **serial** for its existing
+  all-or-nothing verification/activation semantics, but uses the same retry
+  boundary. Lazy provider reads use bounded parallel GETs across distinct
+  chunks while coalescing duplicate-chunk requests.
+
+The coordinator does not implement global cache eviction, production CDN
+credentials, or resumable partial-object SHA verification; those remain
+separate tracks. Keeping `remote_object_download_coordinator` scoped to
+an explicit cache and job system avoids a process-wide singleton or
+cross-project transfer leak.
+
+## C9.2g1 — Persistent remote cache retention and quota pruning
+
+C9 uses the existing `derived_data_cache` filesystem CAS; no second asset
+cache, cooked registry or blob identity is introduced. The DDC already
+provides a configurable size budget, threshold/target-based LRU-ish
+last-access pruning and temporary/action expiry.
+The cleanup operation is explicit (`cache.prune()` on a worker); downloading
+an object does not synchronously trigger disk scanning or eviction on an IO
+worker. The runtime maintenance/promotion policy will schedule cleanup after
+activation in C9.2g2. C9.2g1 adds **persistent
+scoped SHA-256 retention** so the active and previous verified generation's
+object references cannot be evicted when the process exits.
+
+- `retain_remote_content_generations(cache, active, last_good)` forms the
+  union of the two C9.1 immutable cook-manifest and package-chunk closures.
+  It rejects malformed SHA/path/size references, incompatible project/runtime
+  base/target/profile identity, and a last-good generation that isn't older.
+  Shared object hashes are retained once; retention scopes are stable for a
+  project + engine/runtime base build + target/profile, not for each generation.
+- `derived_data_cache::set_persistent_pins(scope, hashes, error)` replaces
+  a scope in one bounded, versioned `persistent-pins.json` snapshot under
+  the DDC root. Updates write a temporary file and atomically replace the
+  prior snapshot; Windows uses an overwrite-capable OS rename. The cache
+  restores all pin scopes when it opens, **before any prune can execute**.
+  Prune excludes the union of volatile and persisted pins, even when pinned
+  data alone exceeds the normal quota. Stale temporary downloads remain
+  subject to the DDC's configured temporary expiry.
+- Malformed, unreadable or oversized retention metadata disables eviction
+  rather than risking loss of the last-good generation. Errors are available
+  from `persistent_retention_ready()` and failed update results; repair is
+  explicit, never a silent reset. Read-only caches cannot mutate snapshots.
+  Different project/target scopes cannot unpin one another; closing or
+  retiring a project may explicitly call `clear_remote_content_retention`.
+- On process restart the DDC restores **which immutable digests to retain**;
+  it does **not** interpret pin metadata as a trusted release, claim a lazy
+  chunk has already been downloaded, or automatically activate a scene.
+  A runtime must still validate the C9.1 release, load and SHA-verify each
+  required CAS object, then activate via the existing catalog/update receiver.
+  This runtime activation and reconnect policy is the next C9.2g2/C9.3 slice.
+
+Call retention updates and quota pruning off the render/main thread. A single
+DDC cache root should have one retention-metadata writer at a time; multi-process
+writer coordination is not introduced here. No credentials, authoring paths,
+source artifacts or editor-only network code are persisted. The tests cover
+restart/offline recovery, active/last-good rotation, independent scopes,
+corrupt metadata fail-closed behavior, hash tampering, bounded eviction and
+expired temporary-file cleanup.
+
+## C9.2g2 — Runtime-safe remote generation activation and last-good recovery
+
+The `remote_runtime_generation_session` connects verified C9.2 cooked releases
+to the ordinary `cooked_asset_catalog` and existing per-artifact
+`runtime_update_receiver` without introducing a second VFS or content cache.
+
+**Strict release activation.** Acquire/cache all C9.1 immutable objects with
+`acquire_remote_generation(...)`, then on a serialized simulation-safe
+boundary call `session.activate_verified(release)`. It requires exact
+project GUID, engine version, runtime base-build and target/profile identity,
+and a strictly increasing generation. The strict provider factory verifies
+every cached chunk and addressed artifact hash before mounting.
+The session persists retention for the candidate and previous active release,
+mounts the verified provider at higher VFS priority, retains the prior active
+as last-good, and retires the older provider. Failed validation, retention
+or mount leaves the existing base visible.
+
+**Explicit rollback.** `session.rollback()` unmounts the current remote base
+and exposes the previous SHA-verified last-good provider while keeping its
+object closure protected from cache pruning. The maximum accepted generation
+stays monotonic even after rollback, so stale releases cannot be replayed.
+Rollback refuses to proceed if an active live artifact overlay might shadow
+the older base, rather than silently mixing incompatible generations.
+
+**Live updates stay a separate verified layer.** Optional
+`session.attach_overlay(private_root)` uses the existing
+`cas_overlay_provider` and `runtime_update_receiver` at reserved high
+priority over the remote cooked base. `session.ingest_overlay(update, blobs)`
+delegates artifact hash, target/build checks, ordered sequence validation,
+tombstones and atomic overlay manifest commit to that receiver.
+C9 remote package chunks are **not** treated as raw overlay blobs.
+The cooked Asset Database and VFS publish provider change events downstream.
+Actual GPU resource residency refresh and scene reload-versus-restart policy
+are C9.6 (#1139).
+
+**Lifecycle and recovery.** Activation, rollback and overlay attach are
+safe-frame serialized runtime operations, never network/render callbacks.
+Cache prune/rotation must share maintenance ownership, preventing concurrent
+quota sweep from deleting an unpinned candidate during promotion.
+The session maintains at most active and previous remote bases normally;
+failed removal of an older low-priority mount is counted in diagnostics.
+Persisted C9.2g1 SHA retention is still only an eviction barrier: on restart,
+the runtime revalidates compatible release metadata and CAS bytes before mount.
+
+This slice does not add C9.3 launch overrides, C9.4 editor HTTP service,
+automatic scene-ready handshake, CDN signing, automatic persisted-release
+reconstruction, live GPU hot reload or remote feed replay.
+
+The session does not change normal Editor Viewport Play, issue a build, or
+silently start a content server. External Play orchestration remains owned by
+#1140 and can activate this verified provider only after the cook/publish path
+and runtime identity checks have completed.
+
+## C9.2h — Transfer diagnostics, integrity and failure acceptance
+
+The C9.2 shared `remote_object_download_coordinator` now exposes
+`metrics()`, a **thread-safe cumulative snapshot**. All counters are scoped
+to the coordinator instance and intentionally contain no origin URLs, paths,
+hashes, authorization tokens or other sensitive content. A runtime or editor
+can keep a shared coordinator in its session owner and poll metrics for
+structured diagnostics; callers who use the default temporary coordinator can
+still access per-operation errors and eager acquisition's existing byte/object
+counts. Collection does not require a logger or introduce a second transport.
+Snapshot retrieval is safe while other workers are waiting, fetching,
+retrying, cancelling, or publishing into the verified cache.
+
+The snapshot includes:
+
+| Field | Meaning |
+|---|---|
+| `calls`, `cache_hits`, `coalesced_calls` | Logical demand, verified CAS reuse and followers sharing an in-flight immutable object |
+| `network_attempts`, `retry_attempts` | Actual leader attempts and retries, not duplicated follower requests |
+| `completed_downloads`, `downloaded_bytes` | Whole SHA-verified immutable transfers committed to the CAS |
+| `failed_calls`, `cancelled_calls`, `integrity_failures` | Structured failure totals; no raw HTTP response contents or secrets |
+| `elapsed_milliseconds` | Sum of completed logical call durations, including cache, waits and retries |
+| `active_requests`, `peak_active_requests`, `queued_requests`, `peak_queued_requests` | Current/peak network concurrency and waiting pressure |
+| `active_declared_bytes`, `peak_declared_bytes` | Network in-flight object-size budget use; these are declared limits, not OS resident-memory measurements |
+
+The coordinator updates request counts at the real IO dispatch boundary;
+corrupt framing, SHA mismatch, untrusted status, invalid URL, authorization
+failure or a cancelled wait cannot masquerade as a successful transfer. Cache
+integrity remains verified before every read. A forced refresh does **not**
+delete a previously verified CAS entry when a remote object becomes 404.
+Failed/partial body reads are discarded without writing a partial blob, so the
+next request starts a **clean whole-object download**. Partial HTTP byte
+ranges remain a transport capability, but demand-loaded `.arcpak` chunks
+are ingested only after the entire object passes SHA-256. Arbitrary partial
+byte ranges are never published as verified CAS entries.
+
+### Acceptance and ownership
+
+Existing C9.2a/e1/e2 native HTTP tests cover 206 Content-Range boundaries,
+ETag/If-Match, redirect rejection, local real-server Linux HTTP, oversize
+and 404/cancellation behavior; C9.2c/d/f/g tests cover CAS persistence,
+whole-generation VFS mounts, cache-first/offline/refresh, concurrency,
+transient retry, corruption, active/last-good protection and rollback.
+C9.2h adds diagnostics assertions and regression gates for no retry of
+truncated bodies, clean recovery, stale verified cache retention on 404,
+cancelled queue admission and in-flight limits.
+
+This closes the **transport/cache contract and implementation** for C9.2
+issue #1135. C9.3 selects the per-platform Development endpoint and writable
+cache root; C9.4 hosts the authenticated editor service; C9.5 publishes
+ordered changes; C9.6 subscribes/ingests verified update batches and updates
+GPU/scene state; C9.9 performs real external-runtime Windows/Android E2E
+security/performance acceptance. C9.2 itself cannot claim that those higher
+level sessions, physical GPU device tests, or Shipping CDN release channels
+are finished.

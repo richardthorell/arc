@@ -4,9 +4,10 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
-#define VK_USE_PLATFORM_WIN32_KHR
-
 #include "windows_vulkan_presenter.h"
+
+#if ARC_WINDOWS_HAS_VULKAN
+#define VK_USE_PLATFORM_WIN32_KHR
 
 #include <arc/project/runtime_render_resources.h>
 #include <arc/render/cooked_material.h>
@@ -230,7 +231,9 @@ std::string windows_vulkan_presenter::present(std::uint32_t width, std::uint32_t
 
 void windows_vulkan_presenter::shutdown() noexcept
 {
-    if (world_)
+    // A failed session advance/dispatch destroys the runtime immediately.
+    // Renderer destruction still releases GPU resources when the ECS is gone.
+    if (world_ && session_ && session_->runtime())
     {
         scene::unbind_cooked_scene_materials(world_->entities(), material_residency_);
         if (renderer_) scene::release_cooked_scene_meshes(world_->entities(), *renderer_, mesh_residency_);
@@ -246,3 +249,23 @@ void windows_vulkan_presenter::shutdown() noexcept
     session_ = nullptr;
 }
 } // namespace arc::platform::windows
+#else
+namespace arc::platform::windows
+{
+// Keep bootstrap-only smoke tests and non-rendering SDK builds available
+// without Vulkan. A visible packaged client must report the missing backend.
+windows_vulkan_presenter::~windows_vulkan_presenter() noexcept = default;
+
+std::string windows_vulkan_presenter::initialize(void*, project::packaged_runtime_session&)
+{
+    return "Packaged Windows rendering requires an SDK built with ARC_BUILD_RENDER_VULKAN=ON";
+}
+
+std::string windows_vulkan_presenter::present(std::uint32_t, std::uint32_t, float)
+{
+    return "Packaged Windows Vulkan renderer is unavailable";
+}
+
+void windows_vulkan_presenter::shutdown() noexcept {}
+} // namespace arc::platform::windows
+#endif

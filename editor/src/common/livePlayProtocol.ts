@@ -33,6 +33,19 @@ export const livePlayEntitySchema = z.discriminatedUnion('kind', [
 ]);
 export type LivePlayEntity = z.infer<typeof livePlayEntitySchema>;
 
+/** Renderer-to-main inspection requests are strictly read-only and whitelist known native schemas. */
+export const livePlayInspectPayloadSchema = z
+  .object({
+    entity: livePlayEntitySchema,
+    component: z
+      .object({
+        typeId: z.enum(['arc.transform', 'arc.scene.name', 'arc.scene.tag', 'arc.scene.active']),
+        schemaVersion: z.literal(1),
+      })
+      .strict(),
+  })
+  .strict();
+
 const component = z.object({ typeId: id, schemaVersion: z.number().int().positive().max(65535) }).strict();
 const propertyPath = z
   .string()
@@ -168,6 +181,9 @@ export const livePlayMessageSchema = z.discriminatedUnion('type', [
         worldRevision: revision,
         entities: z.array(hierarchyEntity).max(128),
         complete: z.boolean(),
+        // L1.5d: optional bounded pages; a page is NEVER independently authoritative.
+        pageIndex: z.number().int().min(0).max(63).optional(),
+        pageCount: z.number().int().min(1).max(64).optional(),
       })
       .strict(),
   ),
@@ -175,6 +191,8 @@ export const livePlayMessageSchema = z.discriminatedUnion('type', [
     'hierarchy.changed',
     z
       .object({
+        // The receiver must have this exact base. Unknown bases require a new snapshot.
+        baseRevision: revision.optional(),
         worldRevision: revision,
         changes: z
           .array(
@@ -194,6 +212,7 @@ export const livePlayMessageSchema = z.discriminatedUnion('type', [
       .object({
         entity: livePlayEntitySchema,
         component,
+        requestId: id.optional(),
         runtimeRevision: revision,
         properties: z.array(z.object({ path: propertyPath, value }).strict()).max(64),
       })
@@ -314,7 +333,7 @@ function capabilityFor(type: LivePlayMessageType): LivePlayCapability | undefine
     type === 'entity.reparent'
   )
     return 'entity.edit';
-  if (type === 'component.inspect.request') return 'entity.inspect';
+  if (type === 'component.inspect.request' || type === 'session.resync.request') return 'entity.inspect';
   if (type === 'session.command') return 'session.control';
   if (type === 'scene.baseline.offer' || type === 'scene.baseline.status') return 'content.observe';
   return undefined;

@@ -21,6 +21,10 @@ import type {
 import type { ArcExtensionSnapshot } from '../common/extensionTypes';
 import type { ArcBuildRequest, ArcBuildSnapshot } from '../common/buildTypes';
 import type { WindowsLivePlaySnapshot } from '../common/livePlaySessionTypes';
+import type { LivePlayHierarchyState } from '../common/livePlayHierarchyState';
+import type { LivePlayDiagnosticsSnapshot } from '../common/livePlayDiagnosticsTypes';
+import type { EditorContentServerSnapshot } from '../common/editorContentDiagnosticsTypes';
+import type { LivePlayMessage, LivePlayEntity } from '../common/livePlayProtocol';
 import type { BuildMonitorEvent, BuildMonitorSnapshot } from '../common/buildMonitorTypes';
 import type { BuildHistoryDetail, BuildHistoryPage } from '../common/buildHistoryTypes';
 import type {
@@ -515,8 +519,37 @@ const arcApi = {
   },
   livePlay: {
     snapshot: (): Promise<WindowsLivePlaySnapshot | null> => ipcRenderer.invoke('livePlay:snapshot'),
+    diagnosticsSnapshot: (): Promise<LivePlayDiagnosticsSnapshot | null> =>
+      ipcRenderer.invoke('livePlay:diagnosticsSnapshot'),
+    contentServerSnapshot: (): Promise<EditorContentServerSnapshot | null> =>
+      ipcRenderer.invoke('livePlay:contentServerSnapshot'),
+    onDiagnostics: (callback: (snapshot: LivePlayDiagnosticsSnapshot) => void): (() => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, snapshot: LivePlayDiagnosticsSnapshot) => callback(snapshot);
+      ipcRenderer.on('livePlay:diagnostics', listener);
+      return () => ipcRenderer.removeListener('livePlay:diagnostics', listener);
+    },
     start: (): Promise<WindowsLivePlaySnapshot> => ipcRenderer.invoke('livePlay:start'),
     stop: (): Promise<WindowsLivePlaySnapshot> => ipcRenderer.invoke('livePlay:stop'),
+    authoritySnapshot: (guid: string, sessionId: string, instanceId: string): Promise<AuthoritySnapshot | null> =>
+      ipcRenderer.invoke('livePlay:authoritySnapshot', { guid, sessionId, instanceId }),
+    requestAuthority: (
+      guid: string,
+      sessionId: string,
+      instanceId: string,
+      action: AuthorityAction,
+    ): Promise<boolean> => ipcRenderer.invoke('livePlay:authorityRequest', { guid, sessionId, instanceId, action }),
+    /** Read-only native inspection: never routes to the authoring host. */
+    inspect: (entity: LivePlayEntity, typeId: string): Promise<string | null> =>
+      ipcRenderer.invoke('livePlay:inspect', { entity, component: { typeId, schemaVersion: 1 } }),
+    latestHierarchy: (): Promise<Extract<LivePlayMessage, { type: 'hierarchy.snapshot' }> | null> =>
+      ipcRenderer.invoke('livePlay:inspectionSnapshot'),
+    latestHierarchyState: (): Promise<LivePlayHierarchyState | null> =>
+      ipcRenderer.invoke('livePlay:inspectionStateSnapshot'),
+    onMessage: (callback: (message: LivePlayMessage) => void): (() => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, message: LivePlayMessage) => callback(message);
+      ipcRenderer.on('livePlay:message', listener);
+      return () => ipcRenderer.removeListener('livePlay:message', listener);
+    },
     onState: (callback: (snapshot: WindowsLivePlaySnapshot) => void): (() => void) => {
       const listener = (_event: Electron.IpcRendererEvent, snapshot: WindowsLivePlaySnapshot) => callback(snapshot);
       ipcRenderer.on('livePlay:state', listener);
@@ -607,5 +640,11 @@ const arcApi = {
 
 contextBridge.exposeInMainWorld('arc', arcApi);
 installExternalAssetDropHandling();
+
+type AuthorityAction = 'override' | 'release';
+type AuthoritySnapshot = {
+  available: boolean;
+  state: 'runtime' | 'acquiring' | 'held' | 'releasing' | 'unknown';
+};
 
 export type ArcApi = typeof arcApi;

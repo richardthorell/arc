@@ -21,18 +21,24 @@
 #endif
 #if defined(ARC_WINDOWS_LIVE_PLAY_DEV)
 #include <arc/network/live_play_dev_client.h>
+#include "windows_live_play_edits.h"
+#include "windows_live_play_inspection.h"
 #include <atomic>
 #include <thread>
 #endif
 
 #include <windows.h>
 #include <windowsx.h>
+#if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
+#include <shellapi.h>
+#endif
 
 #include <cstdint>
 #include <iterator>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace
 {
@@ -121,6 +127,14 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
     }
 
     window_state* state = state_from_window(window);
+#if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
+    if (state && state->session && !state->session->runtime())
+    {
+        state->runtime = nullptr;
+        state->input = nullptr;
+        state->controllers = nullptr;
+    }
+#endif
     if (state && state->input) state->input->process_message(message, wparam, lparam);
     if (state && state->controllers) state->controllers->process_message(message, wparam, lparam);
     arc::framework::runtime* runtime = state ? state->runtime : nullptr;
@@ -310,6 +324,53 @@ std::filesystem::path writable_data_root(const std::string& project_guid)
     return std::filesystem::path(value) / L"ARC" / widen(project_guid);
 }
 
+// Extract Unicode process arguments using the Windows parser; do not split
+// WinMain's LPSTR at whitespace (it would corrupt quoted paths and values).
+// No raw argv or invalid endpoint is ever included in an error diagnostic.
+arc::project::runtime_content_options_result content_options_from_windows_command_line()
+{
+    namespace project = arc::project;
+    int count = 0;
+    auto* arguments = CommandLineToArgvW(GetCommandLineW(), &count);
+    if (!arguments)
+        return project::runtime_content_options_result::failure(
+            {.code = project::project_error_code::invalid_descriptor,
+             .field = "content",
+             .message = "Unable to parse Windows launch arguments"});
+    std::vector<std::string> owned;
+    bool valid = true;
+    for (int index = 1; index < count; ++index)
+    {
+        const int length =
+            WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, arguments[index], -1, nullptr, 0, nullptr, nullptr);
+        if (length <= 0)
+        {
+            valid = false;
+            break;
+        }
+        std::string utf8(static_cast<std::size_t>(length), '\0');
+        if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, arguments[index], -1, utf8.data(), length, nullptr,
+                                nullptr) != length)
+        {
+            valid = false;
+            break;
+        }
+        utf8.resize(static_cast<std::size_t>(length - 1));
+        owned.push_back(std::move(utf8));
+    }
+    LocalFree(arguments);
+    if (!valid)
+        return project::runtime_content_options_result::failure(
+            {.code = project::project_error_code::invalid_descriptor,
+             .field = "content",
+             .message = "Invalid Unicode launch argument"});
+    std::vector<std::string_view> views;
+    views.reserve(owned.size());
+    for (const auto& value : owned)
+        views.emplace_back(value);
+    return project::parse_runtime_content_arguments(views);
+}
+
 // GUI-subsystem applications do not necessarily have stdout/stderr. Write a
 // deterministic CI-only diagnostic file rather than displaying modal UI.
 bool write_ci_smoke_diagnostic(std::string_view text)
@@ -363,9 +424,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
         live::read_launch_handoff(reinterpret_cast<std::uintptr_t>(handoff_pipe), handoff, connection_error);
     CloseHandle(handoff_pipe);
     if (!received) return boot_failure(connection_error);
+    // C9 first-scene acquisition may take longer than the editor control
+    // socket's idle timeout. Connect only AFTER verified package startup,
+    // so the first authenticated heartbeat never stalls behind asset IO.
     auto live_client = std::make_unique<live::client>();
-    if (!live_client->connect(handoff, connection_error)) return boot_failure(connection_error);
-    if (!live_client->send_state("starting", 0, 0, connection_error)) return boot_failure(connection_error);
 #endif
     auto definition = arc::platform::windows::configure_packaged_client();
     const fs::path executable = executable_path();
@@ -381,7 +443,20 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
         {.worker_count = 1, .run_inline = false, .io_worker_count = 2, .enable_render_thread = false}};
     arc::io::async_file_service native_files{jobs};
     arc::io::virtual_file_system files{jobs};
+    const auto content_options = content_options_from_windows_command_line();
+    if (!content_options) return boot_failure(content_options.error().field + ": " + content_options.error().message);
+
     project::runtime_boot_request boot;
+    boot.content.trusted_launch = content_options.value();
+#if defined(ARC_WINDOWS_LIVE_PLAY_DEV)
+    if (handoff.content)
+    {
+        if (content_options.value().server || content_options.value().mode)
+            return boot_failure("Attached Development Play cannot override private C9 pairing through argv");
+        boot.content.trusted_launch.server = handoff.content->origin;
+        boot.content.trusted_launch.mode = project::runtime_content_mode::remote;
+    }
+#endif
     boot.role = project::runtime_launch_role::client;
     boot.host.distribution.kind = project::runtime_distribution_location_kind::executable;
     boot.host.distribution.native_path = executable;
@@ -393,47 +468,210 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
                                               .native_files = &native_files,
                                               .registrations = std::move(definition.registrations),
                                               .config = std::move(definition.config)};
+#if defined(ARC_WINDOWS_LIVE_PLAY_DEV)
+    if (handoff.content)
+    {
+        request.content_jobs = &jobs;
+        request.content_pairing =
+            project::packaged_remote_content_pairing{.base_build_id = handoff.build_id,
+                                                     .token = handoff.content->token,
+                                                     .scene_asset_guid = handoff.content->scene_asset_guid,
+                                                     .descriptor_sha256 = handoff.content->descriptor_sha256,
+                                                     .texture_family = handoff.content->texture_family,
+                                                     .generation = handoff.content->generation};
+    }
+#endif
     static_cast<void>(write_ci_smoke_diagnostic("starting packaged runtime bootstrap"));
     auto started = project::start_packaged_runtime(std::move(request));
     if (!started) return boot_failure(started.error().field + ": " + started.error().message);
     auto session = std::move(started).value();
     if (render_smoke) static_cast<void>(write_ci_smoke_diagnostic("packaged runtime started"));
 #if defined(ARC_WINDOWS_LIVE_PLAY_DEV)
+    if (!live_client->connect(handoff, connection_error)) return boot_failure(connection_error);
+    if (!live_client->send_state("starting", 0, 0, connection_error)) return boot_failure(connection_error);
+    const bool live_remote_scene_ready =
+        handoff.content && session->active_remote_generation() == handoff.content->generation;
     // The network worker owns the client; socket timeouts cannot stall rendering,
     // input dispatch, scene simulation or the editor's Authoring World.
     std::atomic<std::uint64_t> live_ticks{0};
     std::atomic<int> live_phase{1}; // running=1, paused=2
+    // Editor edits stay disabled until the exact cooked scene and offer
+    // identity have been verified; a connected socket is never enough.
+    std::atomic<bool> live_baseline_active{false};
+    std::atomic<bool> live_force_hierarchy{false};
+    live::edit_mailbox live_edits;
+    live::inspection_mailbox live_inspections;
+    arc::platform::windows::live_play_property_applier live_edit_applier;
+    arc::platform::windows::live_play_runtime_inspector live_inspector;
     std::jthread live_worker(
-        [client = std::move(live_client), &live_ticks, &live_phase](std::stop_token stop) mutable
+        [client = std::move(live_client), &handoff, live_remote_scene_ready, &live_ticks, &live_phase,
+         &live_baseline_active, &live_force_hierarchy, &live_edits, &live_inspections](std::stop_token stop) mutable
         {
             std::string error;
+            std::optional<live::hierarchy_snapshot> last_sent_hierarchy;
             int last_phase = 0;
             auto last_heartbeat = std::chrono::steady_clock::now();
-            while (!stop.stop_requested() && client->connected())
+            auto reconnect_deadline = std::chrono::steady_clock::time_point{};
+            while (!stop.stop_requested())
             {
+                if (!client->connected())
+                {
+                    const auto now = std::chrono::steady_clock::now();
+                    if (reconnect_deadline == std::chrono::steady_clock::time_point{})
+                    {
+                        // Revoke edit authority as soon as the socket is lost,
+                        // not only after a new connection is established.
+                        live_baseline_active.store(false);
+                        live_edits.clear();
+                        live_inspections.clear();
+                        last_sent_hierarchy.reset();
+                        reconnect_deadline = now + std::chrono::seconds(12);
+                    }
+                    if (now >= reconnect_deadline) break;
+                    std::string retry_error;
+                    if (!client->reconnect(handoff, retry_error))
+                    {
+                        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+                        continue;
+                    }
+                    // Reconnected Development transport never reuses stale pending
+                    // edit authority or component inspection requests.
+                    live_baseline_active.store(false);
+                    live_edits.clear();
+                    live_inspections.clear();
+                    last_sent_hierarchy.reset();
+                    live_force_hierarchy.store(true);
+                    last_phase = 0;
+                    last_heartbeat = now;
+                    reconnect_deadline = std::chrono::steady_clock::time_point{};
+                }
+                error.clear();
                 const int phase = live_phase.load();
                 if (phase != last_phase)
                 {
                     if (!client->send_state(phase == 2 ? "paused" : "running", live_ticks.load(), live_ticks.load(),
                                             error))
-                        break;
+                    {
+                        client->close();
+                        continue;
+                    }
                     last_phase = phase;
                 }
                 const auto now = std::chrono::steady_clock::now();
                 if (now - last_heartbeat >= std::chrono::seconds(1))
                 {
-                    if (!client->send_heartbeat(error)) break;
+                    if (!client->send_heartbeat(error))
+                    {
+                        client->close();
+                        continue;
+                    }
                     last_heartbeat = now;
                 }
-                const auto incoming = client->poll(150, error);
-                if (!error.empty()) break;
-                if (incoming && incoming->type == "scene.baseline.offer")
+                // Only this worker writes to the TCP client. Runtime thread
+                // results arrive through the bounded mailbox, never via a
+                // cross-thread client.send_* or direct ECS socket callback.
+                for (const auto& result : live_edits.take_results())
                 {
-                    // L1.3b2: the control bridge cannot activate authored
-                    // snapshots. Until C9 mounts a verified target-cooked
-                    // generation, fail closed instead of silently dropping
-                    // the request or reporting a scene as active.
-                    if (!client->send_baseline_status("rejected", "unavailable", error)) break;
+                    const bool sent = result.applied
+                                          ? client->send_ack(result.request_id, result.applied_revision, error)
+                                          : client->send_rejected_ack(result.request_id, result.code, error);
+                    if (!sent) break;
+                }
+                if (!error.empty())
+                {
+                    client->close();
+                    continue;
+                }
+                // Snapshot/result serialization stays on the socket owner,
+                // never on the world simulation thread.
+                if (auto snapshot = live_inspections.take_snapshot())
+                {
+                    // Coalescing occurs before this point. Diff against the LAST
+                    // successfully transmitted state, never the last sampled state.
+                    const auto delta =
+                        last_sent_hierarchy ? live::diff_hierarchy(*last_sent_hierarchy, *snapshot) : std::nullopt;
+                    const bool sent = delta ? client->send_hierarchy_changed(*delta, error)
+                                            : client->send_hierarchy_snapshot(*snapshot, error);
+                    if (!sent)
+                    {
+                        client->close();
+                        continue;
+                    }
+                    last_sent_hierarchy = std::move(*snapshot);
+                }
+                for (const auto& outcome : live_inspections.take_results())
+                {
+                    const bool sent = outcome.result
+                                          ? client->send_inspection_result(*outcome.result, error)
+                                          : client->send_rejected_ack(outcome.request_id, outcome.error_code, error);
+                    if (!sent) break;
+                }
+                if (!error.empty())
+                {
+                    client->close();
+                    continue;
+                }
+                const auto incoming = client->poll(30, error);
+                if (!error.empty())
+                {
+                    client->close();
+                    continue;
+                }
+                if (incoming && incoming->type == "session.resync.request")
+                {
+                    // Only the runtime frame thread may inspect the ECS. The
+                    // socket worker invalidates its delta base and asks the
+                    // frame thread for one forced full snapshot.
+                    last_sent_hierarchy.reset();
+                    static_cast<void>(live_inspections.take_snapshot());
+                    live_force_hierarchy.store(true);
+                }
+                else if (incoming && incoming->type == "scene.baseline.offer")
+                {
+                    // The network client has already authenticated and fully
+                    // validated the v1 message. This gate binds its exact
+                    // metadata to the protected launch pairing AND to the
+                    // successfully materialized C9 startup scene.
+                    const bool matched =
+                        live_remote_scene_ready && handoff.content && incoming->baseline &&
+                        incoming->baseline->scene_guid == handoff.content->scene_guid &&
+                        incoming->baseline->authoring_sha256 == handoff.content->authoring_sha256 &&
+                        incoming->baseline->authoring_revision == handoff.content->authoring_revision &&
+                        incoming->baseline->cooked_generation == handoff.content->generation &&
+                        incoming->baseline->cooked_release_sha256 == handoff.content->descriptor_sha256;
+                    live_baseline_active.store(false);
+                    if (!client->send_baseline_status(
+                            matched ? "active" : "rejected",
+                            matched ? "none" : (live_remote_scene_ready ? "incompatible" : "unavailable"), error))
+                    {
+                        client->close();
+                        continue;
+                    }
+                    live_baseline_active.store(matched);
+                }
+                else if (incoming && incoming->inspection)
+                {
+                    if (!live_inspections.enqueue(*incoming->inspection))
+                        if (!client->send_rejected_ack(incoming->message_id, "busy", error))
+                        {
+                            client->close();
+                            continue;
+                        }
+                }
+                else if (incoming && incoming->edit)
+                {
+                    if (!live_baseline_active.load())
+                    {
+                        if (!client->send_rejected_ack(incoming->message_id, "restart_required", error))
+                        {
+                            client->close();
+                            continue;
+                        }
+                    }
+                    else if (!live_edits.enqueue(*incoming->edit))
+                    {
+                        if (!client->send_rejected_ack(incoming->message_id, "busy", error)) break;
+                    }
                 }
             }
             if (client->connected())
@@ -452,6 +690,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
         return 0;
     }
     arc::framework::runtime& runtime = *session->runtime();
+#if defined(ARC_WINDOWS_LIVE_PLAY_DEV)
+    // L1.4e holds execute after gameplay's fixed steps and before presentation.
+    // The host frame thread alone owns the applier and ECS writes.
+    runtime.set_before_presentation_hook([&runtime, &live_edit_applier, &live_baseline_active]()
+                                         { live_edit_applier.after_simulation(runtime, live_baseline_active.load()); });
+#endif
 #else
     std::unique_ptr<arc::framework::application> app = arc::framework::create_application();
     if (!app) return -1;
@@ -526,6 +770,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
 #if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
     using clock = std::chrono::steady_clock;
     auto last_frame = clock::now();
+#if defined(ARC_WINDOWS_LIVE_PLAY_DEV)
+    auto next_inspection_sample = clock::time_point{};
+#endif
     while (session->state() == project::packaged_runtime_state::running ||
            session->state() == project::packaged_runtime_state::suspended)
 #else
@@ -551,9 +798,27 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
         }
 
 #if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
+        if (!session->runtime()) break;
         const auto now = clock::now();
         const double delta = std::chrono::duration<double>(now - last_frame).count();
         last_frame = now;
+#if defined(ARC_WINDOWS_LIVE_PLAY_DEV)
+        // Socket loss and baseline rejection revoke any transform holds
+        // before the next frame, including when no new edits arrive.
+        if (!live_baseline_active.load()) live_edit_applier.clear();
+        // Apply edits on the owning host frame thread, before advancing.
+        // Active holds are reconciled again between fixed ticks and render.
+        for (const auto& edit : live_edits.take_edits())
+        {
+            const auto outcome = live_edit_applier.apply(runtime, edit, live_baseline_active.load());
+            if (!live_edits.report(outcome))
+            {
+                state.failure = "Live Play command result mailbox overflow";
+                session->request_stop();
+                break;
+            }
+        }
+#endif
         if (session->state() == project::packaged_runtime_state::running)
         {
             auto frame = session->advance(delta);
@@ -561,6 +826,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
             {
                 state.failure = frame.error().field + ": " + frame.error().message;
                 session->request_stop();
+                break;
             }
             else
             {
@@ -587,6 +853,25 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
 #if defined(ARC_WINDOWS_LIVE_PLAY_DEV)
         live_phase.store(session->state() == project::packaged_runtime_state::suspended ? 2 : 1);
         ++live_ticks;
+        // Read-only ECS inspection happens on this same owning frame thread.
+        // Its immutable payload is handed to the socket worker through a
+        // bounded mailbox. Sample hierarchy at <=4 Hz and only on changes.
+        for (const auto& request : live_inspections.take_requests())
+        {
+            if (!live_inspections.report(live_inspector.inspect(runtime, request)))
+            {
+                state.failure = "Live Play inspection result mailbox overflow";
+                session->request_stop();
+                break;
+            }
+        }
+        const bool force_hierarchy = live_force_hierarchy.exchange(false);
+        if (force_hierarchy || clock::now() >= next_inspection_sample)
+        {
+            if (auto snapshot = live_inspector.sample(runtime, force_hierarchy))
+                live_inspections.publish(std::move(*snapshot));
+            next_inspection_sample = clock::now() + std::chrono::milliseconds(250);
+        }
 #endif
 #else
         if (runtime.running()) runtime.tick();
@@ -596,10 +881,18 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
 #if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
     state.runtime = nullptr;
     state.session = nullptr;
+    state.input = nullptr;
+    state.controllers = nullptr;
     presenter.shutdown();
 #if defined(ARC_WINDOWS_LIVE_PLAY_DEV)
+    live_baseline_active.store(false);
     live_worker.request_stop();
     live_worker.join();
+    if (auto* active_runtime = session->runtime()) active_runtime->set_before_presentation_hook({});
+    live_edits.clear();
+    live_edit_applier.clear();
+    live_inspections.clear();
+    live_inspector.reset();
 #endif
     auto stopped = session->shutdown();
     if (!stopped && state.failure.empty()) state.failure = stopped.error().field + ": " + stopped.error().message;

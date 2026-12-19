@@ -185,10 +185,23 @@ process.stdin.on('end', () => {
   },
 );
 
-it('fails closed on missing or non-Windows host executable', async () => {
-  const session = new WindowsLivePlaySession();
+it('rejects standalone Play on non-Windows hosts', async () => {
+  const session = new WindowsLivePlaySession(undefined, undefined, 'linux');
   sessions.push(session);
   await expect(
     session.start({ executable: '/tmp/nonexistent.exe', cwd: '/tmp', context: sessionContext() }),
   ).rejects.toThrow(/Windows standalone Play is only supported on Windows/);
+});
+
+it('rejects a missing Windows executable before launch', async () => {
+  const fixture = projectFixture();
+  const session = new WindowsLivePlaySession(undefined, undefined, 'win32');
+  sessions.push(session);
+  await expect(
+    session.start({
+      executable: path.join(fixture.projectRoot, 'missing.exe'),
+      cwd: fixture.projectRoot,
+      context: sessionContext(),
+    }),
+  ).rejects.toThrow(/ENOENT/);
 });

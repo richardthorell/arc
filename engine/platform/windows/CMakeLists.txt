@@ -106,9 +106,11 @@ add_library(arc-platform-windows-packaged-entry STATIC
 arc_configure_first_party_target(arc-platform-windows-packaged-entry)
 target_compile_features(arc-platform-windows-packaged-entry PUBLIC cxx_std_20)
 target_compile_definitions(arc-platform-windows-packaged-entry PRIVATE
-    ARC_WINDOWS_PACKAGED_BOOTSTRAP=1 WIN32_LEAN_AND_MEAN NOMINMAX)
+    ARC_WINDOWS_PACKAGED_BOOTSTRAP=1 ARC_WINDOWS_HAS_VULKAN=$<BOOL:${ARC_BUILD_RENDER_VULKAN}>
+    WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(arc-platform-windows-packaged-entry PUBLIC
-    arc-platform-windows arc-project arc-render-vulkan arc-scene)
+    arc-platform-windows arc-project arc-scene shell32
+    $<$<BOOL:${ARC_BUILD_RENDER_VULKAN}>:arc-render-vulkan>)
 set_target_properties(arc-platform-windows-packaged-entry PROPERTIES EXPORT_NAME PlatformWindowsPackagedEntry)
 install(TARGETS arc-platform-windows-packaged-entry EXPORT ARCTargets
     ARCHIVE DESTINATION "lib/${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}/$<CONFIG>"
@@ -125,13 +127,26 @@ if(ARC_BUILD_LIVE_PLAY_DEV AND TARGET arc-live-play-dev)
     arc_configure_first_party_target(arc-platform-windows-live-play-entry)
     target_compile_features(arc-platform-windows-live-play-entry PUBLIC cxx_std_20)
     target_compile_definitions(arc-platform-windows-live-play-entry PRIVATE
-        ARC_WINDOWS_PACKAGED_BOOTSTRAP=1 ARC_WINDOWS_LIVE_PLAY_DEV=1 WIN32_LEAN_AND_MEAN NOMINMAX)
+        ARC_WINDOWS_PACKAGED_BOOTSTRAP=1 ARC_WINDOWS_LIVE_PLAY_DEV=1
+        ARC_WINDOWS_HAS_VULKAN=$<BOOL:${ARC_BUILD_RENDER_VULKAN}> WIN32_LEAN_AND_MEAN NOMINMAX)
     target_link_libraries(arc-platform-windows-live-play-entry PUBLIC
-        arc-platform-windows arc-project arc-live-play-dev arc-render-vulkan arc-scene)
+        arc-platform-windows arc-project arc-live-play-dev arc-scene shell32
+        $<$<BOOL:${ARC_BUILD_RENDER_VULKAN}>:arc-render-vulkan>)
     set_target_properties(arc-platform-windows-live-play-entry PROPERTIES EXPORT_NAME PlatformWindowsLivePlayEntry)
     install(TARGETS arc-platform-windows-live-play-entry EXPORT ARCTargets
         ARCHIVE DESTINATION "lib/${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}/$<CONFIG>"
         COMPONENT sdk-development)
+endif()
+
+# Development-only frame-boundary transform tests. These never ship with
+# packaged client games and do not expose a gameplay networking dependency.
+if(BUILD_TESTING AND ARC_BUILD_ENGINE_TESTS AND TARGET arc-platform-windows-live-play-entry)
+    add_executable(arc-windows-live-play-edits-tests tests/windows_live_play_edits_tests.cpp)
+    arc_configure_first_party_target(arc-windows-live-play-edits-tests)
+    target_compile_features(arc-windows-live-play-edits-tests PRIVATE cxx_std_20)
+    target_link_libraries(arc-windows-live-play-edits-tests PRIVATE
+        arc-framework arc-scene arc-live-play-dev)
+    add_test(NAME arc-windows-live-play-edits-tests COMMAND arc-windows-live-play-edits-tests)
 endif()
 
 if(NOT TARGET arc::platform-windows)

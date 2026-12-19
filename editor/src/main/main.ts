@@ -32,7 +32,14 @@ import type { AndroidTargetReference } from '../common/androidDeviceTypes';
 import { SourceControlService } from './sourceControlService';
 import { BuildService } from './buildService';
 import { WindowsLivePlaySession, resolvePublishedWindowsLivePlay } from './windowsLivePlaySession';
+import { livePlayInspectPayloadSchema } from '../common/livePlayProtocol';
+import { emptyLivePlayHierarchy } from '../common/livePlayHierarchyState';
+import { LivePlayHierarchyRecovery } from './livePlayHierarchyRecovery';
 import { LivePlaySceneBaselineStore } from './livePlaySceneBaseline';
+import { EditorCookedContentServer } from './editorCookedContentServer';
+import { LivePlayContentPublication } from './livePlayContentPublication';
+import { resolveWorkflowCooker } from './cookWorkflowService';
+import { LivePlayAuthoringEdits } from './livePlayAuthoringEdits';
 import { BuildMonitorService } from './buildMonitorService';
 import { resolveBuildArtifactPath } from './buildArtifactAccess';
 import { ProjectSettingsService } from './projectSettingsService';
@@ -75,7 +82,12 @@ let recoveryService: RecoveryService | null = null;
 let extensionService: ExtensionService | null = null;
 let buildService: BuildService | null = null;
 let livePlaySession: WindowsLivePlaySession | null = null;
+let latestLivePlayHierarchy = emptyLivePlayHierarchy();
+let hierarchyRecovery: LivePlayHierarchyRecovery | null = null;
 let livePlayBaselines: LivePlaySceneBaselineStore | null = null;
+let livePlayContentServer: EditorCookedContentServer | null = null;
+let livePlayContentPublication: LivePlayContentPublication | null = null;
+let livePlayAuthoringEdits: LivePlayAuthoringEdits | null = null;
 let projectSettingsService: ProjectSettingsService | null = null;
 let allowWindowClose = false;
 let closeConfirmationPending = false;
@@ -83,6 +95,38 @@ let closeChoiceResolve: ((choice: 'save' | 'discard' | 'cancel') => void) | null
 let shutdownPending = false;
 let shutdownComplete = false;
 let fatalHostExitPending = false;
+
+function parseAuthorityRequest(raw: unknown) {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  if (
+    typeof value.guid !== 'string' ||
+    !/^(?:[a-f\d]{32}|[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12})$/iu.test(value.guid) ||
+    typeof value.sessionId !== 'string' ||
+    typeof value.instanceId !== 'string' ||
+    value.sessionId.length > 128 ||
+    value.instanceId.length > 128 ||
+    (value.action !== undefined && value.action !== 'override' && value.action !== 'release')
+  )
+    return null;
+  return {
+    guid: value.guid,
+    sessionId: value.sessionId,
+    instanceId: value.instanceId,
+    action: value.action as 'override' | 'release' | undefined,
+  };
+}
+
+async function stopLivePlayContentServer(): Promise<void> {
+  const publication = livePlayContentPublication;
+  livePlayContentPublication = null;
+  const server = livePlayContentServer;
+  livePlayContentServer = null;
+  // Stop cooker work and wait for any in-flight private file access before
+  // closing the listener and deleting the L1.3 baseline directory.
+  await publication?.cancel();
+  await server?.stop();
+}
 
 const activeWindow = (): BrowserWindow | null => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null);
 
@@ -1176,10 +1220,52 @@ void app.whenReady().then(async () => {
     (project, runId, stream, text) => buildMonitor.appendRaw(project, runId, stream, text),
   );
   livePlayBaselines = new LivePlaySceneBaselineStore(hostClient);
-  livePlaySession = new WindowsLivePlaySession((snapshot) => {
-    if (snapshot.state === 'failed' && snapshot.pid === null) livePlayBaselines?.clear(snapshot.sessionId ?? undefined);
-    sendToActiveRenderer('livePlay:state', snapshot);
-  });
+  livePlayAuthoringEdits = new LivePlayAuthoringEdits(
+    hostClient,
+    (payload) => livePlaySession?.sendAuthoringProperty(payload) ?? null,
+    () => {
+      void livePlaySession?.stop().catch(() => {});
+    },
+  );
+  hostClient.onEvent((event) => livePlayAuthoringEdits?.onHostEvent(event));
+  hierarchyRecovery = new LivePlayHierarchyRecovery(
+    (reason) => livePlaySession?.requestHierarchyResync(reason) ?? false,
+  );
+  const hierarchyRepairTick = setInterval(() => {
+    hierarchyRecovery?.tick();
+    latestLivePlayHierarchy = hierarchyRecovery?.snapshot() ?? emptyLivePlayHierarchy();
+  }, 400);
+  hierarchyRepairTick.unref();
+  livePlaySession = new WindowsLivePlaySession(
+    (snapshot) => {
+      if (snapshot.state === 'failed' && snapshot.pid === null) {
+        const sessionId = snapshot.sessionId;
+        // Close sockets before the private L1.3 staging directory is deleted.
+        void stopLivePlayContentServer().finally(() => livePlayBaselines?.clear(sessionId ?? undefined));
+      }
+      if (snapshot.state === 'disconnected') livePlayAuthoringEdits?.disconnect();
+      if (snapshot.state === 'failed' || snapshot.state === 'stopped') livePlayAuthoringEdits?.end();
+      hierarchyRecovery?.connectionState(snapshot.state);
+      latestLivePlayHierarchy = hierarchyRecovery?.snapshot() ?? emptyLivePlayHierarchy();
+      sendToActiveRenderer('livePlay:state', snapshot);
+    },
+    (message) => {
+      livePlayAuthoringEdits?.onRuntimeMessage(message);
+      if (message.type === 'hierarchy.snapshot' || message.type === 'hierarchy.changed') {
+        hierarchyRecovery?.observe(message);
+        latestLivePlayHierarchy = hierarchyRecovery?.snapshot() ?? emptyLivePlayHierarchy();
+      }
+      if (
+        message.type === 'hierarchy.snapshot' ||
+        message.type === 'hierarchy.changed' ||
+        message.type === 'component.inspect.result' ||
+        message.type === 'command.ack'
+      )
+        sendToActiveRenderer('livePlay:message', message);
+    },
+    process.platform,
+    (snapshot) => sendToActiveRenderer('livePlay:diagnostics', snapshot),
+  );
   projectSettingsService = new ProjectSettingsService(
     () => projectService?.active() ?? null,
     () => projectService?.projectTool() ?? '',
@@ -1323,7 +1409,9 @@ void app.whenReady().then(async () => {
     'project:open',
     async (_event, candidate: string, options: { readOnly?: boolean; upgrade?: boolean } = {}) => {
       await livePlaySession?.stop();
+      await stopLivePlayContentServer();
       livePlayBaselines?.clear();
+      livePlayAuthoringEdits?.end();
       const result = await projectService?.open(candidate, options);
       if (result?.succeeded && result.project) {
         recoveryService?.start(result.project);
@@ -1334,11 +1422,61 @@ void app.whenReady().then(async () => {
     },
   );
   ipcMain.handle('livePlay:snapshot', () => livePlaySession?.snapshot() ?? null);
+  ipcMain.handle('livePlay:diagnosticsSnapshot', () => livePlaySession?.diagnosticsSnapshot() ?? null);
+  // Read-only operational diagnostics only. The snapshot never includes
+  // pairing credentials, cooked disk paths, HTTP headers or raw error text.
+  ipcMain.handle('livePlay:contentServerSnapshot', () => {
+    const server = livePlayContentServer;
+    const project = projectService?.active();
+    if (!server || !project) return null;
+    const snapshot = server.snapshot();
+    return snapshot.projectGuid === project.descriptor.guid ? snapshot : null;
+  });
+  ipcMain.handle('livePlay:inspectionStateSnapshot', () => {
+    const active = livePlaySession?.snapshot();
+    const state = hierarchyRecovery?.snapshot();
+    const hierarchy = state?.hierarchy;
+    if (!active?.sessionId || !active.instanceId || !state || !hierarchy) return null;
+    if (hierarchy.sessionId !== active.sessionId || hierarchy.instanceId !== active.instanceId) return null;
+    // Never leak a partial page as a current tree. A renderer reload may show
+    // the last verified tree, but it must know when that tree is stale.
+    return {
+      hierarchy,
+      pending: null,
+      requiresSnapshot: state.requiresSnapshot || Boolean(state.pending) || active.state !== 'connected',
+    };
+  });
+  ipcMain.handle('livePlay:inspectionSnapshot', () => {
+    const active = livePlaySession?.snapshot();
+    const snapshot = latestLivePlayHierarchy.hierarchy;
+    if (active?.state !== 'connected' || latestLivePlayHierarchy.requiresSnapshot || !snapshot) return null;
+    return snapshot.sessionId === active.sessionId && snapshot.instanceId === active.instanceId ? snapshot : null;
+  });
+  ipcMain.handle('livePlay:authoritySnapshot', (_event, raw: unknown) => {
+    const request = parseAuthorityRequest(raw);
+    if (!request) return null;
+    return livePlayAuthoringEdits?.authoritySnapshot(request.guid, request.sessionId, request.instanceId) ?? null;
+  });
+  ipcMain.handle('livePlay:authorityRequest', (_event, raw: unknown) => {
+    const request = parseAuthorityRequest(raw);
+    if (!request || !request.action || livePlaySession?.snapshot().state !== 'connected') return false;
+    return (
+      livePlayAuthoringEdits?.requestAuthority(request.guid, request.sessionId, request.instanceId, request.action) ??
+      false
+    );
+  });
+  ipcMain.handle('livePlay:inspect', (_event, raw: unknown) => {
+    const parsed = livePlayInspectPayloadSchema.safeParse(raw);
+    if (!parsed.success) return null;
+    return livePlaySession?.requestRuntimeComponent(parsed.data) ?? null;
+  });
   ipcMain.handle('livePlay:stop', async () => {
     try {
       return (await livePlaySession?.stop()) ?? null;
     } finally {
+      await stopLivePlayContentServer();
       livePlayBaselines?.clear();
+      livePlayAuthoringEdits?.end();
     }
   });
   ipcMain.handle('livePlay:start', async () => {
@@ -1383,18 +1521,97 @@ void app.whenReady().then(async () => {
       // L1.3a: capture current unsaved Authoring World, without a Save or C9 cook.
       // The private staged scene is reserved for L1.3b; it is not sent to
       // the runtime or reused across sessions.
-      await livePlayBaselines.prepare({ ...authority, projectRoot: project.projectRoot });
+      const baseline = await livePlayBaselines.prepare({ ...authority, projectRoot: project.projectRoot });
       if (projectService?.active() !== project) throw new Error('Project changed during Live Play scene capture');
-      return await livePlaySession.start({
+      // C9.4b cooks the private L1.3 baseline and freezes a complete C9.1
+      // generation before offering any descriptor to the HTTP data plane.
+      // No authored scene bytes, credentials or local paths are exposed.
+      const contentServer = new EditorCookedContentServer({
+        projectRoot: project.projectRoot,
+        sessionRoot: baseline.directory,
+        projectGuid: authority.projectGuid,
+        runtimeBuildId: authority.buildId,
+        sessionId: authority.sessionId,
+        instanceId: authority.instanceId,
+      });
+      await contentServer.start();
+      if (projectService?.active() !== project) {
+        await contentServer.stop();
+        throw new Error('Project changed while starting the C9 content listener');
+      }
+      livePlayContentServer = contentServer;
+      const cooker = resolveWorkflowCooker(projectService?.projectTool() ?? '');
+      if (!cooker) throw new Error('ARC asset cooker is unavailable in the selected SDK');
+      const publication = new LivePlayContentPublication({
+        baseline,
+        projectGuid: authority.projectGuid,
+        projectRoot: project.projectRoot,
+        descriptorPath: project.descriptorPath,
+        assetRoots: project.descriptor.assetRoots,
+        cooker,
+        profile: profile.id,
+        target: {
+          platform: profile.platform,
+          architecture: profile.architecture,
+          renderer: profile.renderer,
+        },
+        textureFamilies: profile.textures.outputs,
+        engineVersion: plan.engineVersion,
+        server: contentServer,
+        isCurrent: () =>
+          projectService?.active() === project &&
+          livePlayBaselines?.current() === baseline &&
+          livePlayContentServer === contentServer,
+      });
+      livePlayContentPublication = publication;
+      const cooked = await publication.start();
+      if (projectService?.active() !== project || livePlayBaselines.current() !== baseline)
+        throw new Error('Project changed after the verified C9 release was published');
+      // Only editor-main has access to the ephemeral pairing token. No raw
+      // authoring scene or token is placed in native argv, env or renderer IPC.
+      const origin = contentServer.snapshot().origin;
+      if (!origin) throw new Error('Cooked content listener stopped before launch');
+      const token = contentServer.issueClientToken();
+      livePlayAuthoringEdits?.begin(baseline);
+      await livePlaySession.start({
         executable: published.executable,
         cwd: published.cwd,
         context: {
           authority,
           schemaHash: createHash('sha256').update('arc.live-play/v1').digest('hex'),
-          capabilities: ['session.observe', 'content.observe'],
+          capabilities: ['session.observe', 'content.observe', 'entity.edit', 'entity.inspect'],
+          content: {
+            origin,
+            token,
+            sceneGuid: baseline.sceneGuid,
+            sceneAssetGuid: cooked.sceneAssetGuid,
+            authoringSha256: baseline.sha256,
+            authoringRevision: baseline.sceneRevision,
+            descriptorSha256: cooked.descriptorSha256,
+            generation: cooked.generation,
+            textureFamily: cooked.textureFamily,
+          },
         },
       });
+      // Connection means only that the control socket is authenticated.
+      // Fail Play unless the native process actually loaded the verified
+      // target-cooked unsaved scene and correlated this exact release.
+      await livePlaySession.awaitBaselineStatus(
+        {
+          sceneGuid: baseline.sceneGuid,
+          authoringRevision: baseline.sceneRevision,
+          authoringSha256: baseline.sha256,
+          cookedGeneration: cooked.generation,
+          cookedReleaseSha256: cooked.descriptorSha256,
+        },
+        120_000,
+      );
+      if (projectService?.active() !== project || livePlayBaselines.current() !== baseline)
+        throw new Error('Project changed during Live Play scene activation');
+      return livePlaySession.snapshot();
     } catch (error) {
+      await stopLivePlayContentServer();
+      livePlayAuthoringEdits?.end();
       livePlayBaselines.clear(authority.sessionId);
       throw error;
     }
@@ -1426,6 +1643,7 @@ void app.whenReady().then(async () => {
       }
     }
     await livePlaySession?.stop();
+    await stopLivePlayContentServer();
     livePlayBaselines?.clear();
     const result = await projectService?.close();
     if (result?.succeeded) {
@@ -1993,6 +2211,7 @@ app.on('before-quit', (event) => {
       const target = activeWindow();
       if (target) await quiesceSharedViewportsForWindow(target);
       await livePlaySession?.stop();
+      await stopLivePlayContentServer();
       livePlayBaselines?.clear();
       await aiGateway?.stop();
     } finally {
