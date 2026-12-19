@@ -134,12 +134,12 @@ std::string windows_vulkan_presenter::hydrate_scene(framework::runtime_world& wo
             *resource.material, std::make_shared<render::material_runtime_program>(std::move(program).value()));
         if (!descriptor) return descriptor.error();
         if (!resource.material_textures) return "Cooked material has no texture binding manifest";
-        std::vector<std::pair<assets::asset_guid, render::texture_handle>> resident;
-        resident.reserve(resident.textures.size());
+        std::vector<std::pair<assets::asset_guid, render::texture_handle>> resolved_textures;
+        resolved_textures.reserve(resident.textures.size());
         for (const auto& texture : resident.textures)
-            resident.emplace_back(texture.asset, texture.handle);
-        auto bound =
-            render::bind_cooked_material_textures(std::move(descriptor).value(), *resource.material_textures, resident);
+            resolved_textures.emplace_back(texture.asset, texture.handle);
+        auto bound = render::bind_cooked_material_textures(std::move(descriptor).value(), *resource.material_textures,
+                                                           resolved_textures);
         if (!bound) return bound.error();
         if (resource.instance)
         {

@@ -867,9 +867,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
                     }
                     else if (scene_smoke)
                     {
-                        if (const auto error = scene_check.after_present(window, presenter, *session); !error.empty())
+                        if (const auto smoke_error = scene_check.after_present(window, presenter, *session);
+                            !smoke_error.empty())
                         {
-                            state.failure = "Scene smoke failed: " + error;
+                            state.failure = "Scene smoke failed: " + smoke_error;
                             session->request_stop();
                         }
                         else if (scene_check.finished())

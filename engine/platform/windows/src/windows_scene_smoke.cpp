@@ -54,16 +54,7 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
                         [id](const auto& object) { return object.encoded_id == id && object.object.valid(); }))
             ++geometry_pixels;
     }
-    if (geometry_pixels < 32) return "Packaged capture contains no visible scene geometry";
     const auto resources = presenter.resources();
-    if (capture_id_ == 1)
-        initial_resources_ = resources;
-    else if (initial_resources_.enabled &&
-             (resources.active_instances != initial_resources_.active_instances ||
-              resources.material_table_entries != initial_resources_.material_table_entries ||
-              resources.texture_table_entries != initial_resources_.texture_table_entries ||
-              resources.geometry_table_entries != initial_resources_.geometry_table_entries))
-        return "Packaged scene restart changed the resident resource counts";
     std::ofstream image(directory_ / ("frame-" + std::to_string(capture_id_) + ".ppm"), std::ios::binary);
     image << "P6\n" << color->width << ' ' << color->height << "\n255\n";
     for (std::size_t offset = 0; offset < color->data.size(); offset += 4)
@@ -76,6 +67,15 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
     }
     image.close();
     if (!image) return "Cannot write packaged frame capture";
+    if (geometry_pixels < 32) return "Packaged capture contains no visible scene geometry";
+    if (capture_id_ == 1)
+        initial_resources_ = resources;
+    else if (initial_resources_.enabled &&
+             (resources.active_instances != initial_resources_.active_instances ||
+              resources.material_table_entries != initial_resources_.material_table_entries ||
+              resources.texture_table_entries != initial_resources_.texture_table_entries ||
+              resources.geometry_table_entries != initial_resources_.geometry_table_entries))
+        return "Packaged scene restart changed the resident resource counts";
 
     auto* runtime = session.runtime();
     const auto old_id = session.scenes().front().world;
