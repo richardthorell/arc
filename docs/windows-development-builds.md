@@ -13,6 +13,11 @@ project CMake directory for each build identity. Development enables
 `ARC_ENABLE_LIVE_PLAY_DEV=ON`; Shipping explicitly disables it. A failed build
 leaves the previous published generation intact.
 
+The native package command and Windows directory finalizer accept the same
+three configurations. Cooked content must match the selected profile and its
+Shipping or Development cook configuration; the published distribution retains
+the exact Debug, RelWithDebInfo, or Shipping build identity.
+
 ## SDK requirements
 
 Source editor builds prepared by `run_editor.py` or the `editor-vulkan` preset
@@ -61,6 +66,15 @@ builds a fresh Blank 3D client in a separate RelWithDebInfo-only CMake directory
 links its Development entry, and checks its registered runtime output. Editor
 tests cover profile order, headless profiles, missing SDK configurations,
 Shipping isolation, stale publications, and failure retention.
+
+The Windows editor publication smoke creates a fresh project from the installed
+SDK and runs the actual Build workflow through compilation, cooking, packaging,
+publication, and standalone executable resolution. It verifies that authored
+project and CMake files remain unchanged. Run it with `npm test --prefix editor
+-- src/main/windowsDevelopmentBuild.smoke.test.ts`, setting
+`ARC_WINDOWS_BUILD_TEST_SDK`, `ARC_WINDOWS_BUILD_TEST_CMAKE`, and
+`ARC_WINDOWS_BUILD_TEST_VS` to the installed Development SDK, CMake executable,
+and Visual Studio installation respectively.
 
 The smoke validates compilation and SDK imports. It does not establish rendered
 pixels or complete the fresh-project automatic build-on-Play workflow; those

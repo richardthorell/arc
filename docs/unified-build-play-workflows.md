@@ -162,17 +162,18 @@ rejected. `--runtime-config` and `--cook-manifest` remain explicit. Existing nat
 PE import resolution completes the dependency closure from the selected inputs;
 no newest-file or SDK-directory guessing is introduced.
 
-### Windows Shipping execution (implemented)
+### Windows runtime execution (implemented)
 
 The existing main-process `workflow:execute` endpoint accepts saved-content
 `build` requests as well as `cook`. Build consumes the native plan's validate →
 configure → compile → cook → package stages. It never launches a runtime or
 reloads an editor module. The toolbar remains unchanged in this slice.
 
-Runtime Build requires a Windows host, a Windows Shipping profile, configured
-CMake/Visual Studio, and an installed ARC SDK containing the selected project
-tool and cooker. A source-tree CLI is deliberately not treated as an installed
-SDK. Visual Studio selection is resolved to its matching generator and instance,
+Runtime Build requires a Windows host, a Windows Vulkan client profile using
+Shipping, RelWithDebInfo, or Debug, configured CMake/Visual Studio, and a matching
+ARC SDK containing the selected project tool and cooker. Source editor builds
+prepare the selected configuration through their explicit development SDK
+handoff. Visual Studio selection is resolved to its matching generator and instance,
 not whichever installation happens to be newest. The native build metadata
 verifier rejects incompatible compiled target/profile/configuration identities.
 
@@ -193,13 +194,17 @@ the planned package output. Failure, cancellation, stale authority, and invalid
 output leave the previous successful record intact. Failed private generations
 remain for diagnostics. Intermediate cooks are not separately published.
 
-Other targets, development packages, code-only UI, cleanup/rebuild UI and external
-Play remain follow-ups. Missing deployment tools do not block Cook Only. Android
+Development profiles enable the separate Live Play entry and publish compatible
+packages. See [Windows Development builds](windows-development-builds.md) for SDK
+requirements, existing-project migration, and standalone profile selection.
+
+Other targets, code-only UI, cleanup/rebuild UI and automatic build-on-Play
+remain follow-ups. Missing deployment tools do not block Cook Only. Android
 packaging/boot remains independently owned and is not enabled by this executor.
 
 ### Next slices
 
-1. Extend executable adapters beyond Windows Shipping and integrate the parallel
+1. Extend executable adapters beyond Windows clients and integrate the parallel
    Android APK work. Add active-session input leases when external Play exists.
 2. Wire narrow workflow IPC, capabilities, profile selection and build dashboard.
    Primary Build produces runnable output; retain separately named Build Editor

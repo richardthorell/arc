@@ -87,12 +87,15 @@ project_status verify_files(const distribution_finalize_request& request)
 
 project_status windows_directory_finalizer::validate(const distribution_finalize_request& request) const
 {
-    if (request.manifest.target.platform != "windows" || request.manifest.target.configuration != "Shipping" ||
+    const auto& configuration = request.manifest.target.configuration;
+    if (request.manifest.target.platform != "windows" ||
+        (configuration != "Shipping" && configuration != "RelWithDebInfo" && configuration != "Debug") ||
         request.manifest.entrypoint.kind != "executable" ||
         (request.manifest.target.renderer != "vulkan" && request.manifest.target.renderer != "direct3d12" &&
          request.manifest.target.renderer != "none"))
-        return fail(project_error_code::unsupported_platform, "target",
-                    "Windows directory finalizer requires a Shipping Windows executable target");
+        return fail(
+            project_error_code::unsupported_platform, "target",
+            "Windows directory finalizer requires a Debug, RelWithDebInfo or Shipping Windows executable target");
 
     std::error_code ec;
     const auto root = fs::canonical(request.staging_root, ec);

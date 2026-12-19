@@ -28,7 +28,7 @@ export function selectWindowsLivePlayProfile(
   if (preferred.length !== 1)
     throw new Error(
       preferred.length
-        ? 'Windows standalone Play has multiple matching Development profiles; select one explicitly'
+        ? 'Windows standalone Play has multiple matching Development profiles; keep one matching client profile in Project Settings'
         : 'Add a Windows Vulkan RelWithDebInfo client cook profile in Project Settings and build it before standalone Play',
     );
   return { profile: preferred[0], targetId };
