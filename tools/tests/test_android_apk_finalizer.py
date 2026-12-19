@@ -136,7 +136,7 @@ class FinalizerTests(unittest.TestCase):
                                 compress_type=ZIP_STORED)
 
     def tool_result(self, command: list[str], **kwargs):
-        if command[0] == "/mock/aapt":
+        if command[0] == str(Path("/mock/aapt")):
             return mock.Mock(returncode=0, stderr="", stdout=(
                 "package: name='com.example.alpha' versionCode='12' versionName='2.3'\n"
                 "sdkVersion:'26'\ntargetSdkVersion:'35'\n"
@@ -144,7 +144,7 @@ class FinalizerTests(unittest.TestCase):
                 "launchable-activity: name='android.app.NativeActivity' label='GameAlpha'\n"
                 "native-code: 'arm64-v8a'\n"
             ))
-        if command[0] == "/mock/apksigner":
+        if command[0] == str(Path("/mock/apksigner")):
             return mock.Mock(returncode=0, stdout="Verified\n", stderr="")
         if ":app:assembleDebug" in command:
             directory = Path(command[command.index("--project-dir") + 1])
@@ -210,7 +210,7 @@ class FinalizerTests(unittest.TestCase):
         self.make_apk(test_apk)
 
         def unsigned(cmd, **kwargs):
-            if cmd[0] == "/mock/apksigner":
+            if cmd[0] == str(Path("/mock/apksigner")):
                 return mock.Mock(returncode=1, stdout="", stderr="unsigned APK")
             return self.tool_result(cmd, **kwargs)
 
@@ -225,12 +225,12 @@ class FinalizerTests(unittest.TestCase):
         self.make_apk(test_apk)
 
         def inspect(command, **kwargs):
-            if command[0] == "/mock/aapt" and command[1:3] == ["dump", "badging"]:
+            if command[0] == str(Path("/mock/aapt")) and command[1:3] == ["dump", "badging"]:
                 return mock.Mock(returncode=0, stderr="", stdout=(
                     "package: name='com.example.alpha' versionCode='12' versionName='2.3'\n"
                     "sdkVersion:'26'\ntargetSdkVersion:'35'\n"
                 ))
-            if command[0] == "/mock/aapt" and command[1:3] == ["dump", "xmltree"]:
+            if command[0] == str(Path("/mock/aapt")) and command[1:3] == ["dump", "xmltree"]:
                 return mock.Mock(returncode=0, stderr="", stdout=(
                     'E: application\n'
                     '  A: android:label(0x01010001)="GameAlpha" (Raw: "GameAlpha")\n'

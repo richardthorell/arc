@@ -121,4 +121,31 @@ describe('standalone Build and Play preparation', () => {
     expect(f.options.workflows.cancel).not.toHaveBeenCalled();
     expect(f.options.cleanup).not.toHaveBeenCalled();
   });
+
+  it('aborts private cooking before waiting for preparation and waits even if child stop fails', async () => {
+    const f = fixture();
+    let release!: () => void;
+    const cooking = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    f.options.launch = vi.fn(async (assertCurrent) => {
+      await cooking;
+      assertCurrent();
+      return 'attached';
+    });
+    const pending = f.coordinator.run(f.options);
+    const rejected = expect(pending).rejects.toThrow('cancelled');
+    f.finish('succeeded');
+    await Promise.resolve();
+    const stopContent = vi.fn(async () => {
+      release();
+    });
+    const stopped = f.coordinator.stop(async () => {
+      throw new Error('child stop failed');
+    }, stopContent);
+    expect(stopContent).toHaveBeenCalledOnce();
+    await expect(stopped).rejects.toThrow('child stop failed');
+    await rejected;
+    expect(f.options.cleanup).toHaveBeenCalledOnce();
+  });
 });

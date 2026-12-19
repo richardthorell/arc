@@ -60,4 +60,18 @@ export class WindowsPlayPreparation {
     attempt.cancelBuild();
     return attempt.settled;
   }
+
+  async stop<T>(stopSession: () => Promise<T>, stopContent: () => Promise<void>): Promise<T> {
+    const pending = this.cancel();
+    try {
+      // Abort cooking before waiting for the attempt, and attach rejection
+      // handlers to both shutdown operations before either can complete.
+      const [session, content] = await Promise.allSettled([stopSession(), stopContent()]);
+      if (session.status === 'rejected') throw session.reason;
+      if (content.status === 'rejected') throw content.reason;
+      return session.value;
+    } finally {
+      await pending;
+    }
+  }
 }

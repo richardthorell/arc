@@ -87,18 +87,14 @@ let livePlaySession: WindowsLivePlaySession | null = null;
 const livePlayPreparation = new WindowsPlayPreparation();
 
 async function stopWindowsLivePlay() {
-  const pending = livePlayPreparation.cancel();
-  try {
-    return await livePlaySession?.stop();
-  } finally {
-    await pending;
-  }
+  return livePlayPreparation.stop(async () => livePlaySession?.stop(), stopLivePlayContentServer);
 }
 let latestLivePlayHierarchy = emptyLivePlayHierarchy();
 let hierarchyRecovery: LivePlayHierarchyRecovery | null = null;
 let livePlayBaselines: LivePlaySceneBaselineStore | null = null;
 let livePlayContentServer: EditorCookedContentServer | null = null;
 let livePlayContentPublication: LivePlayContentPublication | null = null;
+let livePlayContentStopping: Promise<void> | null = null;
 let livePlayAuthoringEdits: LivePlayAuthoringEdits | null = null;
 let projectSettingsService: ProjectSettingsService | null = null;
 let allowWindowClose = false;
@@ -130,14 +126,26 @@ function parseAuthorityRequest(raw: unknown) {
 }
 
 async function stopLivePlayContentServer(): Promise<void> {
+  if (livePlayContentStopping) return livePlayContentStopping;
   const publication = livePlayContentPublication;
   livePlayContentPublication = null;
   const server = livePlayContentServer;
   livePlayContentServer = null;
   // Stop cooker work and wait for any in-flight private file access before
   // closing the listener and deleting the L1.3 baseline directory.
-  await publication?.cancel();
-  await server?.stop();
+  const stopping = (async () => {
+    try {
+      await publication?.cancel();
+    } finally {
+      await server?.stop();
+    }
+  })();
+  livePlayContentStopping = stopping;
+  try {
+    await stopping;
+  } finally {
+    if (livePlayContentStopping === stopping) livePlayContentStopping = null;
+  }
 }
 
 const activeWindow = (): BrowserWindow | null => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null);
