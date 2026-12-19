@@ -433,6 +433,9 @@ export function createWindowsBuildWorkflow(
             '-DARC_WORKFLOW_ROLE=client',
             `-DARC_ENABLE_LIVE_PLAY_DEV=${context.plan.configuration === 'Shipping' ? 'OFF' : 'ON'}`,
             `-DCMAKE_CONFIGURATION_TYPES=${context.plan.configuration}`,
+            `-DCMAKE_INSTALL_DEBUG_LIBRARIES=${context.plan.configuration === 'Debug' ? 'ON' : 'OFF'}`,
+            `-DCMAKE_INSTALL_DEBUG_LIBRARIES_ONLY=${context.plan.configuration === 'Debug' ? 'ON' : 'OFF'}`,
+            `-DCMAKE_INSTALL_UCRT_LIBRARIES=${context.plan.configuration === 'Debug' ? 'ON' : 'OFF'}`,
           ]);
           try {
             targetGraph = readCMakeTargetGraph(codeDirectory, context.plan.configuration, 'arc-runtime-output');

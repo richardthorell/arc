@@ -231,6 +231,8 @@ describe('Windows Shipping workflow', () => {
       const configure = value.runProcess.mock.calls[0][0].args;
       expect(configure).toContain('-DARC_ENABLE_LIVE_PLAY_DEV=ON');
       expect(configure).toContain(`-DCMAKE_CONFIGURATION_TYPES=${configuration}`);
+      for (const flag of ['DEBUG_LIBRARIES', 'DEBUG_LIBRARIES_ONLY', 'UCRT_LIBRARIES'])
+        expect(configure).toContain(`-DCMAKE_INSTALL_${flag}=${configuration === 'Debug' ? 'ON' : 'OFF'}`);
       expect(JSON.parse(fs.readFileSync(value.record, 'utf8')).runtime).toEqual({
         configuration,
         livePlayDevelopment: true,
@@ -251,6 +253,7 @@ describe('Windows Shipping workflow', () => {
     expect((await value.run()).state).toBe('succeeded');
     const shipping = value.runProcess.mock.calls[0][0].args;
     expect(shipping).toContain('-DARC_ENABLE_LIVE_PLAY_DEV=OFF');
+    expect(shipping).toContain('-DCMAKE_INSTALL_DEBUG_LIBRARIES=OFF');
     expect(JSON.parse(fs.readFileSync(value.record, 'utf8')).runtime.livePlayDevelopment).toBe(false);
     value.runProcess.mockClear();
     value.plan.configuration = 'RelWithDebInfo';
