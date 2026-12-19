@@ -856,9 +856,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
         // Read-only ECS inspection happens on this same owning frame thread.
         // Its immutable payload is handed to the socket worker through a
         // bounded mailbox. Sample hierarchy at <=4 Hz and only on changes.
-        for (const auto& request : live_inspections.take_requests())
+        for (const auto& inspection_request : live_inspections.take_requests())
         {
-            if (!live_inspections.report(live_inspector.inspect(runtime, request)))
+            if (!live_inspections.report(live_inspector.inspect(runtime, inspection_request)))
             {
                 state.failure = "Live Play inspection result mailbox overflow";
                 session->request_stop();
