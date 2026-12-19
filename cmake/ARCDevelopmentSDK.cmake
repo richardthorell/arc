@@ -41,8 +41,12 @@ if(CMAKE_GENERATOR_PLATFORM MATCHES "^[Aa][Rr][Mm]64" OR _arc_dev_arch MATCHES "
 elseif(CMAKE_GENERATOR_PLATFORM STREQUAL "x64" OR _arc_dev_arch MATCHES "^(amd64|x86_64)$")
     set(_arc_dev_arch x86_64)
 endif()
+set(_arc_dev_live_play false)
+if(TARGET arc-platform-windows-live-play-entry AND TARGET arc-live-play-dev)
+    set(_arc_dev_live_play true)
+endif()
 file(GENERATE OUTPUT "${_arc_dev_root}/$<CONFIG>/arc-development-sdk.json" CONTENT
-    "{\"version\":1,\"engineVersion\":\"${PROJECT_VERSION}\",\"architecture\":\"${_arc_dev_arch}\",\"buildDirectory\":\"${CMAKE_BINARY_DIR}\",\"configuration\":\"$<CONFIG>\",\"projectTool\":\"$<TARGET_FILE:arc-project-cli>\"}\n")
+    "{\"version\":1,\"engineVersion\":\"${PROJECT_VERSION}\",\"architecture\":\"${_arc_dev_arch}\",\"buildDirectory\":\"${CMAKE_BINARY_DIR}\",\"configuration\":\"$<CONFIG>\",\"livePlayDevelopment\":${_arc_dev_live_play},\"projectTool\":\"$<TARGET_FILE:arc-project-cli>\"}\n")
 
 if(BUILD_TESTING)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)

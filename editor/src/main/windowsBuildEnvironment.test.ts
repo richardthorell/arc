@@ -33,6 +33,7 @@ it('accepts only the explicitly selected development SDK and matching CLI', () =
       architecture: 'x86_64',
       buildDirectory: root,
       projectTool: tool,
+      livePlayDevelopment: true,
     }),
   );
   vi.stubEnv('ARC_DEVELOPMENT_SDK', root);
@@ -46,6 +47,11 @@ it('accepts only the explicitly selected development SDK and matching CLI', () =
   expect(resolveWindowsBuildEnvironment(tool, settings)).toMatchObject({
     sdkRoot: path.join(root, 'Shipping'),
     development: { buildDirectory: root, engineVersion: '0.1.0' },
+  });
+  expect(resolveWindowsBuildEnvironment(tool, settings, 'RelWithDebInfo')).toMatchObject({
+    sdkRoot: path.join(root, 'RelWithDebInfo'),
+    configuration: 'RelWithDebInfo',
+    livePlayDevelopment: true,
   });
   const other = path.join(root, 'other-cli.exe');
   fs.writeFileSync(other, 'other');
@@ -73,11 +79,26 @@ it('uses only the selected installed SDK and configured Visual Studio instance',
   const config = path.join(root, 'lib', 'cmake', 'ARC', 'ARCConfig.cmake');
   fs.mkdirSync(path.dirname(config), { recursive: true });
   fs.writeFileSync(config, 'fixture');
+  const packageDirectory = path.dirname(config);
+  fs.writeFileSync(path.join(packageDirectory, 'ARCTargets-shipping.cmake'), 'fixture');
+  fs.writeFileSync(path.join(packageDirectory, 'ARCTargets.cmake'), 'fixture');
   expect(resolveWindowsBuildEnvironment(tool, settings)).toEqual({
     cmake,
     sdkRoot: fs.realpathSync(root),
     visualStudio: studio,
     generator: 'Visual Studio 17 2022',
+    configuration: 'Shipping',
+    livePlayDevelopment: false,
+  });
+  expect(resolveWindowsBuildEnvironment(tool, settings, 'Debug')).toBeUndefined();
+  fs.writeFileSync(path.join(packageDirectory, 'ARCTargets-debug.cmake'), 'fixture');
+  fs.writeFileSync(
+    path.join(packageDirectory, 'ARCTargets.cmake'),
+    'add_library(ARC::PlatformWindowsLivePlayEntry STATIC IMPORTED)\nadd_library(ARC::LivePlayDev STATIC IMPORTED)',
+  );
+  expect(resolveWindowsBuildEnvironment(tool, settings, 'Debug')).toMatchObject({
+    configuration: 'Debug',
+    livePlayDevelopment: true,
   });
   expect(resolveVisualStudioGenerator).toHaveBeenCalledWith(studio);
   expect(resolveWindowsBuildEnvironment(tool, null)).toBeUndefined();

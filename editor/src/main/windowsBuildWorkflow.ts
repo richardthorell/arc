@@ -19,14 +19,18 @@ export type WindowsBuildEnvironment = {
   sdkRoot: string;
   visualStudio: string;
   generator: string;
+  configuration?: string;
+  livePlayDevelopment?: boolean;
   development?: { buildDirectory: string; engineVersion: string; architecture: string };
 };
 
 export function resolveWindowsBuildEnvironment(
   tool: string,
   settings: EditorSettingsSnapshot | null,
+  configuration = 'Shipping',
 ): WindowsBuildEnvironment | undefined {
   try {
+    if (!['Debug', 'RelWithDebInfo', 'Shipping'].includes(configuration)) return undefined;
     const cmake = settings?.pathValidation?.[windowsToolchainSettingKeys.cmakePath];
     const studio = settings?.pathValidation?.[windowsToolchainSettingKeys.visualStudioPath];
     if (!cmake?.valid || !studio?.valid) return undefined;
@@ -34,10 +38,11 @@ export function resolveWindowsBuildEnvironment(
     // cannot silently select some other registered SDK or a newest build folder.
     let sdkRoot = path.dirname(path.dirname(fs.realpathSync(tool)));
     let development: WindowsBuildEnvironment['development'];
+    let livePlayDevelopment = false;
     if (process.env.ARC_DEVELOPMENT_SDK) {
       sdkRoot = fs.realpathSync(process.env.ARC_DEVELOPMENT_SDK);
-      const configuration = process.env.ARC_DEVELOPMENT_CONFIGURATION;
-      if (!configuration || !/^[A-Za-z0-9_-]+$/.test(configuration)) return undefined;
+      const editorConfiguration = process.env.ARC_DEVELOPMENT_CONFIGURATION;
+      if (!editorConfiguration || !/^[A-Za-z0-9_-]+$/.test(editorConfiguration)) return undefined;
       const metadata = z
         .object({
           version: z.literal(1),
@@ -45,21 +50,32 @@ export function resolveWindowsBuildEnvironment(
           buildDirectory: z.string(),
           projectTool: z.string(),
           architecture: z.string(),
+          livePlayDevelopment: z.boolean().optional(),
         })
-        .parse(readJson(path.join(sdkRoot, configuration, 'arc-development-sdk.json')));
+        .parse(readJson(path.join(sdkRoot, editorConfiguration, 'arc-development-sdk.json')));
       if (fs.realpathSync(metadata.projectTool) !== fs.realpathSync(tool)) return undefined;
       development = {
         buildDirectory: metadata.buildDirectory,
         engineVersion: metadata.engineVersion,
         architecture: metadata.architecture,
       };
-      if (!fs.statSync(path.join(sdkRoot, configuration, 'lib', 'cmake', 'ARC', 'ARCConfig.cmake')).isFile())
+      if (!fs.statSync(path.join(sdkRoot, editorConfiguration, 'lib', 'cmake', 'ARC', 'ARCConfig.cmake')).isFile())
         return undefined;
-      // Runtime output currently uses Shipping; prepare that configuration on demand.
-      sdkRoot = path.join(sdkRoot, 'Shipping');
+      livePlayDevelopment = metadata.livePlayDevelopment === true;
+      // Build and install the selected configuration from this exact engine tree.
+      sdkRoot = path.join(sdkRoot, configuration);
     }
-    if (!development && !fs.statSync(path.join(sdkRoot, 'lib', 'cmake', 'ARC', 'ARCConfig.cmake')).isFile())
-      return undefined;
+    if (!development) {
+      const packageDirectory = path.join(sdkRoot, 'lib', 'cmake', 'ARC');
+      if (!fs.statSync(path.join(packageDirectory, 'ARCConfig.cmake')).isFile()) return undefined;
+      // CMake otherwise maps missing configurations to another installed one.
+      if (!fs.statSync(path.join(packageDirectory, `ARCTargets-${configuration.toLowerCase()}.cmake`)).isFile())
+        return undefined;
+      const targets = fs.readFileSync(path.join(packageDirectory, 'ARCTargets.cmake'), 'utf8');
+      livePlayDevelopment =
+        /add_library\(ARC::PlatformWindowsLivePlayEntry\s/u.test(targets) &&
+        /add_library\(ARC::LivePlayDev\s/u.test(targets);
+    }
     const generator = resolveVisualStudioGenerator(studio.resolvedPath);
     if (!generator) return undefined;
     return {
@@ -67,6 +83,8 @@ export function resolveWindowsBuildEnvironment(
       sdkRoot,
       visualStudio: studio.resolvedPath,
       generator,
+      configuration,
+      livePlayDevelopment,
       ...(development ? { development } : {}),
     };
   } catch {
@@ -215,12 +233,27 @@ export function readMsbuildProjectGraph(
 }
 
 export function windowsBuildCapability(
-  plan: WorkflowPlan,
+  plan: Pick<
+    WorkflowPlan,
+    | 'platform'
+    | 'configuration'
+    | 'renderer'
+    | 'architecture'
+    | 'action'
+    | 'destination'
+    | 'sessionId'
+    | 'engineVersion'
+  >,
   environment: WindowsBuildEnvironment | undefined,
   host = process.platform,
 ): WorkflowCapability {
-  if (host !== 'win32' || plan.platform !== 'windows' || plan.configuration !== 'Shipping')
-    return { available: false, reason: 'Runtime Build currently requires Windows Shipping on a Windows host' };
+  if (host !== 'win32' || plan.platform !== 'windows')
+    return { available: false, reason: 'Runtime Build requires a Windows target on a Windows host' };
+  if (!['Debug', 'RelWithDebInfo', 'Shipping'].includes(plan.configuration) || plan.renderer !== 'vulkan')
+    return {
+      available: false,
+      reason: 'Select a Windows Vulkan client profile using Debug, RelWithDebInfo or Shipping',
+    };
   if (plan.action !== 'build' || plan.destination !== 'none' || plan.sessionId)
     return { available: false, reason: 'This adapter builds saved output only; it never launches a runtime' };
   if (!['x86_64', 'arm64'].includes(plan.architecture))
@@ -228,8 +261,12 @@ export function windowsBuildCapability(
   if (!environment)
     return {
       available: false,
-      reason: 'Configure CMake and Visual Studio and use an installed ARC SDK to build runtime output',
+      reason: 'Configure CMake and Visual Studio and install an ARC SDK matching the selected configuration',
     };
+  if (environment.configuration && environment.configuration !== plan.configuration)
+    return { available: false, reason: 'The selected SDK configuration differs from the build profile' };
+  if (plan.configuration !== 'Shipping' && !environment.livePlayDevelopment)
+    return { available: false, reason: 'Development builds require an SDK built with ARC_BUILD_LIVE_PLAY_DEV=ON' };
   if (environment.development && environment.development.engineVersion !== plan.engineVersion)
     return { available: false, reason: 'The project requires a different engine version than the development SDK' };
   if (environment.development && environment.development.architecture !== plan.architecture)
@@ -394,6 +431,7 @@ export function createWindowsBuildWorkflow(
             `-DARC_WORKFLOW_ENGINE_VERSION=${context.plan.engineVersion}`,
             `-DARC_WORKFLOW_RENDERER=${context.plan.renderer}`,
             '-DARC_WORKFLOW_ROLE=client',
+            `-DARC_ENABLE_LIVE_PLAY_DEV=${context.plan.configuration === 'Shipping' ? 'OFF' : 'ON'}`,
             `-DCMAKE_CONFIGURATION_TYPES=${context.plan.configuration}`,
           ]);
           try {
@@ -576,6 +614,11 @@ export function createWindowsBuildWorkflow(
               projectGuid: context.plan.projectGuid,
               sdkIdentity: context.authority.sdkIdentity,
               runId: context.runId,
+              runtime: {
+                configuration: context.plan.configuration,
+                livePlayDevelopment:
+                  context.plan.configuration !== 'Shipping' && environment?.livePlayDevelopment === true,
+              },
               artifacts,
             },
             null,

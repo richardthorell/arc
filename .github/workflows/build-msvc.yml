@@ -49,6 +49,7 @@ jobs:
           -DCMAKE_BUILD_TYPE=RelWithDebInfo
           -DARC_BUILD_EDITOR=ON
           -DARC_BUILD_RENDER_VULKAN=ON
+          -DARC_BUILD_LIVE_PLAY_DEV=ON
           -DARC_BUILD_SAMPLES=ON
           -DARC_WARNINGS_AS_ERRORS=ON
           -DBUILD_TESTING=ON

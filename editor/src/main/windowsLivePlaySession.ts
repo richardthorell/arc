@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { LivePlayMessage } from '../common/livePlayProtocol';
 import type { WindowsLivePlaySnapshot } from '../common/livePlaySessionTypes';
 import type { LivePlayDiagnosticsSnapshot } from '../common/livePlayDiagnosticsTypes';
+import type { WorkflowPlan } from '../common/projectWorkflowTypes';
 import { LivePlaySessionDiagnostics } from './livePlaySessionDiagnostics';
 import type { NativeLivePlayLaunchContext } from './livePlayNativeHandoff';
 import { writeLivePlayNativeHandoff } from './livePlayNativeHandoff';
@@ -305,6 +306,7 @@ export function resolvePublishedWindowsLivePlay(
   projectGuid: string,
   profile: string,
   targetId: string,
+  expected: Pick<WorkflowPlan, 'engineVersion' | 'platform' | 'architecture' | 'renderer' | 'configuration'>,
 ): { executable: string; cwd: string; buildId: string } {
   const root = fs.realpathSync(projectRoot);
   const relative = path.relative(root, path.resolve(packageOutput));
@@ -313,9 +315,18 @@ export function resolvePublishedWindowsLivePlay(
   const recordRoot = fs.realpathSync(packageOutput);
   const publication = JSON.parse(fs.readFileSync(path.join(recordRoot, 'current-workflow.json'), 'utf8')) as {
     projectGuid?: string;
+    runtime?: { configuration?: string; livePlayDevelopment?: boolean };
     artifacts?: Array<{ path?: string; buildId?: string; profile?: string; targetId?: string; kind?: string }>;
   };
   if (publication.projectGuid !== projectGuid) throw new Error('Published build belongs to a different project');
+  if (
+    expected.platform !== 'windows' ||
+    expected.renderer !== 'vulkan' ||
+    !['Debug', 'RelWithDebInfo'].includes(expected.configuration) ||
+    publication.runtime?.configuration !== expected.configuration ||
+    publication.runtime?.livePlayDevelopment !== true
+  )
+    throw new Error('Published package is incompatible with Development standalone Play; rebuild the selected profile');
   const artifact = publication.artifacts?.find(
     (item) => item.kind === 'package' && item.profile === profile && item.targetId === targetId,
   );
@@ -327,14 +338,28 @@ export function resolvePublishedWindowsLivePlay(
     throw new Error('Published package escaped its project output');
   const manifest = JSON.parse(fs.readFileSync(path.join(output, 'arc-distribution.json'), 'utf8')) as {
     projectGuid?: string;
-    target?: { id?: string; cookProfile?: string; configuration?: string };
+    engineVersion?: string;
+    role?: string;
+    target?: {
+      id?: string;
+      cookProfile?: string;
+      configuration?: string;
+      platform?: string;
+      architecture?: string;
+      renderer?: string;
+    };
     entrypoint?: { kind?: string; value?: string };
   };
   if (
     manifest.projectGuid !== projectGuid ||
+    manifest.engineVersion !== expected.engineVersion ||
+    manifest.role !== 'client' ||
     manifest.target?.id !== targetId ||
     manifest.target?.cookProfile !== profile ||
-    manifest.target?.configuration === 'Shipping' ||
+    manifest.target?.configuration !== expected.configuration ||
+    manifest.target?.platform !== expected.platform ||
+    manifest.target?.architecture !== expected.architecture ||
+    manifest.target?.renderer !== expected.renderer ||
     manifest.entrypoint?.kind !== 'executable' ||
     !manifest.entrypoint.value
   )

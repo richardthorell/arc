@@ -204,6 +204,7 @@ def prepare_native_editor(args, repo_root, env=None):
         "-DARC_BUILD_EDITOR=ON",
         "-DARC_BUILD_PROJECT_TOOL=ON",
         "-DARC_BUILD_ASSET_COOKER=ON",
+        "-DARC_BUILD_LIVE_PLAY_DEV=ON",
         "-DARC_BUILD_RENDER_VULKAN={}".format("ON" if args.vulkan_render else "OFF"),
         "-DFETCHCONTENT_FULLY_DISCONNECTED=OFF",
     ]

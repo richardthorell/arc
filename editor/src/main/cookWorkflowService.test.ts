@@ -30,7 +30,7 @@ function setup() {
     descriptorPath,
     projectRoot: root,
     writable: true,
-    descriptor: { guid: 'project', cookProfiles: [], targetPlatforms: [] },
+    descriptor: { guid: 'project', cookProfiles: [{ id: 'dev', configuration: 'Debug' }], targetPlatforms: [] },
   } as unknown as ArcProjectCandidate;
   const legacy = vi.fn(() => false);
   const service = new CookWorkflowService(
@@ -52,7 +52,13 @@ function setup() {
     project,
     legacy,
     service,
-    finish: () => finish({ ...request, projectGuid: 'project', stages: ['validate', 'cook'] } as WorkflowPlan),
+    finish: () =>
+      finish({
+        ...request,
+        projectGuid: 'project',
+        configuration: 'Debug',
+        stages: ['validate', 'cook'],
+      } as WorkflowPlan),
   };
 }
 describe('cook workflow service authority', () => {
@@ -145,6 +151,11 @@ describe('cook workflow service authority', () => {
       sessionId: '',
     };
 
+    project.descriptor.cookProfiles.push({
+      ...project.descriptor.cookProfiles[0],
+      id: buildRequest.profile,
+      configuration: 'Shipping',
+    });
     const pending = service.execute(buildRequest);
     expect(queryProjectWorkflowPlan).toHaveBeenCalledOnce();
     expect(fs.existsSync(path.join(environment.sdkRoot, 'lib', 'cmake', 'ARC', 'ARCConfig.cmake'))).toBe(false);

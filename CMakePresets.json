@@ -59,7 +59,8 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "ARC_BUILD_EDITOR": "ON",
-        "ARC_BUILD_RENDER_VULKAN": "ON"
+        "ARC_BUILD_RENDER_VULKAN": "ON",
+        "ARC_BUILD_LIVE_PLAY_DEV": "ON"
       }
     },
     {

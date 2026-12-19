@@ -53,7 +53,7 @@ export class BuildService {
     private readonly host: HostBridge,
     private readonly publish: (snapshot: ArcBuildSnapshot) => void,
     publishWorkflow: (snapshot: WorkflowExecutionSnapshot) => void = () => {},
-    buildEnvironment: () => WindowsBuildEnvironment | undefined = () => undefined,
+    buildEnvironment: (configuration: string) => WindowsBuildEnvironment | undefined = () => undefined,
     private readonly settingsBusy: () => boolean = () => false,
     private readonly onRawOutput: (
       project: ArcProjectCandidate,
