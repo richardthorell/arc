@@ -1124,6 +1124,7 @@ TEST_CASE("LOCAL-4 presenter rollback and commit precede world destruction and s
         {
             CHECK(session.runtime()->worlds().find(old));
             CHECK(session.runtime()->worlds().find(staged));
+            CHECK(session.runtime()->worlds().find(old)->state() == framework::runtime_world_state::stopped);
             active = staged;
             ++commits;
         }
@@ -1131,6 +1132,8 @@ TEST_CASE("LOCAL-4 presenter rollback and commit precede world destruction and s
         {
             CHECK(session.runtime()->worlds().find(old));
             CHECK(session.runtime()->worlds().find(staged));
+            CHECK(session.runtime()->worlds().find(staged)->state() == framework::runtime_world_state::stopped);
+            CHECK(session.runtime()->worlds().find(old)->state() == framework::runtime_world_state::running);
             ++rollbacks;
         }
         void release() noexcept override

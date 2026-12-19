@@ -468,11 +468,10 @@ bool vulkan_render_backend::render_native_viewport_frame(std::uint32_t width, st
     collect_frame_capture_result();
     retire_completed_resources();
 
-    // Frame-dependent resources may wait on every swapchain fence. Keep
-    // the acquired fence signaled until preparation has completed.
+    // Resource initialization, including lazy graph resources during recording,
+    // may wait on every swapchain fence. Keep this fence signaled until submit.
     prepare_frame_gpu_resources();
 
-    vkResetFences(device_, 1, &frame->fence);
     vkResetCommandPool(device_, frame->command_pool, 0);
 
     VkCommandBufferBeginInfo begin_info{};
@@ -533,6 +532,7 @@ bool vulkan_render_backend::render_native_viewport_frame(std::uint32_t width, st
     submit.pCommandBuffers = &frame->command_buffer;
     submit.signalSemaphoreCount = 1;
     submit.pSignalSemaphores = &render_complete_semaphore;
+    vkResetFences(device_, 1, &frame->fence);
     result = vkQueueSubmit(queue_, 1, &submit, frame->fence);
     if (result != VK_SUCCESS)
     {

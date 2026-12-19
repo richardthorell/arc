@@ -138,6 +138,9 @@ scene_transition_outcome packaged_runtime_session::load_scene(framework::runtime
     bool presentation_prepared{};
     const auto rollback = [&]
     {
+        // Activation may have started jobs that use staged render bindings.
+        // Drain them before the presenter releases those resources.
+        if (auto* world = runtime_->worlds().find(staged)) world->stop();
         if (presentation_prepared && presenter_) presenter_->rollback();
         if (staged.valid()) static_cast<void>(runtime_->worlds().destroy(staged));
     };

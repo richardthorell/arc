@@ -136,6 +136,12 @@ and a separate GPU result are retained under `rendered/captures/`. Ordinary
 launches do not run the smoke driver. This check requires a Vulkan-capable
 Windows desktop and is separate from the portable CPU tests.
 
+The native swapchain keeps its frame fence signaled through command recording,
+then resets it immediately before submission. Lazy graph resource initialization
+can wait on frame fences; resetting earlier caused the packaged fixture's first
+frame to deadlock. The GPU acceptance exercises this path on a fresh process as
+well as after scene replacement and viewport resizing.
+
 ## Evidence limits and next work
 
 `--ci-smoke-step` exercises the real packaged bootstrap and one simulation tick
