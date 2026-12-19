@@ -12,7 +12,7 @@ namespace arc::project
 
 inline constexpr auto runtime_scene_control_id = framework::make_runtime_service_id("arc.project.scene_control");
 
-struct scene_transition_result
+struct [[nodiscard]] scene_transition_result
 {
     std::uint64_t request{};
     framework::runtime_world_id previous_world{};
