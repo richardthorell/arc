@@ -223,7 +223,7 @@ std::filesystem::path make_temporary_directory()
     // concurrent creator must never become ours merely because it exists.
     for (unsigned attempt = 0; attempt < 64; ++attempt)
     {
-        const auto directory = root / ("arc-slang-" + std::to_string(process) + "-" + std::to_string(++sequence));
+        auto directory = root / ("arc-slang-" + std::to_string(process) + "-" + std::to_string(++sequence));
         if (std::filesystem::create_directory(directory, error)) return directory;
         if (error && error != std::errc::file_exists) return {};
     }
