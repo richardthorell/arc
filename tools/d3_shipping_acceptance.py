@@ -83,10 +83,15 @@ def run(args: argparse.Namespace) -> None:
                       "--destination", str(project), "--template", "rendering-sample",
                       "--templates", str(templates), "--engine", args.engine], root, artifacts)
     descriptor = project / "ExternalGame.arcproject"
+    project_guid = json.loads(descriptor.read_text(encoding="utf-8"))["guid"]
     prepare_minimal_startup_scene(project)
     command("configure", ["cmake", "-S", str(project), "-B", str(build), "-G", "Ninja",
                            "-DCMAKE_BUILD_TYPE=Shipping",
                            "-DARC_WORKFLOW_PROFILE=windows-x64-vulkan",
+                           f"-DARC_WORKFLOW_PROJECT_GUID={project_guid}",
+                           f"-DARC_WORKFLOW_ENGINE_VERSION={args.engine}",
+                           "-DARC_WORKFLOW_RENDERER=vulkan", "-DARC_WORKFLOW_ROLE=client",
+                           "-DARC_ENABLE_LIVE_PLAY_DEV=OFF",
                            f"-DCMAKE_PREFIX_PATH={sdk}"], root, artifacts)
     command("compile", ["cmake", "--build", str(build), "--target", "arc-runtime-output", "--parallel"], root, artifacts)
     command("cook", [str(cooker), "cook", "--project", str(project),

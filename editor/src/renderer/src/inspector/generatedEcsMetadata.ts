@@ -147,7 +147,7 @@ export const generatedEcsComponents = [
     "canonicalName": "arc::scene.active_component",
     "displayName": "Active",
     "description": "Reflected scene data for the Active component.",
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "fields": [
       {
         "id": "0000000000000001",

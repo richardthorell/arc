@@ -59,6 +59,10 @@ ctest --preset default
 
 CMake presets keep generated files under `out/build/...`. ARC has Debug, RelWithDebInfo, and Shipping product configurations, plus dedicated Vulkan, coverage, and Clang sanitizer presets.
 
+Visible packaged Windows clients require an SDK built with `ARC_BUILD_RENDER_VULKAN=ON`.
+Builds without Vulkan still support the packaged bootstrap `--ci-smoke` check;
+a visible launch reports the unavailable renderer explicitly.
+
 For example:
 
 ```bash

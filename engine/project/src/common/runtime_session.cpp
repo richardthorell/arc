@@ -65,6 +65,12 @@ runtime_catalog_session* packaged_runtime_session::catalog() noexcept
     return catalog_.get();
 }
 
+const std::vector<packaged_scene_payload>& packaged_runtime_session::scenes() const noexcept
+{
+    static const std::vector<packaged_scene_payload> empty;
+    return application_ ? application_->scenes() : empty;
+}
+
 std::uint64_t packaged_runtime_session::active_remote_generation() const noexcept
 {
     return active_remote_generation_;

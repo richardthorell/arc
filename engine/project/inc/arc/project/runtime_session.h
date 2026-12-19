@@ -85,6 +85,8 @@ public:
 
     /** Borrowed mounted catalog, valid only while the session is not stopped. */
     [[nodiscard]] runtime_catalog_session* catalog() noexcept;
+    /** Ordered startup payloads and retained renderer-generation bindings. */
+    [[nodiscard]] const std::vector<packaged_scene_payload>& scenes() const noexcept;
     /** Nonzero only when a validated remote release was mounted and the
      * cooked startup scene was successfully materialized into the Play World.
      */
