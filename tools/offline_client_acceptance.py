@@ -42,6 +42,10 @@ def prepare_fixture(project: Path, fixture: Path) -> None:
         output.write('''
 target_sources(OfflineFixtureRuntime PRIVATE Source/OfflineFixtureShared/Shared.cpp)
 target_include_directories(OfflineFixtureRuntime PUBLIC Source/OfflineFixtureShared)
+add_executable(OfflineFixtureAuthor Source/OfflineFixtureShared/AuthorScene.cpp)
+target_link_libraries(OfflineFixtureAuthor PRIVATE OfflineFixtureRuntime)
+set_target_properties(OfflineFixtureAuthor PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/offline-author/$<CONFIG>")
 ''')
     editor = project / "Source" / "OfflineFixtureEditor" / "Editor.cpp"
     with editor.open("a", encoding="utf-8") as output:
@@ -134,7 +138,8 @@ def run(args: argparse.Namespace) -> None:
             configure += ["-A", "x64"]
         command("offline-configure", configure, root, artifacts)
         command("offline-build", [args.cmake, "--build", str(build), "--config", args.configuration,
-                                  "--target", "OfflineFixtureEditor", "arc-runtime-output", "--parallel", "2"],
+                                  "--target", "OfflineFixtureEditor", "OfflineFixtureAuthor", "arc-runtime-output",
+                                  "--parallel", "2"],
                 root, artifacts)
         version = verify_editor_module(build / f"arc-modules-{args.configuration}.json", args.configuration)
         if args.editor_host:
@@ -144,15 +149,11 @@ def run(args: argparse.Namespace) -> None:
             if output.count("ARC offline editor value 63") != 2:
                 raise SmokeFailure("Editor Play did not report the actual value 63 on both sessions")
         else:
-            # Shipping CI has no editor host. Exercise the same cooked schema;
-            # the Development lane proves Inspector save/reopen and editor Play.
+            # Shipping CI has no editor host. Use installed SDK persistence to
+            # author the same fixture, including its document integrity seal.
             scene = project / "Content" / "Scenes" / "Startup.arcscene"
-            document = json.loads(scene.read_text(encoding="utf-8"))
-            document["entities"][0]["components"]["gameplay_stats_component"] = {
-                "typeId": "91d8467f81dc4f26a40f065463e82941", "version": 1,
-                "health": 73, "invulnerable": False,
-            }
-            scene.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+            author = build / "offline-author" / args.configuration / "OfflineFixtureAuthor.exe"
+            command("offline-author", [str(author), str(scene)], root, artifacts)
         command("offline-cook", [str(cooker), "cook", "--project", str(project), "--profile", profile,
                                  "--output", str(cooked)], root, artifacts)
         manifest = cooked / f"{profile}.arccookmanifest"

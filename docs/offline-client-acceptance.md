@@ -61,8 +61,10 @@ document processor generation is bumped to invalidate older cached artifacts.
 Reflected float/vector fields accept numeric integer tokens from JSON while
 rejecting nonnumeric values and float overflow.
 
-The Shipping lane lacks an editor host and writes the same numeric fixture
-record directly; its result explicitly records that Inspector/Play was not run.
+The Shipping lane lacks an editor host and authors the same numeric fixture
+through an external tool linked to the SDK's public persistence API. The normal
+document writer updates its integrity metadata before cooking; its result
+explicitly records that Inspector/Play was not run.
 The Development lane covers the native Inspector command path, not Electron
 pointer interaction.
 
