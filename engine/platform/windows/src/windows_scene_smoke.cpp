@@ -1,7 +1,9 @@
 #include "windows_scene_smoke.h"
 
+#include <arc/scene/camera.h>
 #include <arc/scene/components.h>
 #include <arc/scene/hierarchy.h>
+#include <arc/scene/transforms.h>
 
 #include <windows.h>
 
@@ -113,6 +115,7 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
     if (mapping == captured.objects.end()) return "Observed mesh is absent from the frame capture";
     std::size_t observed_pixels{};
     std::uint64_t sum_x{}, sum_y{};
+    std::uint32_t min_x = objects->width, min_y = objects->height, max_x{}, max_y{};
     std::array<bool, 64> colors{};
     for (std::size_t offset = 0; offset < objects->data.size(); offset += 4)
     {
@@ -120,8 +123,14 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
         std::memcpy(&id, objects->data.data() + offset, sizeof(id));
         if (id != mapping->encoded_id) continue;
         ++observed_pixels;
-        sum_x += (offset / 4) % objects->width;
-        sum_y += (offset / 4) / objects->width;
+        const auto x = static_cast<std::uint32_t>((offset / 4) % objects->width);
+        const auto y = static_cast<std::uint32_t>((offset / 4) / objects->width);
+        sum_x += x;
+        sum_y += y;
+        min_x = std::min(min_x, x);
+        min_y = std::min(min_y, y);
+        max_x = std::max(max_x, x);
+        max_y = std::max(max_y, y);
         if (color->width == objects->width && color->height == objects->height)
         {
             const auto a = std::to_integer<unsigned>(color->data[offset]) / 64;
@@ -133,6 +142,25 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
     if (observed_pixels < 32) return "Observed mesh has no visible geometry";
     if (imported_instance_ && std::count(colors.begin(), colors.end(), true) < 2)
         return "Imported material instance has no visible color variation";
+    // Imported fixture meshes are centered on their entity origin. Compare the
+    // public unjittered projection with actual GPU object-ID coverage, including resize.
+    if (imported_instance_)
+    {
+        const auto camera_entity = scene::find_active_camera(world->entities());
+        const auto* camera = world->entities().try_get<scene::camera_component>(camera_entity);
+        const auto* pose = world->entities().try_get<scene::transform_component>(camera_entity);
+        scene::camera_view view;
+        scene::projected_point projected;
+        if (!camera || !pose ||
+            !scene::make_camera_view(
+                *camera, *pose,
+                {.width = static_cast<float>(objects->width), .height = static_cast<float>(objects->height)}, view) ||
+            !scene::world_to_screen(view, scene::world_position(*transform), projected) || !projected.inside ||
+            projected.screen[0] < static_cast<float>(min_x) - 2 ||
+            projected.screen[0] > static_cast<float>(max_x) + 2 ||
+            projected.screen[1] < static_cast<float>(min_y) - 2 || projected.screen[1] > static_cast<float>(max_y) + 2)
+            return "Public camera projection does not match captured object pixels";
+    }
     if (capture_id_ == 1)
     {
         if (captured.frame_index != 1) return "Scene smoke missed the first presented frame";
@@ -199,6 +227,7 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
                << ",\"transformChangedPixels\":true,\"backgroundFocusLossVerified\":true"
                << ",\"resizeMinimizeRestoreVerified\":true,\"geometryPixels\":" << geometry_pixels
                << ",\"importedMaterialInstanceVerified\":" << (imported_instance_ ? "true" : "false")
+               << ",\"cameraProjectionVerified\":" << (imported_instance_ ? "true" : "false")
                << ",\"resourceCountsVerified\":" << (initial_resources_.enabled ? "true" : "false")
                << ",\"materialCount\":" << resources.material_table_entries
                << ",\"textureCount\":" << resources.texture_table_entries

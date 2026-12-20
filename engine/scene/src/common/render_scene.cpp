@@ -1,4 +1,5 @@
 #include <arc/scene/render_scene.h>
+#include <arc/scene/camera.h>
 #include <arc/scene/environment.h>
 #include <arc/scene/hierarchy.h>
 
@@ -541,30 +542,9 @@ render_scene_result render_scene(ecs::world& scene, render::renderer& renderer, 
     update_world_transforms(scene);
     update_world_environments(scene, delta_seconds);
 
-    const transform_component* camera_transform{};
-    const camera_component* camera{};
-    entity camera_entity{};
-    if (scene.alive(preferred_camera) && entity_is_active(scene, preferred_camera))
-    {
-        const auto* preferred_transform = scene.try_get<transform_component>(preferred_camera);
-        const auto* preferred_component = scene.try_get<camera_component>(preferred_camera);
-        if (preferred_transform && preferred_component && preferred_component->active)
-        {
-            camera_transform = preferred_transform;
-            camera = preferred_component;
-            camera_entity = preferred_camera;
-        }
-    }
-    scene.view<transform_component, camera_component>().each(
-        [&](entity value, const transform_component& transform, const camera_component& candidate)
-        {
-            if (!camera && candidate.active && entity_is_active(scene, value))
-            {
-                camera_transform = &transform;
-                camera = &candidate;
-                camera_entity = value;
-            }
-        });
+    const auto camera_entity = find_active_camera(scene, preferred_camera);
+    const auto* camera_transform = scene.try_get<transform_component>(camera_entity);
+    const auto* camera = scene.try_get<camera_component>(camera_entity);
 
     if (!camera || !camera_transform)
     {
@@ -577,15 +557,15 @@ render_scene_result render_scene(ecs::world& scene, render::renderer& renderer, 
         return result;
     }
 
+    camera_view camera_snapshot;
+    if (!make_camera_view(*camera, *camera_transform,
+                          {.width = static_cast<float>(viewport_width), .height = static_cast<float>(viewport_height)},
+                          camera_snapshot))
+        return result;
     result.camera_found = true;
-    const float aspect =
-        viewport_height == 0 ? 1.0f : static_cast<float>(viewport_width) / static_cast<float>(viewport_height);
-    const math::matrix4f view = world_view_matrix(*camera_transform);
-    const math::matrix4f projection =
-        camera->projection == camera_projection::orthographic
-            ? orthographic_rh_zo(camera->orthographic_height, aspect, camera->near_plane, camera->far_plane)
-            : perspective_rh_zo(camera->fov_y_radians, aspect, camera->near_plane, camera->far_plane);
-    const math::matrix4f vp = math::matmul(projection, view);
+    const auto& view = camera_snapshot.view;
+    const auto& projection = camera_snapshot.projection;
+    const auto& vp = camera_snapshot.view_projection;
 
     render::render_world_packet world_packet;
     world_packet.gpu_scene_world_id = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(&scene));
@@ -598,8 +578,7 @@ render_scene_result render_scene(ecs::world& scene, render::renderer& renderer, 
     world_packet.camera.projection = projection;
     world_packet.camera.view_projection = vp;
     world_packet.camera.previous_view_projection = vp;
-    if (!math::try_inverse(vp, world_packet.camera.inverse_view_projection))
-        arc::diagnostics::warn("scene", "Active camera produced a singular view-projection matrix");
+    world_packet.camera.inverse_view_projection = camera_snapshot.inverse_view_projection;
     world_packet.camera.unjittered_inverse_view_projection = world_packet.camera.inverse_view_projection;
     world_packet.camera.position = world_position(*camera_transform);
     world_packet.camera.forward = world_forward_direction(*camera_transform);

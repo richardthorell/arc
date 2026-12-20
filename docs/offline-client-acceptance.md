@@ -172,6 +172,26 @@ can wait on frame fences; resetting earlier caused the packaged fixture's first
 frame to deadlock. The GPU acceptance exercises this path on a fresh process as
 well as after scene replacement and viewport resizing.
 
+## Runtime camera acceptance (GFX-2)
+
+The external client now selects a project-created camera, changes its pose and
+projection, verifies zoom, and round-trips points and rays through both perspective
+and orthographic projections. It checks landscape/portrait aspect, viewport
+offsets, DPI and behind-camera points using installed public C++ SDK interfaces.
+`runtimeCameraApiVerified` records the relocated CPU result.
+
+The fixture leaves the moved orthographic camera selected for rendering. The GPU
+smoke checks that the imported object's world origin projects into its actual
+object-ID pixel coverage on every capture, including after twelve scene restarts
+and resize. `cameraProjectionPixelsVerified` in the acceptance result and
+`cameraProjectionVerified` in the capture report record this separate check.
+The project camera policy lives in the fixture, not the engine host.
+
+See [runtime cameras](runtime-camera.md) for the coordinate/depth conventions,
+parent-transform requirements and scheduler access rules. Deterministic scene
+tests also check renderer parity, clipping, invalid inputs and ray-to-entity
+queries. The Editor module C ABI has not been extended with camera components.
+
 ## Evidence limits and next work
 
 `--ci-smoke-step` exercises the real packaged bootstrap and one simulation tick
@@ -179,8 +199,8 @@ without opening a window. CPU success is **not rendered-frame evidence**. The
 result records `renderedFramesVerified: false` unless the separate `--render`
 acceptance also passes.
 
-LOCAL-3 and GFX-1 now have separate Windows/Vulkan GPU evidence. The recorded
+LOCAL-3, GFX-1 and GFX-2 now have separate Windows/Vulkan GPU evidence. The recorded
 local runs use RelWithDebInfo; they do not close the complete Shipping distribution
-acceptance in QA-3. Runtime camera/projection (GFX-2), pointer interaction (INPUT-1),
+acceptance in QA-3. Pointer interaction and input ownership (INPUT-1),
 runtime UI, content and soak milestones remain open. This fixture does not yet
 demonstrate a complete offline interaction loop or match.

@@ -9,6 +9,7 @@
  * @brief Aggregate include for ARC scene and ECS APIs.
  */
 
+#include <arc/scene/camera.h>
 #include <arc/scene/components.h>
 #include <arc/scene/environment.h>
 #include <arc/scene/hierarchy.h>

@@ -6,8 +6,8 @@ Selectors below are acceptance areas, not new GitHub issues or estimates of
 remaining effort. Existing systems can satisfy parts of an open area without
 having passed its complete external-project acceptance.
 
-Baseline: main `54922416` includes #1258 and #1259. This batch validates LOCAL-3
-and GFX-1, bringing the total to **5 of 22 acceptance areas validated, 17 open**.
+Baseline: main `a829a028` includes #1258, #1259 and #1260. This batch validates
+GFX-2, bringing the total to **6 of 22 acceptance areas validated, 16 open**.
 This count is not a percentage of engineering effort. Detailed commands and evidence limits are in
 [offline client acceptance](offline-client-acceptance.md) and
 [Windows Development builds](windows-development-builds.md).
@@ -19,7 +19,7 @@ This count is not a percentage of engineering effort. Detailed commands and evid
 | LOCAL-3 | Validated: fresh automatic Build/Play, real frame-1 captures of saved and unsaved transforms, unchanged source bytes, Stop/repeat, profile reorder and existing stale/failure/Shipping restrictions. |
 | LOCAL-4 | Validated: transactional A/B replacement and failed-load rollback tests; twelve packaged GPU restarts, resource stability and world-qualified stale handles. This does not close the broader asynchronous bundle-streaming issue #992. |
 | GFX-1 | Validated: generated binary glTF mesh, checker texture and tinted material instance render above the lit floor in a relocated package; object-specific captures prove movement, twelve restarts and resize/minimize/restore. Windows Vulkan RelWithDebInfo evidence; Shipping distribution remains QA-3. |
-| GFX-2 | Open: external runtime camera selection, pose/projection/zoom, project/unproject, aspect/DPI and behind-camera cases. |
+| GFX-2 | Validated: public C++ SDK camera selection, pose/projection/zoom, project/unproject and rays; perspective/orthographic, aspect/DPI, viewport offsets, parent transforms and behind-camera cases. Relocated GPU captures match public projection after selection, scene restarts and resize. Stable Editor C ABI camera access remains outside this acceptance. |
 | INPUT-1 | Open: pointer-to-world interaction, fixed-tick edge ownership, focus loss and UI consumption in the external fixture. |
 | UI-1 | Open: native packaged text/icons/quads, clipping, repeated-label batching and world anchors. |
 | UI-2 | Open: runtime layout, focus, buttons, pointer capture and pause-menu interaction. |
@@ -37,7 +37,8 @@ This count is not a percentage of engineering effort. Detailed commands and evid
 | QA-3 | Open: complete relocated Shipping distribution acceptance without SDK/editor/service/cache, including settings, errors and relaunch. |
 | QA-4 | Open: same fixture against pinned and candidate SDKs, API/schema changes and demonstrated rollback. |
 
-The next feature acceptance after this batch is **GFX-2**, followed by INPUT-1.
+The next feature acceptance after this batch is **INPUT-1**. GFX-2 supplies the
+public screen-to-ray API; input edge ownership and UI consumption remain open.
 UI-1 is independent and is needed for the brief's first complete visible
 interaction loop. Navigation, animation, audio, VFX, scene queries and prefab
 primitives already exist in the engine; their presence alone does not close the
