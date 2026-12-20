@@ -192,6 +192,28 @@ parent-transform requirements and scheduler access rules. Deterministic scene
 tests also check renderer parity, clipping, invalid inputs and ray-to-entity
 queries. The Editor module C ABI has not been extended with camera components.
 
+## Pointer actions and ownership (INPUT-1)
+
+The relocated client runs a deterministic public-SDK input driver against its
+cooked scene. It projects the imported object's position, dispatches physical
+pointer events through `framework::runtime`, constructs a world ray in a fixed
+gameplay system and selects the object with a conservative bounds query. A
+second click misses the selectable object and returns the expected ground-plane
+position. The camera viewport has an offset and DPI scale 2.
+
+The driver checks zero-tick frames, multiple catch-up ticks, two complete clicks
+between ticks, pending-action cancellation on focus loss, held-state reset,
+UI-consumed clicks and UI routing while paused. Five world actions and two UI
+actions must be observed, with no replay on catch-up or resume. The same driver
+runs on every scene materialization in the GPU restart acceptance. The result
+records `pointerActionsAndOwnershipVerified`.
+
+This is deterministic event injection in the external packaged client, not OS
+pointer automation or rendered UI. No private host IPC or renderer objects are
+used. Framework tests additionally cover phase/world fan-out, presentation
+delivery, repeat/release ownership, scoped callback rollback and shutdown.
+See [runtime input](runtime-input.md) for the routing and coordinate contracts.
+
 ## Evidence limits and next work
 
 `--ci-smoke-step` exercises the real packaged bootstrap and one simulation tick
@@ -201,6 +223,5 @@ acceptance also passes.
 
 LOCAL-3, GFX-1 and GFX-2 now have separate Windows/Vulkan GPU evidence. The recorded
 local runs use RelWithDebInfo; they do not close the complete Shipping distribution
-acceptance in QA-3. Pointer interaction and input ownership (INPUT-1),
-runtime UI, content and soak milestones remain open. This fixture does not yet
+acceptance in QA-3. Runtime UI, content and soak milestones remain open. This fixture does not yet
 demonstrate a complete offline interaction loop or match.

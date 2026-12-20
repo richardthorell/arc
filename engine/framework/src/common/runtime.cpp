@@ -6,6 +6,7 @@
 #include <cmath>
 #include <exception>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -162,6 +163,7 @@ void runtime::set_before_presentation_hook(std::function<void()> hook)
 
 frame_time runtime::advance(double wall_delta_seconds)
 {
+    if (dispatching_input_) throw std::logic_error("Input interceptors cannot reenter runtime::advance");
     if (!started_) start();
     if (!running_) return current_time_;
 
@@ -174,13 +176,21 @@ frame_time runtime::advance(double wall_delta_seconds)
     current_time_.total_seconds = explicit_total_seconds_;
     current_time_.completed_ticks = 0;
 
-    if (!pending_input_.empty())
+    if (cancel_sampled_input_)
     {
-        sampled_input_.insert(sampled_input_.end(), pending_input_.begin(), pending_input_.end());
-        pending_input_.clear();
+        sampled_input_.clear();
+        cancel_sampled_input_ = false;
+    }
+    frame_input_.clear();
+    frame_input_.swap(pending_input_);
+    if (!frame_input_.empty())
+    {
+        sampled_input_.insert(sampled_input_.end(), frame_input_.begin(), frame_input_.end());
         ++input_revision_;
     }
     const simulation_input_snapshot input_snapshot{.revision = input_revision_, .commands = sampled_input_};
+    const simulation_input_snapshot empty_snapshot{.revision = input_revision_, .commands = {}};
+    const simulation_input_snapshot presentation_input{.revision = input_revision_, .commands = frame_input_};
 
     if (!paused_) accumulator_seconds_ += clamped_delta * config_.simulation.time_scale;
 
@@ -190,9 +200,9 @@ frame_time runtime::advance(double wall_delta_seconds)
         current_tick_.id.value += 1;
         current_tick_.delta_seconds = fixed_delta;
         current_tick_.total_seconds = static_cast<double>(current_tick_.id.value) * fixed_delta;
-        const runtime_world_run_result result =
-            worlds_.run_fixed(jobs_, current_tick_, &services_, &input_snapshot, tick_arena_, frame_arena_,
-                              config_.simulation.process_seed);
+        const runtime_world_run_result result = worlds_.run_fixed(
+            jobs_, current_tick_, &services_, current_time_.completed_ticks == 0 ? &input_snapshot : &empty_snapshot,
+            tick_arena_, frame_arena_, config_.simulation.process_seed);
         tick_arena_.reset();
         ++current_time_.completed_ticks;
         if (!result.succeeded() && config_.simulation.headless) request_stop();
@@ -239,7 +249,7 @@ frame_time runtime::advance(double wall_delta_seconds)
     {
         (void)worlds_.run_presentation(jobs_, current_tick_, static_cast<float>(clamped_delta),
                                        static_cast<float>(current_time_.interpolation_alpha), &services_,
-                                       &input_snapshot, tick_arena_, frame_arena_, config_.simulation.process_seed);
+                                       &presentation_input, tick_arena_, frame_arena_, config_.simulation.process_seed);
     }
     modules_.update(module_context_, current_time_);
     app_->on_update(current_time_);
@@ -252,10 +262,9 @@ frame_time runtime::advance(double wall_delta_seconds)
 
 void runtime::dispatch(const event& value)
 {
+    if (dispatching_input_) throw std::logic_error("Input interceptors cannot reenter runtime::dispatch");
     if (!started_) start();
 
-    modules_.dispatch(module_context_, value);
-    app_->on_event(value);
     simulation_input_command input{};
     bool is_input{true};
     input.modifiers = value.modifiers;
@@ -303,8 +312,97 @@ void runtime::dispatch(const event& value)
             is_input = false;
             break;
     }
-    if (is_input) pending_input_.push_back(input);
+    const bool focus_event = is_input && input.kind == simulation_input_kind::focus;
+    if (value.type == event_type::focus_lost)
+    {
+        input_focused_ = false;
+        pending_input_.clear();
+        // Never invalidate a snapshot currently borrowed by a scheduled system.
+        cancel_sampled_input_ = true;
+        input_press_owners_.clear();
+        input_.release_all();
+    }
+    else if (value.type == event_type::focus_gained)
+        input_focused_ = true;
+    if (is_input && !focus_event && !input_focused_) return;
+
+    bool consumed{};
+    if (!input_interceptors_.empty())
+    {
+        dispatching_input_ = true;
+        try
+        {
+            consumed = input_interceptors_.back().callback(value);
+        }
+        catch (...)
+        {
+            dispatching_input_ = false;
+            throw;
+        }
+        dispatching_input_ = false;
+    }
+    if (!is_input || focus_event) consumed = false;
+    bool queue = is_input && !consumed;
+    if (is_input && (input.kind == simulation_input_kind::key || input.kind == simulation_input_kind::mouse_button))
+        queue = route_button(input, consumed);
+    if (queue) pending_input_.push_back(input);
+    if (!consumed)
+    {
+        modules_.dispatch(module_context_, value);
+        app_->on_event(value);
+    }
     if (value.type == event_type::close_requested) request_stop();
+}
+
+input_interceptor_token runtime::push_input_interceptor(std::function<bool(const event&)> interceptor)
+{
+    if (dispatching_input_ || !interceptor) return {};
+    const input_interceptor_token token{next_input_interceptor_token_++};
+    input_interceptors_.push_back({token, std::move(interceptor)});
+    return token;
+}
+
+bool runtime::remove_input_interceptor(input_interceptor_token token) noexcept
+{
+    if (dispatching_input_ || !token.valid()) return false;
+    const auto found =
+        std::find_if(input_interceptors_.begin(), input_interceptors_.end(),
+                     [token](const input_interceptor_scope& scope) { return scope.token.value == token.value; });
+    if (found == input_interceptors_.end()) return false;
+    input_interceptors_.erase(found);
+    return true;
+}
+
+bool runtime::route_button(const simulation_input_command& command, bool& consumed)
+{
+    const auto found =
+        std::find_if(input_press_owners_.begin(), input_press_owners_.end(), [&](const input_press_owner& owner)
+                     { return owner.kind == command.kind && owner.code == command.code; });
+    if (command.action == simulation_input_action::pressed)
+    {
+        if (found != input_press_owners_.end())
+        {
+            consumed = found->consumed;
+            return false; // OS repeats/duplicate downs are not new simulation edges.
+        }
+        if (command.repeat)
+        {
+            consumed = true;
+            return false;
+        }
+        input_press_owners_.push_back({command.kind, command.code, consumed});
+        return !consumed;
+    }
+    // A release belongs to the route that received its press. In particular a UI
+    // click cannot leak a release outside its hit region, and a world key cannot stick.
+    if (found == input_press_owners_.end())
+    {
+        consumed = true;
+        return false;
+    }
+    consumed = found->consumed;
+    input_press_owners_.erase(found);
+    return !consumed;
 }
 
 void runtime::request_stop() noexcept
@@ -314,6 +412,7 @@ void runtime::request_stop() noexcept
 
 void runtime::shutdown()
 {
+    if (dispatching_input_) throw std::logic_error("Input interceptors cannot reenter runtime::shutdown");
     if (!started_) return;
 
     std::exception_ptr failure;
@@ -335,6 +434,14 @@ void runtime::shutdown()
     capture_failure([this] { worlds_.stop_all(); });
     capture_failure([this] { modules_.shutdown(module_context_); });
     capture_failure([this] { services_.shutdown(); });
+    input_interceptors_.clear();
+    pending_input_.clear();
+    sampled_input_.clear();
+    frame_input_.clear();
+    input_press_owners_.clear();
+    input_.release_all();
+    input_focused_ = true;
+    cancel_sampled_input_ = false;
     started_ = false;
     paused_ = false;
     pending_steps_ = 0;

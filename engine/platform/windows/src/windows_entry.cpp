@@ -261,8 +261,10 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
                 event.type = arc::framework::event_type::mouse_wheel;
                 event.wheel_delta =
                     static_cast<float>(GET_WHEEL_DELTA_WPARAM(wparam)) / static_cast<float>(WHEEL_DELTA);
-                event.x = GET_X_LPARAM(lparam);
-                event.y = GET_Y_LPARAM(lparam);
+                POINT pointer{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+                if (!ScreenToClient(window, &pointer)) return 0;
+                event.x = pointer.x;
+                event.y = pointer.y;
                 forward_event(state, event);
             }
             return 0;
