@@ -50,7 +50,11 @@ inline void verify_pointer_input(arc::ecs::world& scene_world)
             if (name.value == "Imported Textured Box") selectable = entity;
         });
     require(selectable.valid());
-    require(scene_world.has<scene::bounds_component>(selectable));
+    // Bounds are runtime query data. Supply the generated box's known [-1,1]
+    // extent before graphics realization, using the same cooked entity/transform.
+    if (!scene_world.has<scene::bounds_component>(selectable))
+        scene_world.emplace<scene::bounds_component>(
+            selectable, scene::bounds_component{.local_bounds = {{-1, -1, -1}, {1, 1, 1}}});
     std::vector<ecs::entity> ignored;
     scene_world.view<scene::bounds_component>().each(
         [&](ecs::entity entity, const scene::bounds_component&)

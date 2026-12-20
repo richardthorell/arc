@@ -197,8 +197,10 @@ queries. The Editor module C ABI has not been extended with camera components.
 The relocated client runs a deterministic public-SDK input driver against its
 cooked scene. It projects the imported object's position, dispatches physical
 pointer events through `framework::runtime`, constructs a world ray in a fixed
-gameplay system and selects the object with a conservative bounds query. A
-second click misses the selectable object and returns the expected ground-plane
+gameplay system and selects the object with a conservative bounds query. The
+fixture supplies the generated box's known bounds during scene setup, before
+graphics resource creation. A second click misses the selectable object and
+returns the expected ground-plane
 position. The camera viewport has an offset and DPI scale 2.
 
 The driver checks zero-tick frames, multiple catch-up ticks, two complete clicks

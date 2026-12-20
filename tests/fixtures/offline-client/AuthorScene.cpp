@@ -37,17 +37,7 @@ int main(int argc, char** argv)
         auto visual = arc::persistence::read_reflected_json(visual_text, components, &migrations);
         if (!visual.succeeded()) throw std::runtime_error("Cannot read visual fixture: " + visual.error);
         for (auto& entity : visual.document.entities)
-        {
-            // The generated GLB box spans [-1,1]. Persist its query bounds so
-            // CPU interaction does not depend on later graphics resource creation.
-            const arc::scene::bounds_component bounds{.local_bounds = {{-1, -1, -1}, {1, 1, 1}}};
-            arc::persistence::archive_component_record record;
-            const auto encoded =
-                components.encode(arc::ecs::component_metadata<arc::scene::bounds_component>().id, &bounds, record);
-            if (!encoded) throw std::runtime_error(encoded.error().message);
-            entity.components.push_back(std::move(record));
             source.document.entities.push_back(std::move(entity));
-        }
         for (auto& dependency : visual.document.dependencies)
             source.document.dependencies.push_back(std::move(dependency));
         if (argc == 3)
