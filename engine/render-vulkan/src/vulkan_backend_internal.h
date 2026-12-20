@@ -775,6 +775,31 @@ private:
         environment_descriptor data;
     };
 
+    struct ui_texture
+    {
+        std::shared_ptr<const ui_image> source;
+        gpu_texture texture;
+        VkDescriptorPool pool{};
+        VkDescriptorSet descriptor{};
+    };
+    struct ui_frame_buffer
+    {
+        gpu_buffer vertices;
+        VkDeviceSize capacity{};
+        bool ready{};
+    };
+    bool prepare_ui_images();
+    bool prepare_ui_buffer();
+    bool ensure_ui_pipeline();
+    void draw_ui(VkCommandBuffer command_buffer);
+    void destroy_ui_resources() noexcept;
+    ui_draw_list frame_ui_;
+    std::unordered_map<const ui_image*, ui_texture> ui_textures_;
+    std::vector<ui_frame_buffer> ui_buffers_;
+    VkDescriptorSetLayout ui_descriptor_layout_{};
+    VkPipelineLayout ui_pipeline_layout_{};
+    VkPipeline ui_pipeline_{};
+
     struct gpu_material_runtime
     {
         VkPipeline gbuffer_pipeline{};

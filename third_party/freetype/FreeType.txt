@@ -1,0 +1,5 @@
+Portions of this software are copyright (c) The FreeType Project
+(https://freetype.org). All rights reserved.
+
+ARC uses FreeType under the FreeType License (FTL).
+https://freetype.org/license.html

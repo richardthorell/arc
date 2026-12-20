@@ -3,6 +3,7 @@
 #include "Shared.h"
 #include "CameraAcceptance.h"
 #include "PointerAcceptance.h"
+#include "UiAcceptance.h"
 #include "OfflineFixtureRuntime.reflection.h"
 #include <arc/framework/runtime_world.h>
 #include <iostream>
@@ -14,6 +15,7 @@ inline bool install(arc::framework::runtime_world& world)
 {
     verify_camera(world.entities());
     verify_pointer_input(world.entities());
+    install_ui(world.entities());
     using component = OfflineFixture::gameplay_stats_component;
     return world.systems().add(
         {.name = "offline.fixed-step",

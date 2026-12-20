@@ -6,8 +6,8 @@ Selectors below are acceptance areas, not new GitHub issues or estimates of
 remaining effort. Existing systems can satisfy parts of an open area without
 having passed its complete external-project acceptance.
 
-Baseline: main `2a013c66` includes #1258 through #1261. This batch validates
-INPUT-1, bringing the total to **7 of 22 acceptance areas validated, 15 open**.
+Baseline: main `09c032f1` includes #1258 through #1262. This batch validates
+UI-1, bringing the total to **8 of 22 acceptance areas validated, 14 open**.
 This count is not a percentage of engineering effort. Detailed commands and evidence limits are in
 [offline client acceptance](offline-client-acceptance.md) and
 [Windows Development builds](windows-development-builds.md).
@@ -21,7 +21,7 @@ This count is not a percentage of engineering effort. Detailed commands and evid
 | GFX-1 | Validated: generated binary glTF mesh, checker texture and tinted material instance render above the lit floor in a relocated package; object-specific captures prove movement, twelve restarts and resize/minimize/restore. Windows Vulkan RelWithDebInfo evidence; Shipping distribution remains QA-3. |
 | GFX-2 | Validated: public C++ SDK camera selection, pose/projection/zoom, project/unproject and rays; perspective/orthographic, aspect/DPI, viewport offsets, parent transforms and behind-camera cases. Relocated GPU captures match public projection after selection, scene restarts and resize. Stable Editor C ABI camera access remains outside this acceptance. |
 | INPUT-1 | Validated: relocated public-SDK fixture resolves pointer rays to the cooked imported entity or a ground position; one action per press across zero/multiple ticks, focus-loss cancellation, UI consumption and paused routing. Framework tests cover presentation delivery, scope rollback and teardown. Uses project-supplied conservative bounds and deterministic event injection; rendered widgets remain UI-1/UI-2. |
-| UI-1 | Open: native packaged text/icons/quads, clipping, repeated-label batching and world anchors. |
+| UI-1 | Validated: FreeType atlases, native packaged text/icons/quads, nested clipping, painter order, 1×/2× scale and world anchors. Fifteen Vulkan captures verify 64 repeated labels in five UI draws, three resident images, object movement, twelve restarts and resize. Uses an original embedded bitmap fixture font; shaping, font asset authoring and widgets remain separate work. |
 | UI-2 | Open: runtime layout, focus, buttons, pointer capture and pause-menu interaction. |
 | GFX-3 | Open: selection highlight/ground marker and measured secondary-camera UI view if needed. |
 | GFX-4 | Open: moving-camera reference captures for lighting, shadows, exposure, transparency, AA and pacing. |
@@ -37,9 +37,10 @@ This count is not a percentage of engineering effort. Detailed commands and evid
 | QA-3 | Open: complete relocated Shipping distribution acceptance without SDK/editor/service/cache, including settings, errors and relaunch. |
 | QA-4 | Open: same fixture against pinned and candidate SDKs, API/schema changes and demonstrated rollback. |
 
-The next feature acceptance is **UI-1**: packaged text, icons, quads, clipping,
-batching and world anchors. GFX-2 supplies public camera projection and INPUT-1
-supplies routed input ownership for UI-2. UI-1 is needed for the brief's first
-complete visible interaction loop. Navigation, animation, audio, VFX, scene queries and prefab
+The next feature acceptance is **UI-2**: anchored panels, hit testing, focus,
+buttons, pointer capture, value updates and an interactive pause menu. GFX-2
+supplies camera projection, INPUT-1 supplies routed input ownership, and UI-1
+supplies native drawing for the brief's first complete visible interaction loop.
+Navigation, animation, audio, VFX, scene queries and prefab
 primitives already exist in the engine; their presence alone does not close the
 end-to-end acceptance areas above.

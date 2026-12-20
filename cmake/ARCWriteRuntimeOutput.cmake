@@ -28,7 +28,7 @@ foreach(field projectGuid engineVersion profile targetId role cmakeTarget config
 endforeach()
 file_record("${executable}" record)
 string(JSON document SET "${document}" executable "${record}")
-foreach(group LIBRARIES PLUGINS)
+foreach(group LIBRARIES PLUGINS NOTICES)
     string(TOLOWER "${group}" key)
     set(records "[]")
     set(index 0)

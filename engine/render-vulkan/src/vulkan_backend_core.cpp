@@ -163,6 +163,7 @@ vulkan_render_backend::~vulkan_render_backend()
 {
     shutdown_surface_presenter();
     if (device_ != VK_NULL_HANDLE) vkDeviceWaitIdle(device_);
+    destroy_ui_resources();
     destroy_temporal_resources();
     destroy_hzb_resources();
     destroy_water_resources();

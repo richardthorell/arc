@@ -1,4 +1,5 @@
 #include <arc/scene/render_scene.h>
+#include <arc/scene/ui_canvas.h>
 #include <arc/scene/camera.h>
 #include <arc/scene/environment.h>
 #include <arc/scene/hierarchy.h>
@@ -509,6 +510,7 @@ render::world_environment_data to_render_environment(const ecs::world& scene, en
 
 void prepare_render_scene_queries(ecs::world& scene)
 {
+    scene.prepare_query<ui_canvas_component>();
     scene.prepare_query<world_environment_component, celestial_sky_component>();
     scene.prepare_query<transform_component, camera_component>();
     scene.prepare_query<world_environment_component>();
@@ -598,6 +600,37 @@ render_scene_result render_scene(ecs::world& scene, render::renderer& renderer, 
     world_packet.viewport_width = viewport_width;
     world_packet.viewport_height = viewport_height;
     world_packet.debug_overlay = std::move(debug_overlay);
+
+    std::vector<std::pair<entity, const ui_canvas_component*>> canvases;
+    scene.view<ui_canvas_component>().each(
+        [&](entity value, const ui_canvas_component& canvas)
+        {
+            if (entity_is_active(scene, value)) canvases.emplace_back(value, &canvas);
+        });
+    std::sort(canvases.begin(), canvases.end(),
+              [](const auto& a, const auto& b)
+              {
+                  if (a.second->layer != b.second->layer) return a.second->layer < b.second->layer;
+                  return a.first.index < b.first.index;
+              });
+    world_packet.ui.push_clip({0, 0, static_cast<float>(viewport_width), static_cast<float>(viewport_height)});
+    for (const auto& [value, canvas] : canvases)
+    {
+        (void)value;
+        auto offset = canvas->offset;
+        if (canvas->world_anchor.valid())
+        {
+            const auto* anchor = scene.try_get<transform_component>(canvas->world_anchor);
+            projected_point projected;
+            if (!anchor || !entity_is_active(scene, canvas->world_anchor) ||
+                !world_to_screen(camera_snapshot, world_position(*anchor) + canvas->world_offset, projected) ||
+                !projected.inside)
+                continue;
+            offset = offset + projected.screen;
+        }
+        world_packet.ui.append(canvas->draws, canvas->scale, offset);
+    }
+    world_packet.ui.pop_clip();
 
     scene.view<world_environment_component>().each(
         [&](entity value, const world_environment_component&)

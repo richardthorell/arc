@@ -75,6 +75,13 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
             ++geometry_pixels;
     }
     const auto resources = presenter.resources();
+    const auto ui = presenter.ui_profile();
+    if (ui.failed) return "Packaged UI rendering failed";
+    std::ofstream ui_report(directory_ / ("ui-" + std::to_string(capture_id_) + ".json"));
+    ui_report << "{\"drawCalls\":" << ui.draw_calls << ",\"vertices\":" << ui.vertices
+              << ",\"residentImages\":" << ui.resident_images << "}\n";
+    ui_report.close();
+    if (!ui_report) return "Cannot write UI frame metrics";
     std::ofstream image(directory_ / ("frame-" + std::to_string(capture_id_) + ".ppm"), std::ios::binary);
     image << "P6\n" << color->width << ' ' << color->height << "\n255\n";
     for (std::size_t offset = 0; offset < color->data.size(); offset += 4)

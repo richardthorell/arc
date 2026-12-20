@@ -222,6 +222,30 @@ input checks and twelve Vulkan scene restarts with stable resource counts and
 resize/minimize/restore. Local evidence is under
 `out/build/offline-input-2d750f3c/`; the final standard build passed all 981 CTests.
 
+## Runtime drawing (UI-1)
+
+The external project's runtime installs transient scene canvases through public
+SDK APIs. It rasterizes an original embedded BDF fixture font with FreeType,
+draws a colored panel, clipped bar, overlapping quads, a four-color icon,
+1×/2× text, 64 repeated labels and a label anchored above the imported box.
+The font and icon bytes travel inside the project binary, without OS fonts,
+Electron or external files at runtime.
+
+With `--render`, `offline_ui_acceptance.py` checks all fifteen color captures:
+glyph coverage, scaled coverage, exact clip boundaries, painter order, icon
+quadrants, repeated-label consistency and world-label movement/reset/resize.
+The backend reports **five UI draws, 1284 vertices and three resident images**
+on every capture, including twelve scene restarts. `ui-result.json` records
+these checks; the main result records `runtimeUiPixelsAndBatchingVerified`.
+The package also includes hashed FreeType attribution under `Notices/`.
+
+Windows RelWithDebInfo acceptance passed against clean SDK commit `0b0cbb6c`,
+including native Inspector/save/reopen, two editor Play sessions, relocated CPU
+checks and the complete Vulkan capture sequence. Local evidence is under
+`out/build/offline-ui-0b0cbb6c/`. See [runtime UI](runtime-ui.md) for the public
+API, resource lifetime, scaling and text limitations. This demonstrates drawing;
+interactive widgets, pause menus and live UI value updates remain UI-2.
+
 ## Evidence limits and next work
 
 `--ci-smoke-step` exercises the real packaged bootstrap and one simulation tick
@@ -231,5 +255,6 @@ acceptance also passes.
 
 LOCAL-3, GFX-1 and GFX-2 now have separate Windows/Vulkan GPU evidence. The recorded
 local runs use RelWithDebInfo; they do not close the complete Shipping distribution
-acceptance in QA-3. Runtime UI, content and soak milestones remain open. This fixture does not yet
+acceptance in QA-3. UI drawing has Windows/Vulkan evidence; UI interaction,
+content and soak milestones remain open. This fixture does not yet
 demonstrate a complete offline interaction loop or match.

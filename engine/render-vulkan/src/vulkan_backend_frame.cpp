@@ -1928,6 +1928,7 @@ void vulkan_render_backend::render_viewport(VkCommandBuffer command_buffer, bool
                        sizeof(output_constants), &output_constants);
     vkCmdDraw(command_buffer, 3, 1, 0, 0);
     draw_debug_overlay(command_buffer, debug_overlay_depth_mode::always);
+    draw_ui(command_buffer);
     cmd_end_rendering(command_buffer);
     record_frame_capture(command_buffer);
     transition_viewport(command_buffer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
