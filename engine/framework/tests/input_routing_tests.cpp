@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -281,4 +282,28 @@ TEST_CASE("removing an uncommitted UI scope restores the previous input route", 
     REQUIRE(f.host.remove_input_interceptor(original));
     f.host.advance(1.0 / 60);
     REQUIRE(f.fixed.back().size() == 2);
+}
+
+TEST_CASE("an unstarted runtime releases world input scopes before callback storage", "[input-routing]")
+{
+    input_application app;
+    bool removed{}, alive_during_cleanup{};
+    std::weak_ptr<int> lifetime;
+    {
+        runtime host(app);
+        auto state = std::make_shared<int>(0);
+        lifetime = state;
+        const auto token = host.push_input_interceptor([state](const event&) { return *state != 0; });
+        state.reset();
+        auto& world = host.worlds().create({.install_placeholder_systems = false});
+        world.on_stop(
+            [&host, &removed, &alive_during_cleanup, &lifetime, token]
+            {
+                alive_during_cleanup = !lifetime.expired();
+                if (alive_during_cleanup) removed = host.remove_input_interceptor(token);
+            });
+    }
+    CHECK(alive_during_cleanup);
+    CHECK(removed);
+    CHECK(lifetime.expired());
 }

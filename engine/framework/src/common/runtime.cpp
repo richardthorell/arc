@@ -50,6 +50,9 @@ runtime::~runtime()
     try
     {
         shutdown();
+        // A prepared world can own routing scopes before start(). Release them
+        // while runtime services and callback storage still exist.
+        worlds_.stop_all();
     }
     catch (...)
     {
