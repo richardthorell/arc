@@ -415,7 +415,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
     namespace project = arc::project;
     const std::string_view packaged_arguments = command_line ? std::string_view(command_line) : std::string_view{};
     const bool scene_smoke = packaged_arguments.find("--ci-scene-smoke") != std::string_view::npos;
-    const bool render_smoke = scene_smoke || packaged_arguments.find("--ci-render-smoke") != std::string_view::npos;
+    const bool first_frame_smoke = packaged_arguments.find("--ci-first-frame-smoke") != std::string_view::npos;
+    const bool render_smoke =
+        scene_smoke || first_frame_smoke || packaged_arguments.find("--ci-render-smoke") != std::string_view::npos;
 #if defined(ARC_WINDOWS_LIVE_PLAY_DEV)
     namespace live = arc::network::live_play_dev;
     auto handoff_pipe = GetStdHandle(STD_INPUT_HANDLE);
@@ -727,7 +729,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
 #if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
                        ,
                        .session = session.get(),
-                       .pause_on_focus_loss = !scene_smoke
+                       .pause_on_focus_loss = !(scene_smoke || first_frame_smoke)
 #endif
     };
     const arc::framework::application_config& config = runtime.config();
@@ -775,8 +777,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
         return boot_failure("Renderer startup failed: " + error);
     }
     if (render_smoke) static_cast<void>(write_ci_smoke_diagnostic("presenting packaged renderer frame"));
-    if (scene_smoke)
-        if (const auto error = scene_check.start(presenter, *session); !error.empty())
+    if (scene_smoke || first_frame_smoke)
+        if (const auto error = scene_check.start(presenter, *session, first_frame_smoke); !error.empty())
         {
             presenter.shutdown();
             DestroyWindow(window);
@@ -867,7 +869,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
                         state.failure = "Renderer frame failed: " + error;
                         session->request_stop();
                     }
-                    else if (scene_smoke)
+                    else if (scene_smoke || first_frame_smoke)
                     {
                         if (const auto smoke_error = scene_check.after_present(window, presenter, *session);
                             !smoke_error.empty())

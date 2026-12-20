@@ -1,0 +1,44 @@
+# Offline milestone acceptance status
+
+This tracks the revised **ARC engine development for offline 3D play** brief
+(19 December 2026), which supersedes the earlier multiplayer-oriented brief.
+Selectors below are acceptance areas, not new GitHub issues or estimates of
+remaining effort. Existing systems can satisfy parts of an open area without
+having passed its complete external-project acceptance.
+
+Baseline: main `54922416` includes #1258 and #1259. This batch validates LOCAL-3
+and GFX-1, bringing the total to **5 of 22 acceptance areas validated, 17 open**.
+This count is not a percentage of engineering effort. Detailed commands and evidence limits are in
+[offline client acceptance](offline-client-acceptance.md) and
+[Windows Development builds](windows-development-builds.md).
+
+| Area | Acceptance status / remaining work |
+|---|---|
+| LOCAL-1 | Validated: fresh external project, installed SDK, shared Editor/client code, saved scene cook, SDK provenance. |
+| LOCAL-2 | Validated: native Inspector 73, save/reopen, two editor Play sessions and relocated client report 63; stable-ID/migration/rollback tests. Electron pointer automation is not covered. |
+| LOCAL-3 | Validated: fresh automatic Build/Play, real frame-1 captures of saved and unsaved transforms, unchanged source bytes, Stop/repeat, profile reorder and existing stale/failure/Shipping restrictions. |
+| LOCAL-4 | Validated: transactional A/B replacement and failed-load rollback tests; twelve packaged GPU restarts, resource stability and world-qualified stale handles. This does not close the broader asynchronous bundle-streaming issue #992. |
+| GFX-1 | Validated: generated binary glTF mesh, checker texture and tinted material instance render above the lit floor in a relocated package; object-specific captures prove movement, twelve restarts and resize/minimize/restore. Windows Vulkan RelWithDebInfo evidence; Shipping distribution remains QA-3. |
+| GFX-2 | Open: external runtime camera selection, pose/projection/zoom, project/unproject, aspect/DPI and behind-camera cases. |
+| INPUT-1 | Open: pointer-to-world interaction, fixed-tick edge ownership, focus loss and UI consumption in the external fixture. |
+| UI-1 | Open: native packaged text/icons/quads, clipping, repeated-label batching and world anchors. |
+| UI-2 | Open: runtime layout, focus, buttons, pointer capture and pause-menu interaction. |
+| GFX-3 | Open: selection highlight/ground marker and measured secondary-camera UI view if needed. |
+| GFX-4 | Open: moving-camera reference captures for lighting, shadows, exposure, transparency, AA and pacing. |
+| DATA-1 | Open: project-defined data asset authoring/reference/cook/load, rename, missing-reference and migration acceptance. |
+| PLAY-1 | Open: independent runtime prefab instances, child-reference remapping, shared assets and stable spawn/despawn cycles. |
+| PLAY-2 | Open: fixture-driven public visibility/material/lifecycle service access and restart/reload cleanup. |
+| PLAY-3 | Open: filtered queries and static navigation around blockers, clearance/unreachable cases and measured scaling. |
+| ANIM-1 | Open: imported/cooked rig and clips rendered on independent instances, transitions, events and attachments. |
+| FX-1 | Open: spatial audio and bounded particles from project events, device failure, timing and reset cleanup. |
+| TOOLS-1 | Open: optional Development material update with last-good rollback and offline package independence. |
+| QA-1 | Open: complete neutral offline interaction fixture, repeated sessions and longer soak. |
+| QA-2 | Open: representative workloads, hardware-recorded CPU/GPU/memory budgets and comparisons. |
+| QA-3 | Open: complete relocated Shipping distribution acceptance without SDK/editor/service/cache, including settings, errors and relaunch. |
+| QA-4 | Open: same fixture against pinned and candidate SDKs, API/schema changes and demonstrated rollback. |
+
+The next feature acceptance after this batch is **GFX-2**, followed by INPUT-1.
+UI-1 is independent and is needed for the brief's first complete visible
+interaction loop. Navigation, animation, audio, VFX, scene queries and prefab
+primitives already exist in the engine; their presence alone does not close the
+end-to-end acceptance areas above.

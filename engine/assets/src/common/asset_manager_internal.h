@@ -46,6 +46,8 @@ struct asset_manager::implementation
         std::uint64_t file_size{};
         std::shared_ptr<detail::asset_slot> slot = std::make_shared<detail::asset_slot>();
         jobs::job_handle active_import;
+        // Imports discover edges before their publication continuation can run.
+        std::vector<asset_guid> pending_dependencies;
         jobs::cancellation_source import_cancellation;
         std::chrono::steady_clock::time_point last_used{};
         std::filesystem::file_time_type pending_modified{};

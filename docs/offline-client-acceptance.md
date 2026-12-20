@@ -1,8 +1,9 @@
 # Offline client SDK acceptance
 
-This is the first implementation slice of the revised offline engine milestone,
-based on main `99abcae7`. Existing Development packaging and Slang process fixes
-are already included. Multiplayer, dedicated-server and dual-role work is deferred.
+This covers the external-project and initial visual acceptance of the revised
+offline engine milestone. See the [milestone status](offline-milestone-status.md)
+for completed areas and remaining work. Multiplayer, dedicated-server and
+dual-role work is deferred.
 
 ## Installed SDK fixture (LOCAL-1)
 
@@ -78,6 +79,15 @@ Failure never launches a retained older publication. Baseline activation failure
 also stops an already launched process. Profile selection, Shipping exclusions
 and local viewport Play are unchanged.
 
+The optional GPU extension of `windowsDevelopmentBuild.smoke.test.ts` exercises
+the real installed-SDK Build, native unsaved scene capture, private cook,
+publication, authenticated launch/attach, baseline activation, and Stop. It
+compares the first presented frame of the saved scene with two unsaved-transform
+launches, verifies the actual rendered object's pixels and position, and keeps
+the source scene unchanged. See [Windows Development builds](windows-development-builds.md)
+for the environment settings. This uses native authoring commands and editor
+services; it does not claim Electron mouse/toolbar automation.
+
 ## Scene lifetime (LOCAL-4)
 
 `packaged_runtime_session::load_scene(world, asset)` replaces one managed scene
@@ -125,11 +135,11 @@ temporal camera history. Material destruction uses deferred Vulkan retirement
 for in-flight consumers. This is scene replacement, not the asynchronous bundle
 mount/prefetch/unload system described by issue #992.
 
-## Packaged GPU acceptance
+## Packaged GPU acceptance (GFX-1)
 
 Add `--render --timeout 180` to the external SDK acceptance command to run the
 opt-in `--ci-scene-smoke` client path. It captures color and object IDs, requires
-visible geometry, moves a mesh and checks both color and geometry changes,
+visible imported geometry, moves that mesh and checks both color and geometry changes,
 restarts the scene twelve times in the same runtime, and verifies a rendered
 960×540 frame after minimizing, restoring and resizing the window. PPM frames
 and a separate GPU result are retained under `rendered/captures/`. Ordinary
@@ -138,6 +148,20 @@ focus loss, so using another desktop application cannot stall the test; it still
 checks suspension on minimize. Normal client launches retain focus-loss pause.
 This check requires a Vulkan-capable
 Windows desktop and is separate from the portable CPU tests.
+
+The fixture generates a small binary glTF box, checker texture, lit material and
+tinted material instance as source assets. The SDK's normal authoring, import,
+cook and package paths include these alongside the Blank 3D camera and lit floor.
+The capture identifies the imported entity by persistent GUID and requires its
+own visible object-ID pixels and color variation, so the floor cannot satisfy
+the imported-mesh check. `importedMaterialInstanceVerified` records that result.
+No binary art is committed to the repository.
+
+Fresh imports also exercise asset dependency publication. An import waiting for
+I/O can execute another import cooperatively; blocking the nested import on its
+outer dependency caused shutdown to hang. Publication now uses a child job with
+explicit prerequisites, and pending dependency edges reject cold import cycles.
+Regression tests cover both the single-worker interleaving and a dependency cycle.
 
 The native swapchain keeps its frame fence signaled through command recording,
 then resets it immediately before submission. Lazy graph resource initialization
@@ -152,8 +176,8 @@ without opening a window. CPU success is **not rendered-frame evidence**. The
 result records `renderedFramesVerified: false` unless the separate `--render`
 acceptance also passes.
 
-Remaining acceptance includes the editor's first-frame unsaved transform proof,
-an imported textured mesh and material instance, and the later graphics,
-interaction, runtime UI, content and soak milestones. The GPU fixture uses the
-Blank 3D primitive floor; it does not establish the full imported-material GFX-1
-acceptance or a complete offline match.
+LOCAL-3 and GFX-1 now have separate Windows/Vulkan GPU evidence. The recorded
+local runs use RelWithDebInfo; they do not close the complete Shipping distribution
+acceptance in QA-3. Runtime camera/projection (GFX-2), pointer interaction (INPUT-1),
+runtime UI, content and soak milestones remain open. This fixture does not yet
+demonstrate a complete offline interaction loop or match.

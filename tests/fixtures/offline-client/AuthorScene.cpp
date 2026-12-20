@@ -11,7 +11,7 @@
 // serialization and integrity metadata follow the same document contract.
 int main(int argc, char** argv)
 {
-    if (argc != 2) return 2;
+    if (argc != 3 && (argc != 4 || std::string_view(argv[3]) != "--visual-only")) return 2;
     try
     {
         arc::scene::runtime_scene_registry project;
@@ -31,17 +31,29 @@ int main(int argc, char** argv)
         if (!source.succeeded() || !source.integrity_verified || source.document.entities.empty())
             throw std::runtime_error("Cannot read fixture scene: " + source.error);
 
-        const OfflineFixture::gameplay_stats_component value{.health = 73.0F};
-        arc::persistence::archive_component_record record;
-        const auto encoded = components.encode(
-            arc::ecs::component_metadata<OfflineFixture::gameplay_stats_component>().id, &value, record);
-        if (!encoded) throw std::runtime_error(encoded.error().message);
-        source.document.entities.front().components.push_back(std::move(record));
+        std::ifstream visual_input(argv[2], std::ios::binary);
+        if (!visual_input) throw std::runtime_error("Cannot open visual fixture input");
+        const std::string visual_text{std::istreambuf_iterator<char>(visual_input), std::istreambuf_iterator<char>()};
+        auto visual = arc::persistence::read_reflected_json(visual_text, components, &migrations);
+        if (!visual.succeeded()) throw std::runtime_error("Cannot read visual fixture: " + visual.error);
+        for (auto& entity : visual.document.entities)
+            source.document.entities.push_back(std::move(entity));
+        for (auto& dependency : visual.document.dependencies)
+            source.document.dependencies.push_back(std::move(dependency));
+        if (argc == 3)
+        {
+            const OfflineFixture::gameplay_stats_component value{.health = 73.0F};
+            arc::persistence::archive_component_record record;
+            const auto encoded = components.encode(
+                arc::ecs::component_metadata<OfflineFixture::gameplay_stats_component>().id, &value, record);
+            if (!encoded) throw std::runtime_error(encoded.error().message);
+            source.document.entities.front().components.push_back(std::move(record));
+        }
         const auto output = arc::persistence::write_reflected_json(source.document, true);
         if (!output) throw std::runtime_error(output.error().message);
         const auto saved = arc::persistence::document_store{0}.save_json(argv[1], output.value());
         if (!saved.succeeded) throw std::runtime_error(saved.error);
-        std::cout << "ARC offline authored value 73\n";
+        std::cout << (argc == 3 ? "ARC offline authored value 73\n" : "ARC offline visual scene authored\n");
         return 0;
     }
     catch (const std::exception& error)
