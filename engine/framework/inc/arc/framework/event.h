@@ -40,6 +40,8 @@ enum class mouse_button : std::uint8_t
  * @brief Platform-neutral event payload.
  *
  * Fields are populated according to `type`. Unused fields remain zero/default.
+ * Pointer x/y use physical client-surface pixels, top-left origin, +Y down.
+ * Divide by the current DPI scale when using logical screen-coordinate APIs.
  */
 struct event
 {

@@ -90,6 +90,11 @@ struct simulation_input_command
 struct simulation_input_snapshot
 {
     std::uint64_t revision{};
+    /** Ordered routed events, not held state. Fixed systems receive each batch on
+     * exactly one tick (all phases/worlds share it); zero-tick frames retain it.
+     * Presentation receives only this outer frame's events, once. Consumers choose
+     * one domain for an action and retain their own held state between batches.
+     * Focus loss cancels queued actions and supplies a focus command to reset state. */
     std::span<const simulation_input_command> commands;
 };
 

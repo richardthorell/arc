@@ -15,6 +15,16 @@
 namespace arc::framework
 {
 
+/** Identifies a UI routing scope; owners can remove only their own registration. */
+struct input_interceptor_token
+{
+    std::uint64_t value{};
+    [[nodiscard]] bool valid() const noexcept
+    {
+        return value != 0;
+    }
+};
+
 /**
  * @brief Platform-neutral application runtime.
  *
@@ -60,6 +70,19 @@ public:
      * @brief Dispatch a platform-neutral event to the application.
      */
     void dispatch(const event& value);
+
+    /** Push a UI routing scope. Only the most recently pushed live interceptor runs;
+     * removing it restores the previous scope. Removing an older scope leaves the top
+     * unchanged, supporting scene activation rollback and old-world cleanup.
+     * Return true from the callback to consume an input event before module/application
+     * callbacks and simulation snapshots. Lifecycle events are observed but cannot be
+     * consumed. Press ownership persists through repeats/releases, even across scope changes.
+     * Call on the runtime thread outside dispatch/scheduled work; mutation from inside
+     * the interceptor fails. The callback must not reenter dispatch, advance or shutdown.
+     * Physical input()/input_player frame polling is independent; fixed gameplay uses
+     * the routed system_context::input() stream. UI can continue routing while paused. */
+    [[nodiscard]] input_interceptor_token push_input_interceptor(std::function<bool(const event&)> interceptor);
+    [[nodiscard]] bool remove_input_interceptor(input_interceptor_token token) noexcept;
 
     /**
      * @brief Request that the runtime stop after the current platform loop iteration.
@@ -146,6 +169,7 @@ public:
 
 private:
     using clock = std::chrono::steady_clock;
+    bool route_button(const simulation_input_command& command, bool& consumed);
 
     application* app_{};
     application_config config_{};
@@ -180,7 +204,25 @@ private:
     std::function<void()> before_presentation_hook_{};
     std::vector<simulation_input_command> pending_input_;
     std::vector<simulation_input_command> sampled_input_;
+    std::vector<simulation_input_command> frame_input_;
     std::uint64_t input_revision_{};
+    struct input_press_owner
+    {
+        simulation_input_kind kind{};
+        std::int32_t code{};
+        bool consumed{};
+    };
+    std::vector<input_press_owner> input_press_owners_;
+    struct input_interceptor_scope
+    {
+        input_interceptor_token token{};
+        std::function<bool(const event&)> callback;
+    };
+    std::vector<input_interceptor_scope> input_interceptors_;
+    std::uint64_t next_input_interceptor_token_{1};
+    bool dispatching_input_{};
+    bool input_focused_{true};
+    bool cancel_sampled_input_{};
 };
 
 } // namespace arc::framework
