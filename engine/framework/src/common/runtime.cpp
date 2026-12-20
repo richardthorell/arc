@@ -42,6 +42,7 @@ runtime::runtime(application& app, application_config config)
                       &services_, &worlds_)
 {
     jobs_.register_main_thread();
+    surface_size_ = {config_.initial_width, config_.initial_height};
     worlds_.set_snapshot_budget(config_.simulation.snapshot_budget_bytes);
 }
 
@@ -184,6 +185,12 @@ frame_time runtime::advance(double wall_delta_seconds)
         sampled_input_.clear();
         cancel_sampled_input_ = false;
     }
+    if (cancel_sampled_pointer_input_)
+    {
+        std::erase_if(sampled_input_,
+                      [](const auto& command) { return command.kind == simulation_input_kind::mouse_button; });
+        cancel_sampled_pointer_input_ = false;
+    }
     frame_input_.clear();
     frame_input_.swap(pending_input_);
     if (!frame_input_.empty())
@@ -267,6 +274,7 @@ void runtime::dispatch(const event& value)
 {
     if (dispatching_input_) throw std::logic_error("Input interceptors cannot reenter runtime::dispatch");
     if (!started_) start();
+    if (value.type == event_type::resized) surface_size_ = {value.width, value.height};
 
     simulation_input_command input{};
     bool is_input{true};
@@ -311,11 +319,24 @@ void runtime::dispatch(const event& value)
             input.action = simulation_input_action::changed;
             input.value = value.type == event_type::focus_gained ? 1.0f : 0.0f;
             break;
+        case event_type::pointer_capture_lost:
+            input.kind = simulation_input_kind::pointer_cancel;
+            input.action = simulation_input_action::changed;
+            break;
         default:
             is_input = false;
             break;
     }
     const bool focus_event = is_input && input.kind == simulation_input_kind::focus;
+    const bool pointer_cancel = value.type == event_type::pointer_capture_lost;
+    if (pointer_cancel)
+    {
+        std::erase_if(pending_input_,
+                      [](const auto& command) { return command.kind == simulation_input_kind::mouse_button; });
+        std::erase_if(input_press_owners_,
+                      [](const auto& owner) { return owner.kind == simulation_input_kind::mouse_button; });
+        cancel_sampled_pointer_input_ = true;
+    }
     if (value.type == event_type::focus_lost)
     {
         input_focused_ = false;
@@ -327,7 +348,7 @@ void runtime::dispatch(const event& value)
     }
     else if (value.type == event_type::focus_gained)
         input_focused_ = true;
-    if (is_input && !focus_event && !input_focused_) return;
+    if (is_input && !focus_event && !pointer_cancel && !input_focused_) return;
 
     bool consumed{};
     if (!input_interceptors_.empty())
@@ -344,7 +365,7 @@ void runtime::dispatch(const event& value)
         }
         dispatching_input_ = false;
     }
-    if (!is_input || focus_event) consumed = false;
+    if (!is_input || focus_event || pointer_cancel) consumed = false;
     bool queue = is_input && !consumed;
     if (is_input && (input.kind == simulation_input_kind::key || input.kind == simulation_input_kind::mouse_button))
         queue = route_button(input, consumed);
@@ -445,6 +466,7 @@ void runtime::shutdown()
     input_.release_all();
     input_focused_ = true;
     cancel_sampled_input_ = false;
+    cancel_sampled_pointer_input_ = false;
     started_ = false;
     paused_ = false;
     pending_steps_ = 0;

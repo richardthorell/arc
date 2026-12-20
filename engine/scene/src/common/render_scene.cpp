@@ -1,5 +1,6 @@
 #include <arc/scene/render_scene.h>
 #include <arc/scene/ui_canvas.h>
+#include <arc/scene/world_overlay.h>
 #include <arc/scene/camera.h>
 #include <arc/scene/environment.h>
 #include <arc/scene/hierarchy.h>
@@ -511,6 +512,7 @@ render::world_environment_data to_render_environment(const ecs::world& scene, en
 void prepare_render_scene_queries(ecs::world& scene)
 {
     scene.prepare_query<ui_canvas_component>();
+    scene.prepare_query<world_overlay_component>();
     scene.prepare_query<world_environment_component, celestial_sky_component>();
     scene.prepare_query<transform_component, camera_component>();
     scene.prepare_query<world_environment_component>();
@@ -600,6 +602,16 @@ render_scene_result render_scene(ecs::world& scene, render::renderer& renderer, 
     world_packet.viewport_width = viewport_width;
     world_packet.viewport_height = viewport_height;
     world_packet.debug_overlay = std::move(debug_overlay);
+    scene.view<world_overlay_component>().each(
+        [&](entity value, const world_overlay_component& overlay_component)
+        {
+            if (!entity_is_active(scene, value)) return;
+            auto& output = world_packet.debug_overlay;
+            output.lines.insert(output.lines.end(), overlay_component.draws.lines.begin(),
+                                overlay_component.draws.lines.end());
+            output.triangles.insert(output.triangles.end(), overlay_component.draws.triangles.begin(),
+                                    overlay_component.draws.triangles.end());
+        });
 
     std::vector<std::pair<entity, const ui_canvas_component*>> canvases;
     scene.view<ui_canvas_component>().each(

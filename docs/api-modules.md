@@ -76,6 +76,14 @@ compiled_render_graph graph = renderer.graph().compile();
 render_submit_result submitted = backend.submit(packet, graph);
 ```
 
+## Runtime UI
+
+`<arc/ui/ui.h>` (`ARC::UI` in the installed SDK) provides anchored rectangle
+layout and a single-threaded interaction context. It uses physical-pixel hit
+regions and semantic input, so projects own key bindings, HUD composition and
+pause policy. Drawing remains in `arc::render`; transient canvases and
+world-space feedback are extracted by `arc::scene`. See [runtime UI](runtime-ui.md).
+
 ## Framework lifecycle
 
 `arc::framework::runtime` starts memory, jobs, services, worlds, modules, and

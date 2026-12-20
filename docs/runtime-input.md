@@ -25,6 +25,13 @@ consumed. Routing continues while simulation is paused; no fixed tick is needed
 to operate a pause menu. This is the routing boundary, not a UI widget system.
 
 The first button/key press assigns ownership to UI or world until release.
+Windows captures the pointer while any mouse button is held, so releases outside
+the client still arrive. Losing capture sends the non-consumable
+`pointer_capture_lost` event and a routed `pointer_cancel` command. It cancels
+pending mouse-button actions and ownership without changing keyboard focus.
+UI should cancel its gesture; fixed gameplay should clear held pointer state.
+Physical polling remains independent of this cancellation.
+
 Moving outside the UI cannot leak a consumed click's release into gameplay, and
 moving over UI cannot suppress release of a world-owned control. Ownership
 survives scope changes. Duplicate downs and OS repeats do not create additional

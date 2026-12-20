@@ -7,10 +7,11 @@
 
 namespace offline_fixture
 {
-inline void install_ui(arc::ecs::world& world)
+inline arc::render::font_atlas install_ui(arc::ecs::world& world)
 {
     using namespace arc;
-    auto font = render::rasterize_font(std::as_bytes(std::span(test_font, sizeof(test_font) - 1)), U"ARC BOX63?", 8);
+    auto font = render::rasterize_font(std::as_bytes(std::span(test_font, sizeof(test_font) - 1)),
+                                       U"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789? ", 8);
     if (!font) throw std::runtime_error(font.error);
     auto& screen = world.emplace<scene::ui_canvas_component>(world.create());
     auto& list = screen.draws;
@@ -49,5 +50,6 @@ inline void install_ui(arc::ecs::world& world)
     label.draws.quad({0, 0, 40, 16}, {1, 0, 1, 1});
     font.atlas.draw(label.draws, U"BOX", {2, 12});
     std::cout << "ARC offline UI verified: FreeType atlas, 64 batched labels, world anchor\n";
+    return std::move(font.atlas);
 }
 } // namespace offline_fixture

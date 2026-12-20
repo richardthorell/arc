@@ -45,6 +45,7 @@ add_subdirectory(persistence)
 add_subdirectory(project)
 add_subdirectory(flow)
 add_subdirectory(render)
+add_subdirectory(ui)
 
 if(ARC_BUILD_ASSET_COOKER OR ARC_BUILD_EDITOR)
     add_subdirectory(render-tools)
@@ -72,6 +73,7 @@ target_link_libraries(arc
         arc-flow
         arc-project
         arc-input
+        arc-ui
 )
 
 if(NOT TARGET arc::arc)

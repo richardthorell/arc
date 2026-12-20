@@ -20,6 +20,7 @@
 #include <arc/scene/query.h>
 #include <arc/scene/render_scene.h>
 #include <arc/scene/ui_canvas.h>
+#include <arc/scene/world_overlay.h>
 #include <arc/scene/terrain.h>
 #include <arc/scene/terrain_artifacts.h>
 #include <arc/scene/terrain_asset.h>

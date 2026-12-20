@@ -20,6 +20,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <string_view>
@@ -207,6 +208,7 @@ std::string windows_vulkan_presenter::hydrate_scene(framework::runtime_world& wo
 
 std::string windows_vulkan_presenter::present(std::uint32_t width, std::uint32_t height, float delta_seconds)
 {
+    const auto started = std::chrono::steady_clock::now();
     if (!renderer_ || width == 0 || height == 0) return {};
     auto* world = session_ && session_->runtime() ? session_->runtime()->worlds().find(active_.world) : nullptr;
     if (!world) return "Packaged presentation world is unavailable";
@@ -241,6 +243,8 @@ std::string windows_vulkan_presenter::present(std::uint32_t width, std::uint32_t
     if (!presented && presented.error().code != render::surface_frame_error_code::out_of_date)
         return presented.error().message;
     write_render_smoke_stage("packaged surface frame presented");
+    present_milliseconds_ =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
     return {};
 }
 

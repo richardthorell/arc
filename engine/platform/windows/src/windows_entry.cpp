@@ -49,6 +49,7 @@ struct window_state
     arc::framework::runtime* runtime{};
     arc::platform::windows::windows_input_backend* input{};
     arc::platform::windows::windows_controller_manager* controllers{};
+    std::uint32_t captured_buttons{};
 #if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
     arc::project::packaged_runtime_session* session{};
     std::string failure;
@@ -193,6 +194,11 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         case WM_KILLFOCUS:
             if (runtime)
             {
+                if (message == WM_KILLFOCUS)
+                {
+                    state->captured_buttons = 0;
+                    if (GetCapture() == window) ReleaseCapture();
+                }
                 arc::framework::event event{};
                 event.type = message == WM_SETFOCUS ? arc::framework::event_type::focus_gained
                                                     : arc::framework::event_type::focus_lost;
@@ -232,6 +238,18 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             }
             return 0;
 
+        case WM_CANCELMODE:
+            if (GetCapture() == window) ReleaseCapture();
+            return 0;
+
+        case WM_CAPTURECHANGED:
+            if (runtime && state->captured_buttons != 0)
+            {
+                state->captured_buttons = 0;
+                forward_event(state, {.type = arc::framework::event_type::pointer_capture_lost});
+            }
+            return 0;
+
         case WM_LBUTTONDOWN:
         case WM_RBUTTONDOWN:
         case WM_MBUTTONDOWN:
@@ -250,7 +268,16 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
                 event.button = translate_mouse_button(message, wparam);
                 event.x = GET_X_LPARAM(lparam);
                 event.y = GET_Y_LPARAM(lparam);
+                const auto button_mask = 1u << static_cast<unsigned>(event.button);
+                if (event.type == arc::framework::event_type::mouse_button_down)
+                {
+                    state->captured_buttons |= button_mask;
+                    if (GetCapture() != window) SetCapture(window);
+                }
+                else
+                    state->captured_buttons &= ~button_mask;
                 forward_event(state, event);
+                if (state->captured_buttons == 0 && GetCapture() == window) ReleaseCapture();
             }
             return 0;
 

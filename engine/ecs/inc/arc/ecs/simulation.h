@@ -65,7 +65,8 @@ enum class simulation_input_kind : std::uint8_t
     mouse_button,
     mouse_position,
     mouse_wheel,
-    focus
+    focus,
+    pointer_cancel
 };
 
 enum class simulation_input_action : std::uint8_t

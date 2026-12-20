@@ -11,6 +11,7 @@
 #include <array>
 #include <cstring>
 #include <fstream>
+#include <sstream>
 
 namespace arc::platform::windows
 {
@@ -41,6 +42,11 @@ std::string windows_scene_smoke::start(windows_vulkan_presenter& presenter, proj
     std::error_code error;
     std::filesystem::create_directories(directory_, error);
     if (error) return "Cannot create scene smoke capture directory";
+    if (!first_frame_only_ && std::filesystem::exists(directory_ / "input.txt"))
+    {
+        input_script_.open(directory_ / "input.txt");
+        if (!input_script_) return "Cannot open packaged input script";
+    }
     presenter.request_capture(capture_id_);
     return {};
 }
@@ -79,7 +85,8 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
     if (ui.failed) return "Packaged UI rendering failed";
     std::ofstream ui_report(directory_ / ("ui-" + std::to_string(capture_id_) + ".json"));
     ui_report << "{\"drawCalls\":" << ui.draw_calls << ",\"vertices\":" << ui.vertices
-              << ",\"residentImages\":" << ui.resident_images << "}\n";
+              << ",\"residentImages\":" << ui.resident_images
+              << ",\"cpuPresentMilliseconds\":" << presenter.present_milliseconds() << "}\n";
     ui_report.close();
     if (!ui_report) return "Cannot write UI frame metrics";
     std::ofstream image(directory_ / ("frame-" + std::to_string(capture_id_) + ".ppm"), std::ios::binary);
@@ -105,6 +112,9 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
         return "Packaged scene restart changed the resident resource counts";
 
     auto* runtime = session.runtime();
+    if (capture_id_ > 15 && script_paused_ && (!runtime->paused() || runtime->current_tick().id.value != script_tick_))
+        return "Simulation advanced while the scripted pause menu was open";
+    if (capture_id_ > 15 && script_paused_) ++script_paused_frames_;
     const auto old_id = session.scenes().front().world;
     auto* world = runtime->worlds().find(old_id);
     if (!world || runtime->worlds().size() != 1) return "Scene smoke lost its active world";
@@ -241,8 +251,106 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
                << ",\"geometryCount\":" << resources.geometry_table_entries << "}\n";
         report.close();
         if (!report) return "Cannot write packaged smoke result";
-        finished_ = true;
-        return {};
+        if (!input_script_.is_open())
+        {
+            finished_ = true;
+            return {};
+        }
+    }
+    // Optional generic acceptance input, supplied outside the package. Each
+    // capture boundary observes real Win32 messages through the ordinary host
+    // router; project code alone interprets widgets and world actions.
+    if (capture_id_ >= 15 && input_script_.is_open())
+    {
+        std::string line;
+        bool capture_next{};
+        const auto window = static_cast<HWND>(native_window);
+        const auto pointer = [&](UINT message, int x, int y)
+        { SendMessageW(window, message, message == WM_LBUTTONDOWN ? MK_LBUTTON : 0, MAKELPARAM(x, y)); };
+        while (std::getline(input_script_, line))
+        {
+            if (++script_commands_ > 512) return "Packaged input script exceeds command limit";
+            std::istringstream command(line);
+            std::string operation;
+            command >> operation;
+            if (operation.empty()) continue;
+            int x{}, y{};
+            if (operation == "capture")
+            {
+                capture_next = true;
+                break;
+            }
+            if (operation == "finish")
+            {
+                finished_ = true;
+                std::ofstream report(directory_ / "input-result.json");
+                report << "{\"inputFrames\":" << capture_id_ - 15
+                       << ",\"pausedFramesVerified\":" << script_paused_frames_ << "}\n";
+                return report ? std::string{} : "Cannot write scripted input result";
+            }
+            if (operation == "click_observed")
+            {
+                x = static_cast<int>(sum_x / observed_pixels);
+                y = static_cast<int>(sum_y / observed_pixels);
+                pointer(WM_LBUTTONDOWN, x, y);
+                pointer(WM_LBUTTONUP, x, y);
+            }
+            else if (operation == "click" || operation == "down" || operation == "up" || operation == "move")
+            {
+                if (!(command >> x >> y) || x < -32768 || x > 32767 || y < -32768 || y > 32767)
+                    return "Invalid scripted pointer coordinates";
+                if (operation == "click" || operation == "down") pointer(WM_LBUTTONDOWN, x, y);
+                if (operation == "click" || operation == "up") pointer(WM_LBUTTONUP, x, y);
+                if (operation == "move") pointer(WM_MOUSEMOVE, x, y);
+            }
+            else if (operation == "key_down" || operation == "key_up")
+            {
+                if (!(command >> x) || x < 0 || x > 255) return "Invalid scripted key";
+                SendMessageW(window, operation == "key_down" ? WM_KEYDOWN : WM_KEYUP, static_cast<WPARAM>(x), 0);
+            }
+            else if (operation == "focus")
+            {
+                if (!(command >> x) || (x != 0 && x != 1)) return "Invalid scripted focus state";
+                SendMessageW(window, x ? WM_SETFOCUS : WM_KILLFOCUS, 0, 0);
+            }
+            else if (operation == "check_pause")
+            {
+                if (!(command >> x) || (x != 0 && x != 1) || runtime->paused() != (x != 0))
+                    return "Scripted pause state does not match runtime";
+            }
+            else if (operation == "restart")
+            {
+                auto restarted = session.restart_scene(old_id);
+                if (!restarted) return restarted.error().message;
+            }
+            else if (operation == "check_capture")
+            {
+                if (!(command >> x) || (x != 0 && x != 1) || (GetCapture() == window) != (x != 0))
+                    return "Scripted pointer capture does not match host";
+            }
+            else if (operation == "cancel_capture")
+                ReleaseCapture();
+            else if (operation == "resize")
+            {
+                if (!(command >> x >> y) || x < 320 || x > 3840 || y < 240 || y > 2160)
+                    return "Invalid scripted resize extent";
+                RECT rectangle{0, 0, x, y};
+                if (!AdjustWindowRectEx(&rectangle, static_cast<DWORD>(GetWindowLongPtrW(window, GWL_STYLE)), FALSE,
+                                        static_cast<DWORD>(GetWindowLongPtrW(window, GWL_EXSTYLE))) ||
+                    !SetWindowPos(window, nullptr, 0, 0, rectangle.right - rectangle.left,
+                                  rectangle.bottom - rectangle.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE))
+                    return "Scripted resize failed";
+            }
+            else
+                return "Unknown packaged input script command: " + operation;
+        }
+        if (!capture_next) return "Packaged input script requires explicit finish";
+        // Guarantee one opportunity for routed fixed input even on a very fast
+        // GPU. Paused runtime still performs presentation without a fixed tick.
+        auto advanced = session.advance(1.0 / 60.0);
+        if (!advanced) return advanced.error().message;
+        script_paused_ = runtime->paused();
+        script_tick_ = runtime->current_tick().id.value;
     }
     ++capture_id_;
     frames_ = 0;
