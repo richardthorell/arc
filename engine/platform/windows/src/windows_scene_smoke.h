@@ -10,7 +10,8 @@ namespace arc::platform::windows
 class windows_scene_smoke
 {
 public:
-    std::string start(windows_vulkan_presenter& presenter, project::packaged_runtime_session& session);
+    std::string start(windows_vulkan_presenter& presenter, project::packaged_runtime_session& session,
+                      bool first_frame_only = false);
     std::string after_present(void* window, windows_vulkan_presenter& presenter,
                               project::packaged_runtime_session& session);
     [[nodiscard]] bool finished() const noexcept
@@ -23,9 +24,13 @@ private:
     std::vector<std::byte> first_pixels_;
     std::vector<std::byte> first_objects_;
     render::render_gpu_scene_profile initial_resources_;
+    ecs::entity_guid observed_entity_{};
     std::uint64_t capture_id_{1};
     std::uint32_t frames_{};
     std::uint32_t restarts_{};
     bool finished_{};
+    bool imported_instance_{};
+    bool first_frame_only_{};
+    bool first_frame_written_{};
 };
 } // namespace arc::platform::windows

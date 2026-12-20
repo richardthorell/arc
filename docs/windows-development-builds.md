@@ -83,9 +83,21 @@ switch/close and editor shutdown cancel that attempt's build and wait for
 cleanup. A baseline activation failure stops the child and releases the private
 content server. Shipping and local viewport Play retain their existing paths.
 
-The smoke validates compilation and SDK imports. Unit tests cover preparation
-ordering and cancellation; these checks do not establish rendered pixels or
-the unsaved transform on the first visible frame. That remains Windows/Vulkan
-visual acceptance. See [offline client acceptance](offline-client-acceptance.md).
+For the Windows/Vulkan GPU acceptance, also set `ARC_WINDOWS_PLAY_TEST_HOST` to
+the built `arc_offline_editor_acceptance` executable and
+`ARC_WINDOWS_PLAY_TEST_ARTIFACTS` to an evidence directory. This runs the native
+authoring commands and actual editor Build/Play services without Electron. It
+captures frame 1 of a fresh launch, then two launches with an unsaved +2 X floor
+transform, checks the changed geometry centroid, stops each client, and verifies
+that the saved scene bytes never change. It also repeats after profile reordering.
+The opt-in client capture remains alive until the normal Live Play Stop command.
+This requires a real Vulkan desktop; ordinary CI retains the CPU build check.
+
+The native cooker emits a single manifest for single-family targets and a
+variants array for multi-family targets. The editor accepts both and validates
+the texture family against each cooked and packaged manifest before publication.
+Unit tests cover preparation ordering, failure cleanup and cancellation. See
+[offline client acceptance](offline-client-acceptance.md) for the separate
+relocated offline package test.
 
 Refs #379, #411, #1140.

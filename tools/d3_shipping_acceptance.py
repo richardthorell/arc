@@ -19,10 +19,16 @@ from verify_relocated_package import SmokeFailure, smoke, verify_distribution
 from d3_shipping_negative import run as run_negative_acceptance
 
 
-def command(label: str, argv: list[str], cwd: Path, artifacts: Path) -> str:
+def command(label: str, argv: list[str], cwd: Path, artifacts: Path, timeout: float | None = None) -> str:
     print(f"[D3.2] {label}: {' '.join(argv)}", flush=True)
-    result = subprocess.run(argv, cwd=cwd, capture_output=True, text=True,
-                            errors="replace", check=False)
+    try:
+        result = subprocess.run(argv, cwd=cwd, capture_output=True, text=True,
+                                errors="replace", check=False, timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        for stream, data in (("stdout", error.stdout), ("stderr", error.stderr)):
+            text = data.decode("utf-8", errors="replace") if isinstance(data, bytes) else (data or "")
+            (artifacts / f"{label}.{stream}.txt").write_text(text, encoding="utf-8")
+        raise SmokeFailure(f"{label} timed out after {timeout} seconds; retained partial output") from error
     (artifacts / f"{label}.stdout.txt").write_text(result.stdout, encoding="utf-8")
     (artifacts / f"{label}.stderr.txt").write_text(result.stderr, encoding="utf-8")
     if result.returncode:

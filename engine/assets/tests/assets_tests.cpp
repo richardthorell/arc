@@ -5,11 +5,13 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <memory>
 #include <semaphore>
+#include <thread>
 
 namespace
 {
@@ -498,6 +500,116 @@ TEST_CASE("material dependencies honor the configured project asset root")
     REQUIRE(loaded.succeeded());
     REQUIRE(fixture.manager.dependencies(material->guid) == std::vector<asset_guid>{texture->guid});
     REQUIRE(fixture.manager.reverse_dependencies(texture->guid) == std::vector<asset_guid>{material->guid});
+}
+
+TEST_CASE("dependent imports reuse current generations and refresh stale prerequisites")
+{
+    using namespace arc::assets;
+    temporary_project project;
+    project.write("textures/albedo.png", "texture-bytes");
+    project.write("materials/first.arcmat", R"({"version":3,"textures":{"baseColor":"textures/albedo.png"}})");
+    project.write("materials/second.arcmat", R"({"version":3,"textures":{"baseColor":"textures/albedo.png"}})");
+    asset_fixture fixture(project);
+    const auto texture = fixture.manager.find("assets/textures/albedo.png");
+    const auto first = fixture.manager.find("assets/materials/first.arcmat");
+    const auto second = fixture.manager.find("assets/materials/second.arcmat");
+    REQUIRE(texture);
+    REQUIRE(first);
+    REQUIRE(second);
+
+    fixture.manager.reimport(first->guid).wait();
+    REQUIRE(fixture.manager.find(first->guid)->state == asset_state::ready);
+    const auto original_generation = fixture.manager.find(texture->guid)->generation;
+    REQUIRE(original_generation > 0);
+    fixture.manager.reimport(second->guid).wait();
+    REQUIRE(fixture.manager.find(second->guid)->state == asset_state::ready);
+    CHECK(fixture.manager.find(texture->guid)->generation == original_generation);
+
+    project.write("textures/albedo.png", "changed-texture-bytes");
+    REQUIRE(fixture.manager.scan().updated > 0);
+    REQUIRE(fixture.manager.find(texture->guid)->state == asset_state::stale);
+    fixture.manager.reimport(first->guid).wait();
+    REQUIRE(fixture.manager.find(first->guid)->state == asset_state::ready);
+    REQUIRE(fixture.manager.find(texture->guid)->generation == original_generation + 1);
+    fixture.manager.reimport(second->guid).wait();
+    REQUIRE(fixture.manager.find(second->guid)->state == asset_state::ready);
+    CHECK(fixture.manager.find(texture->guid)->generation == original_generation + 1);
+
+    // An explicit reimport still starts a fresh generation of the requested asset.
+    fixture.manager.reimport(texture->guid).wait();
+    CHECK(fixture.manager.find(texture->guid)->generation == original_generation + 2);
+}
+
+TEST_CASE("cold dependent imports publish without blocking a cooperatively nested import")
+{
+    using namespace arc::assets;
+    temporary_project project;
+    project.write("textures/albedo.png", "texture-bytes");
+    project.write("materials/linked.arcmat", R"({"version":3,"textures":{"baseColor":"textures/albedo.png"}})");
+    asset_fixture fixture(project, 1);
+    const auto texture = fixture.manager.find("assets/textures/albedo.png");
+    const auto material = fixture.manager.find("assets/materials/linked.arcmat");
+    REQUIRE(texture);
+    REQUIRE(material);
+
+    std::binary_semaphore io_entered{0};
+    std::binary_semaphore release_io{0};
+    const auto blocker =
+        fixture.jobs.submit({.name = "hold import reads", .affinity = arc::jobs::job_affinity::io_thread},
+                            [&]
+                            {
+                                io_entered.release();
+                                release_io.acquire();
+                            });
+    io_entered.acquire();
+    const auto wait_importing = [&](asset_guid guid)
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (fixture.manager.find(guid)->state != asset_state::importing)
+        {
+            if (std::chrono::steady_clock::now() >= deadline) return false;
+            std::this_thread::yield();
+        }
+        return true;
+    };
+    const auto texture_job = fixture.manager.reimport(texture->guid);
+    const bool texture_entered = wait_importing(texture->guid);
+    const auto material_job = fixture.manager.reimport(material->guid);
+    // The only general worker is inside texture's I/O wait. Entering material
+    // proves it cooperatively nested the dependent on that worker's stack.
+    const bool material_entered = wait_importing(material->guid);
+    release_io.release();
+    blocker.wait();
+    REQUIRE(texture_entered);
+    REQUIRE(material_entered);
+    material_job.wait();
+    texture_job.wait();
+    CHECK(fixture.manager.find(texture->guid)->state == asset_state::ready);
+    CHECK(fixture.manager.find(material->guid)->state == asset_state::ready);
+    CHECK(fixture.manager.dependencies(material->guid) == std::vector<asset_guid>{texture->guid});
+    fixture.manager.on_shutdown(fixture.context);
+}
+
+TEST_CASE("cold imported dependency cycles fail before publication without hanging")
+{
+    using namespace arc::assets;
+    temporary_project project;
+    project.write(
+        "a.arcmatfn",
+        R"({"kind":"materialFunction","version":1,"graph":{"version":1,"nodes":[{"id":"call","type":"functionCall","values":{"path":"b.arcmatfn"}}],"connections":[]}})");
+    project.write(
+        "b.arcmatfn",
+        R"({"kind":"materialFunction","version":1,"graph":{"version":1,"nodes":[{"id":"call","type":"functionCall","values":{"path":"a.arcmatfn"}}],"connections":[]}})");
+    asset_fixture fixture(project, 1);
+    const auto a = fixture.manager.find("assets/a.arcmatfn");
+    const auto b = fixture.manager.find("assets/b.arcmatfn");
+    REQUIRE(a);
+    REQUIRE(b);
+    fixture.manager.reimport(a->guid).wait();
+    CHECK(fixture.manager.find(a->guid)->state == asset_state::failed);
+    CHECK(fixture.manager.find(b->guid)->state == asset_state::failed);
+    CHECK_FALSE(fixture.manager.find(a->guid)->has_last_good);
+    CHECK_FALSE(fixture.manager.find(b->guid)->has_last_good);
 }
 
 TEST_CASE("asset handles pins cancellation and pressure eviction preserve residency contracts")

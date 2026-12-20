@@ -403,7 +403,7 @@ bool asset_manager::mark_stale(asset_guid guid, std::string reason)
 jobs::job_handle asset_manager::reimport(asset_guid guid, asset_streaming_priority priority,
                                          jobs::cancellation_token cancellation)
 {
-    return implementation_->ensure_import(guid, priority, cancellation);
+    return implementation_->ensure_import(guid, priority, cancellation, asset_residency::cpu, true);
 }
 
 bool asset_manager::cancel_import(asset_guid guid)

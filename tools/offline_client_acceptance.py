@@ -18,6 +18,7 @@ import tempfile
 
 from d3_shipping_acceptance import command
 from verify_relocated_package import SmokeFailure, smoke, verify_distribution
+from offline_visual_fixture import prepare_visual_fixture
 
 
 def sdk_identity(sdk: Path, configuration: str) -> dict:
@@ -142,18 +143,17 @@ def run(args: argparse.Namespace) -> None:
                                   "--parallel", "2"],
                 root, artifacts)
         version = verify_editor_module(build / f"arc-modules-{args.configuration}.json", args.configuration)
+        scene = project / "Content" / "Scenes" / "Startup.arcscene"
+        visual = prepare_visual_fixture(project)
+        author = build / "offline-author" / args.configuration / "OfflineFixtureAuthor.exe"
+        command("offline-author", [str(author), str(scene), str(visual)] +
+                (["--visual-only"] if args.editor_host else []), root, artifacts)
         if args.editor_host:
             modules = json.loads((build / f"arc-modules-{args.configuration}.json").read_text(encoding="utf-8"))
             output = command("offline-editor-play", [str(args.editor_host.resolve()), str(project), project_guid,
-                              identity["engineVersion"], modules["modules"][0]["path"]], root, artifacts)
+                              identity["engineVersion"], modules["modules"][0]["path"]], root, artifacts, args.timeout)
             if output.count("ARC offline editor value 63") != 2:
                 raise SmokeFailure("Editor Play did not report the actual value 63 on both sessions")
-        else:
-            # Shipping CI has no editor host. Use installed SDK persistence to
-            # author the same fixture, including its document integrity seal.
-            scene = project / "Content" / "Scenes" / "Startup.arcscene"
-            author = build / "offline-author" / args.configuration / "OfflineFixtureAuthor.exe"
-            command("offline-author", [str(author), str(scene)], root, artifacts)
         command("offline-cook", [str(cooker), "cook", "--project", str(project), "--profile", profile,
                                  "--output", str(cooked)], root, artifacts)
         manifest = cooked / f"{profile}.arccookmanifest"
@@ -177,11 +177,15 @@ def run(args: argparse.Namespace) -> None:
         if args.render:
             smoke(release, None, args.timeout, ["--ci-scene-smoke"], artifacts / "rendered",
                   expected_output="ARC packaged client scene smoke passed", expected_configuration=args.configuration)
+            report = json.loads((artifacts / "rendered" / "captures" / "result.json").read_text(encoding="utf-8"))
+            if not report.get("importedMaterialInstanceVerified"):
+                raise SmokeFailure("GPU smoke did not verify the imported textured material instance")
         shutil.copyfile(release / "arc-distribution.json", artifacts / "arc-distribution.json")
         (artifacts / "result.json").write_text(json.dumps({
-            "status": "passed", "tasks": ["LOCAL-1", "LOCAL-2"], "sdk": identity,
+            "status": "passed", "tasks": ["LOCAL-1", "LOCAL-2"] + (["GFX-1"] if args.render else []), "sdk": identity,
             "projectGuid": project_guid, "fixtureDataVersion": version,
             "editorModule": "loaded", "client": "relocated-fixed-step", "renderedFramesVerified": args.render,
+            "importedMaterialInstanceVerified": args.render,
             "inspectorSaveReopenAndPlayVerified": bool(args.editor_host), "authoredValue": 73, "runtimeValue": 63,
         }, indent=2) + "\n", encoding="utf-8")
 

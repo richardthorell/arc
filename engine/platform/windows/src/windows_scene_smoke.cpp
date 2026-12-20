@@ -6,14 +6,29 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <fstream>
 
 namespace arc::platform::windows
 {
-std::string windows_scene_smoke::start(windows_vulkan_presenter& presenter, project::packaged_runtime_session& session)
+std::string windows_scene_smoke::start(windows_vulkan_presenter& presenter, project::packaged_runtime_session& session,
+                                       bool first_frame_only)
 {
     if (session.scenes().size() != 1) return "Scene smoke requires one startup scene";
+    first_frame_only_ = first_frame_only;
+    for (const auto& binding : session.scenes().front().render_bindings)
+    {
+        if (!observed_entity_.valid()) observed_entity_ = binding.entity;
+        if (!binding.procedural_primitive && binding.source.resolved() &&
+            binding.material.expected_type == assets::asset_types::material_instance)
+        {
+            observed_entity_ = binding.entity;
+            imported_instance_ = true;
+            break;
+        }
+    }
+    if (!observed_entity_.valid()) return "Scene smoke has no bound mesh";
     const auto length = GetEnvironmentVariableW(L"ARC_CI_SMOKE_CAPTURE_DIR", nullptr, 0);
     if (length <= 1 || length > 32768) return "Scene smoke requires ARC_CI_SMOKE_CAPTURE_DIR";
     std::wstring path(length, L'\0');
@@ -31,6 +46,7 @@ std::string windows_scene_smoke::start(windows_vulkan_presenter& presenter, proj
 std::string windows_scene_smoke::after_present(void* native_window, windows_vulkan_presenter& presenter,
                                                project::packaged_runtime_session& session)
 {
+    if (first_frame_only_ && first_frame_written_) return {};
     if (++frames_ > 240) return "Timed out waiting for packaged GPU frame capture";
     const auto captured = presenter.capture();
     if (!captured.available || captured.capture_id != capture_id_) return {};
@@ -43,7 +59,9 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
     if ((color->format != render::render_capture_format::rgba8_unorm &&
          color->format != render::render_capture_format::bgra8_unorm) ||
         color->data.size() != static_cast<std::size_t>(color->width) * color->height * 4 ||
-        objects->format != render::render_capture_format::r32_uint || objects->data.size() % 4 != 0)
+        objects->format != render::render_capture_format::r32_uint || objects->width == 0 || objects->height == 0 ||
+        objects->width != color->width || objects->height != color->height ||
+        objects->data.size() != static_cast<std::size_t>(objects->width) * objects->height * 4)
         return "Capture has an unsupported pixel layout";
     std::size_t geometry_pixels{};
     for (std::size_t offset = 0; offset < objects->data.size(); offset += 4)
@@ -81,6 +99,54 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
     const auto old_id = session.scenes().front().world;
     auto* world = runtime->worlds().find(old_id);
     if (!world || runtime->worlds().size() != 1) return "Scene smoke lost its active world";
+    ecs::entity observed{};
+    for (const auto entity : world->entities().entities())
+    {
+        const auto* persistent = world->entities().try_get<ecs::persistent_id_component>(entity);
+        if (persistent && persistent->value == observed_entity_) observed = entity;
+    }
+    auto* transform = world->entities().try_get<scene::transform_component>(observed);
+    if (!transform) return "Scene smoke lost the observed mesh transform";
+    const render::render_object_id object{observed.index, observed.generation};
+    const auto mapping = std::find_if(captured.objects.begin(), captured.objects.end(),
+                                      [object](const auto& value) { return value.object == object; });
+    if (mapping == captured.objects.end()) return "Observed mesh is absent from the frame capture";
+    std::size_t observed_pixels{};
+    std::uint64_t sum_x{}, sum_y{};
+    std::array<bool, 64> colors{};
+    for (std::size_t offset = 0; offset < objects->data.size(); offset += 4)
+    {
+        std::uint32_t id{};
+        std::memcpy(&id, objects->data.data() + offset, sizeof(id));
+        if (id != mapping->encoded_id) continue;
+        ++observed_pixels;
+        sum_x += (offset / 4) % objects->width;
+        sum_y += (offset / 4) / objects->width;
+        if (color->width == objects->width && color->height == objects->height)
+        {
+            const auto a = std::to_integer<unsigned>(color->data[offset]) / 64;
+            const auto b = std::to_integer<unsigned>(color->data[offset + 1]) / 64;
+            const auto c = std::to_integer<unsigned>(color->data[offset + 2]) / 64;
+            colors[a * 16 + b * 4 + c] = true;
+        }
+    }
+    if (observed_pixels < 32) return "Observed mesh has no visible geometry";
+    if (imported_instance_ && std::count(colors.begin(), colors.end(), true) < 2)
+        return "Imported material instance has no visible color variation";
+    if (capture_id_ == 1)
+    {
+        if (captured.frame_index != 1) return "Scene smoke missed the first presented frame";
+        std::ofstream report(directory_ / "first-frame.json");
+        report << "{\"frameIndex\":" << captured.frame_index << ",\"geometryPixels\":" << observed_pixels
+               << ",\"centroid\":[" << static_cast<double>(sum_x) / observed_pixels << ','
+               << static_cast<double>(sum_y) / observed_pixels << "],\"position\":[" << transform->position[0] << ','
+               << transform->position[1] << ',' << transform->position[2]
+               << "],\"importedMaterialInstanceVerified\":" << (imported_instance_ ? "true" : "false") << "}\n";
+        report.close();
+        if (!report) return "Cannot write first-frame evidence";
+        first_frame_written_ = true;
+        if (first_frame_only_) return {};
+    }
     if (capture_id_ == 1)
     {
         // The automated client must keep progressing when another desktop app
@@ -90,18 +156,8 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
             return "Automated scene smoke suspended after focus loss";
         first_pixels_ = color->data;
         first_objects_ = objects->data;
-        bool moved{};
-        for (const auto entity : world->entities().entities())
-            if (world->entities().has<scene::mesh_renderer_component>(entity))
-            {
-                auto* transform = world->entities().try_get<scene::transform_component>(entity);
-                if (!transform) continue;
-                transform->position[1] += 1.0f;
-                transform->dirty = true;
-                moved = true;
-                break;
-            }
-        if (!moved) return "Scene smoke has no movable mesh";
+        transform->position[1] += 1.0f;
+        transform->dirty = true;
     }
     else if (capture_id_ == 2)
     {
@@ -142,6 +198,7 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
         report << "{\"renderedFramesVerified\":true,\"sceneRestarts\":" << restarts_
                << ",\"transformChangedPixels\":true,\"backgroundFocusLossVerified\":true"
                << ",\"resizeMinimizeRestoreVerified\":true,\"geometryPixels\":" << geometry_pixels
+               << ",\"importedMaterialInstanceVerified\":" << (imported_instance_ ? "true" : "false")
                << ",\"resourceCountsVerified\":" << (initial_resources_.enabled ? "true" : "false")
                << ",\"materialCount\":" << resources.material_table_entries
                << ",\"textureCount\":" << resources.texture_table_entries

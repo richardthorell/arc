@@ -48,13 +48,16 @@ const guidPattern = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/iu;
 const hashPattern = /^[a-f\d]{64}$/u;
 const sceneAssetType = 'a7ca55e7-0000-0001-0000-000000000001';
 const maxManifestBytes = 16 * 1024 * 1024;
-const cookResult = z.object({
-  event: z.literal('cook.complete'),
-  variants: z
-    .array(z.object({ family: z.string().min(1), manifest: z.string().min(1) }))
-    .min(1)
-    .max(16),
-});
+const cookResult = z.union([
+  z.object({
+    event: z.literal('cook.complete'),
+    variants: z
+      .array(z.object({ family: z.string().min(1), manifest: z.string().min(1) }))
+      .min(1)
+      .max(16),
+  }),
+  z.object({ event: z.literal('cook.complete'), manifest: z.string().min(1) }),
+]);
 const packageResult = z.object({ event: z.literal('package.complete'), manifest: z.string().min(1) });
 const manifestSchema = z.object({
   buildId: z.string().min(1),
@@ -65,6 +68,7 @@ const manifestSchema = z.object({
     architecture: z.string(),
     renderer: z.string(),
     configuration: z.literal('development'),
+    textures: z.string().regex(/^[a-z0-9_-]{1,32}$/u),
   }),
 });
 
@@ -98,7 +102,7 @@ function parseCompletion<T>(text: string, schema: z.ZodSchema<T>): T {
   return records[0];
 }
 
-function readManifest(file: string, input: LivePlayCookInput, sceneAssetGuid: string): string {
+function readManifest(file: string, input: LivePlayCookInput, sceneAssetGuid: string) {
   const stat = fs.statSync(file);
   if (stat.size === 0 || stat.size > maxManifestBytes) throw new Error('Cook manifest metadata is empty or oversized');
   const manifest = manifestSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')));
@@ -110,7 +114,7 @@ function readManifest(file: string, input: LivePlayCookInput, sceneAssetGuid: st
     !manifest.roots.some((guid) => guid.toLowerCase() === sceneAssetGuid.toLowerCase())
   )
     throw new Error('Cooked scene manifest does not match the target or registered scene asset');
-  return manifest.buildId;
+  return manifest;
 }
 
 /** Resolution is from the native autosave's exact source path, not scene.id. */
@@ -209,16 +213,32 @@ export async function prepareLivePlayCookedStaging(
     });
     assertCurrent();
     const completed = parseCompletion(cookText, cookResult);
+    // Native cook emits a single manifest for one texture family, and a
+    // variants array only for multi-family targets. Read the family from the
+    // validated manifest instead of guessing it from profile order.
+    const completedVariants =
+      'variants' in completed
+        ? completed.variants
+        : [
+            {
+              manifest: completed.manifest,
+              family: readManifest(validatedFile(cookDirectory, completed.manifest), input, sceneAssetGuid).target
+                .textures,
+            },
+          ];
     const variants: LivePlayCookedVariant[] = [];
     const seen = new Set<string>();
-    for (const variant of completed.variants) {
+    for (const variant of completedVariants) {
       assertCurrent();
       const family = variant.family.toLowerCase();
       if (!/^[a-z0-9_-]{1,32}$/u.test(family) || seen.has(family))
         throw new Error('Cooker produced invalid or duplicate texture variants');
       seen.add(family);
       const manifest = validatedFile(cookDirectory, variant.manifest);
-      const cookManifestBuildId = readManifest(manifest, input, sceneAssetGuid);
+      const cookedManifest = readManifest(manifest, input, sceneAssetGuid);
+      if (cookedManifest.target.textures !== family)
+        throw new Error('Cooked manifest texture family does not match its variant');
+      const cookManifestBuildId = cookedManifest.buildId;
       await run({
         executable: cooker,
         args: ['verify', '--project', descriptor, '--manifest', manifest],
@@ -239,7 +259,8 @@ export async function prepareLivePlayCookedStaging(
       assertCurrent();
       const packaged = parseCompletion(packedText, packageResult);
       const packagedManifest = validatedFile(packageDirectory, packaged.manifest);
-      if (readManifest(packagedManifest, input, sceneAssetGuid) !== cookManifestBuildId)
+      const packedManifest = readManifest(packagedManifest, input, sceneAssetGuid);
+      if (packedManifest.buildId !== cookManifestBuildId || packedManifest.target.textures !== family)
         throw new Error('Packaged scene manifest has a mismatched cooked build identity');
       await run({
         executable: cooker,

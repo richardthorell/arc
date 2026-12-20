@@ -90,7 +90,7 @@ function fixture() {
         JSON.stringify({
           buildId: 'cook-build',
           roots: [assetGuid],
-          target: { name: input.profile, ...input.target, configuration: 'development' },
+          target: { name: input.profile, ...input.target, configuration: 'development', textures: 'bc' },
         }),
       );
       return JSON.stringify({ event: 'cook.complete', variants: [{ family: 'bc', manifest: variant }] });
@@ -108,6 +108,34 @@ function fixture() {
 }
 
 describe('Live Play private cooked scene staging', () => {
+  it('accepts the native single-family completion and reads its family from the manifest', async () => {
+    const t = fixture();
+    const run = async (request: WorkflowProcessRequest) => {
+      const response = await t.run(request);
+      if (request.args[0] !== 'cook') return response;
+      return JSON.stringify({ event: 'cook.complete', manifest: JSON.parse(response).variants[0].manifest });
+    };
+    const result = await prepareLivePlayCookedStaging(t.input, run);
+    expect(result.variants.map((variant) => variant.family)).toEqual(['bc']);
+  });
+
+  it.each(['cook', 'package'])('rejects a mismatched %s texture family before publication', async (stage) => {
+    const t = fixture();
+    const run = async (request: WorkflowProcessRequest) => {
+      const response = await t.run(request);
+      if (request.args[0] === stage) {
+        const record = JSON.parse(response);
+        const file = stage === 'cook' ? record.variants[0].manifest : record.manifest;
+        const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+        manifest.target.textures = 'astc';
+        fs.writeFileSync(file, JSON.stringify(manifest));
+      }
+      return response;
+    };
+    await expect(prepareLivePlayCookedStaging(t.input, run)).rejects.toThrow(/texture family|mismatched cooked/);
+    expect(fs.readdirSync(t.privateRoot)).toEqual(['initial-scene.arcscene']);
+  });
+
   it('binds source scene to its separate registered asset GUID', () => {
     const t = fixture();
     expect(resolveLivePlaySceneAsset(t.input)).toBe(assetGuid);
