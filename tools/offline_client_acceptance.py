@@ -174,18 +174,23 @@ def run(args: argparse.Namespace) -> None:
             raise SmokeFailure("Relocated client did not execute the shared project code")
         if stdout.count("ARC offline client value 63") != 1:
             raise SmokeFailure("Relocated client did not execute the project fixed-step system exactly once")
+        if stdout.count("ARC offline runtime camera verified") != 1:
+            raise SmokeFailure("Relocated client did not validate the public runtime camera API")
         if args.render:
             smoke(release, None, args.timeout, ["--ci-scene-smoke"], artifacts / "rendered",
                   expected_output="ARC packaged client scene smoke passed", expected_configuration=args.configuration)
             report = json.loads((artifacts / "rendered" / "captures" / "result.json").read_text(encoding="utf-8"))
             if not report.get("importedMaterialInstanceVerified"):
                 raise SmokeFailure("GPU smoke did not verify the imported textured material instance")
+            if not report.get("cameraProjectionVerified"):
+                raise SmokeFailure("GPU smoke did not match public projection to rendered object pixels")
         shutil.copyfile(release / "arc-distribution.json", artifacts / "arc-distribution.json")
         (artifacts / "result.json").write_text(json.dumps({
-            "status": "passed", "tasks": ["LOCAL-1", "LOCAL-2"] + (["GFX-1"] if args.render else []), "sdk": identity,
+            "status": "passed", "tasks": ["LOCAL-1", "LOCAL-2"] + (["GFX-1", "GFX-2"] if args.render else []), "sdk": identity,
             "projectGuid": project_guid, "fixtureDataVersion": version,
             "editorModule": "loaded", "client": "relocated-fixed-step", "renderedFramesVerified": args.render,
             "importedMaterialInstanceVerified": args.render,
+            "runtimeCameraApiVerified": True, "cameraProjectionPixelsVerified": args.render,
             "inspectorSaveReopenAndPlayVerified": bool(args.editor_host), "authoredValue": 73, "runtimeValue": 63,
         }, indent=2) + "\n", encoding="utf-8")
 
