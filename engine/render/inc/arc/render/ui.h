@@ -88,7 +88,7 @@ struct font_atlas
               math::vector4f color = {1, 1, 1, 1}, float scale = 1) const;
 };
 
-struct font_atlas_result
+struct [[nodiscard]] font_atlas_result
 {
     font_atlas atlas;
     std::string error;

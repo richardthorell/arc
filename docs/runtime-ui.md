@@ -3,6 +3,8 @@
 Include `<arc/render/ui.h>` for drawing and fonts, and
 `<arc/scene/ui_canvas.h>` to submit a canvas through normal scene extraction.
 These APIs are available from the installed SDK and run without Electron.
+Canvas extraction currently requires a valid active scene camera, including
+for canvases that only contain screen-space drawing.
 
 ARC uses **FreeType 2.14.3**, pinned in `third_party/freetype`, to rasterize
 project-supplied font bytes. ARC builds the atlas, clips and batches quads,
