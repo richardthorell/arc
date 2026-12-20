@@ -161,7 +161,10 @@ Fresh imports also exercise asset dependency publication. An import waiting for
 I/O can execute another import cooperatively; blocking the nested import on its
 outer dependency caused shutdown to hang. Publication now uses a child job with
 explicit prerequisites, and pending dependency edges reject cold import cycles.
-Regression tests cover both the single-worker interleaving and a dependency cycle.
+Ready resident dependencies are reused, so another dependent cannot restart them
+between prerequisite completion and publication. Stale sources and explicit
+reimport requests still produce new generations. Regression tests cover reuse,
+source refresh, the single-worker interleaving and a dependency cycle.
 
 The native swapchain keeps its frame fence signaled through command recording,
 then resets it immediately before submission. Lazy graph resource initialization

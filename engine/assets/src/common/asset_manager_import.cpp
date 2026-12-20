@@ -43,7 +43,7 @@ void asset_manager::implementation::mark_reverse_stale(asset_guid guid, std::str
 
 jobs::job_handle asset_manager::implementation::ensure_import(asset_guid guid, asset_streaming_priority priority,
                                                               jobs::cancellation_token cancellation,
-                                                              asset_residency requested_residency)
+                                                              asset_residency requested_residency, bool force)
 {
     std::unique_lock lock(mutex);
     const auto found = records.find(guid);
@@ -51,6 +51,12 @@ jobs::job_handle asset_manager::implementation::ensure_import(asset_guid guid, a
     record& value = found->second;
     value.requested_residency = std::max(value.requested_residency, requested_residency);
     if (value.active_import.valid() && !value.active_import.ready()) return value.active_import;
+    // Shared prerequisites must not restart a completed generation while another
+    // dependent is waiting to publish it. Stale or evicted assets still import;
+    // explicit reimport requests bypass this reuse check.
+    if (!force && value.snapshot.state == asset_state::ready && value.snapshot.residency >= requested_residency &&
+        value.slot->payload.load(std::memory_order_acquire))
+        return {};
 
     const auto importer_found = importers.find(value.snapshot.importer);
     if (importer_found == importers.end())

@@ -101,6 +101,6 @@ struct asset_manager::implementation
     void mark_reverse_stale(asset_guid guid, std::string_view reason);
     jobs::job_handle ensure_import(asset_guid guid, asset_streaming_priority priority,
                                    jobs::cancellation_token cancellation,
-                                   asset_residency requested_residency = asset_residency::cpu);
+                                   asset_residency requested_residency = asset_residency::cpu, bool force = false);
 };
 } // namespace arc::assets

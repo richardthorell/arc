@@ -502,6 +502,44 @@ TEST_CASE("material dependencies honor the configured project asset root")
     REQUIRE(fixture.manager.reverse_dependencies(texture->guid) == std::vector<asset_guid>{material->guid});
 }
 
+TEST_CASE("dependent imports reuse current generations and refresh stale prerequisites")
+{
+    using namespace arc::assets;
+    temporary_project project;
+    project.write("textures/albedo.png", "texture-bytes");
+    project.write("materials/first.arcmat", R"({"version":3,"textures":{"baseColor":"textures/albedo.png"}})");
+    project.write("materials/second.arcmat", R"({"version":3,"textures":{"baseColor":"textures/albedo.png"}})");
+    asset_fixture fixture(project);
+    const auto texture = fixture.manager.find("assets/textures/albedo.png");
+    const auto first = fixture.manager.find("assets/materials/first.arcmat");
+    const auto second = fixture.manager.find("assets/materials/second.arcmat");
+    REQUIRE(texture);
+    REQUIRE(first);
+    REQUIRE(second);
+
+    fixture.manager.reimport(first->guid).wait();
+    REQUIRE(fixture.manager.find(first->guid)->state == asset_state::ready);
+    const auto original_generation = fixture.manager.find(texture->guid)->generation;
+    REQUIRE(original_generation > 0);
+    fixture.manager.reimport(second->guid).wait();
+    REQUIRE(fixture.manager.find(second->guid)->state == asset_state::ready);
+    CHECK(fixture.manager.find(texture->guid)->generation == original_generation);
+
+    project.write("textures/albedo.png", "changed-texture-bytes");
+    REQUIRE(fixture.manager.scan().updated > 0);
+    REQUIRE(fixture.manager.find(texture->guid)->state == asset_state::stale);
+    fixture.manager.reimport(first->guid).wait();
+    REQUIRE(fixture.manager.find(first->guid)->state == asset_state::ready);
+    REQUIRE(fixture.manager.find(texture->guid)->generation == original_generation + 1);
+    fixture.manager.reimport(second->guid).wait();
+    REQUIRE(fixture.manager.find(second->guid)->state == asset_state::ready);
+    CHECK(fixture.manager.find(texture->guid)->generation == original_generation + 1);
+
+    // An explicit reimport still starts a fresh generation of the requested asset.
+    fixture.manager.reimport(texture->guid).wait();
+    CHECK(fixture.manager.find(texture->guid)->generation == original_generation + 2);
+}
+
 TEST_CASE("cold dependent imports publish without blocking a cooperatively nested import")
 {
     using namespace arc::assets;
