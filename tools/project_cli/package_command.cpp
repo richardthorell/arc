@@ -199,6 +199,9 @@ int handle_package_command(const std::vector<std::string>& args, bool json_outpu
     {
         explicit_libraries = build_inputs->libraries;
         plugins = build_inputs->plugins;
+        for (const auto& notice : build_inputs->notices)
+            files.push_back(
+                {.source = notice, .destination = "Notices/" + notice.filename().generic_string(), .kind = "metadata"});
         for (const auto& library : explicit_libraries)
             search_directories.push_back(library.parent_path());
     }

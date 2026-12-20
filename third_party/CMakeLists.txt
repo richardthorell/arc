@@ -18,6 +18,8 @@ option(ARC_USE_SYSTEM_SQLITE "Use a system-provided SQLite package" OFF)
 option(ARC_USE_SYSTEM_MESHOPTIMIZER "Use a system-provided meshoptimizer package" OFF)
 option(ARC_USE_SYSTEM_PNG "Use a system-provided libpng package" OFF)
 
+add_subdirectory(freetype)
+
 if(ARC_BUILD_EDITOR)
     add_library(arc-third-party-png INTERFACE)
     if(NOT TARGET arc::third-party-png)

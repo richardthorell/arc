@@ -1258,9 +1258,18 @@ struct render_texture_streaming_profile
 /**
  * @brief Backend frame profile data exposed to tools such as the editor profiler.
  */
+struct render_ui_profile
+{
+    std::uint32_t draw_calls{};
+    std::uint32_t vertices{};
+    std::uint32_t resident_images{};
+    bool failed{};
+};
+
 struct render_backend_frame_profile
 {
     std::uint64_t frame_index{};
+    render_ui_profile ui;
     std::vector<render_pass_timing> pass_timings;
     std::string summary;
     compiled_render_graph graph;

@@ -6,6 +6,7 @@ arc_add_module(
 )
 
 target_link_libraries(arc-render PRIVATE "$<BUILD_INTERFACE:arc-third-party-json>")
+target_link_libraries(arc-render PRIVATE arc-third-party-freetype)
 
 if(NOT TARGET arc-third-party-tinyexr)
     add_subdirectory(

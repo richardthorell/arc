@@ -46,12 +46,15 @@ std::optional<runtime_build_inputs> load_runtime_build_inputs(const std::filesys
         };
         runtime_build_inputs result;
         result.executable = file(document.at("executable"));
-        for (const auto* field : {"libraries", "plugins"})
+        for (const auto* field : {"libraries", "plugins", "notices"})
         {
+            if (std::string_view(field) == "notices" && !document.contains(field)) continue;
             const auto& records = document.at(field);
             if (!records.is_array() || records.size() > 256)
                 throw std::runtime_error("Runtime dependency inventory exceeds bounds or is not an array");
-            auto& output = std::string_view(field) == "libraries" ? result.libraries : result.plugins;
+            auto& output = std::string_view(field) == "libraries" ? result.libraries
+                           : std::string_view(field) == "plugins" ? result.plugins
+                                                                  : result.notices;
             for (const auto& record : records)
                 output.push_back(file(record));
         }

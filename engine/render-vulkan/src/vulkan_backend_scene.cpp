@@ -26,6 +26,8 @@ render_submit_result vulkan_render_backend::submit(const render_frame_packet& pa
     frame_area_lights_.clear();
     frame_debug_overlay_lines_.clear();
     frame_debug_overlay_triangles_.clear();
+    frame_ui_.clear();
+    last_profile_.ui = {};
     frame_environment_ = {};
     pending_debug_markers_.clear();
     for (const auto& event : packet.events)
@@ -117,6 +119,7 @@ render_submit_result vulkan_render_backend::submit(const render_frame_packet& pa
             pending_debug_markers_.push_back(marker->label);
     }
     synchronize_water_simulations(packet.frame_index);
+    if (!prepare_ui_images()) upload_batch_failed_ = true;
     if (virtual_geometry_tables_dirty_ && !rebuild_virtual_geometry_tables()) upload_batch_failed_ = true;
     if (!flush_gpu_resource_tables()) upload_batch_failed_ = true;
     if (!flush_upload_batch()) upload_batch_failed_ = true;
@@ -239,6 +242,7 @@ void vulkan_render_backend::append_render_world(const render_world_event& event)
     if (!event.packet) return;
 
     const auto& packet = *event.packet;
+    frame_ui_.append(packet.ui);
     const auto make_draw =
         [&](const gpu_scene_submission& submission, const auto& item, resource_handle mesh, bool selected_for_overlay)
     {

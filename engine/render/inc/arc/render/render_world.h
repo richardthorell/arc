@@ -1,5 +1,7 @@
 #pragma once
 
+#include <arc/render/ui.h>
+
 #include <arc/render/exposure.h>
 #include <arc/render/fluid_surface.h>
 #include <arc/render/events.h>
@@ -497,6 +499,7 @@ struct render_world_packet
     std::vector<render_instance_batch> instance_batches;
     std::vector<indirect_draw_command> indirect_draws;
     debug_overlay_stream debug_overlay;
+    ui_draw_list ui;
     std::uint32_t viewport_width{};
     std::uint32_t viewport_height{};
     std::size_t culled_item_count{};

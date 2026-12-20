@@ -1786,6 +1786,11 @@ void vulkan_render_backend::execute_compiled_graph(VkCommandBuffer command_buffe
 
 void vulkan_render_backend::prepare_frame_gpu_resources()
 {
+    if (!prepare_ui_buffer())
+    {
+        last_profile_.ui.failed = true;
+        arc::diagnostics::warn("render.vulkan", "UI pipeline or vertex upload failed");
+    }
     // Fence feedback must be collected before scheduling the next generation.
     if (resolved_config_.features.virtual_shadow_maps)
     {

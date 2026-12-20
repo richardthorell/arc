@@ -27,6 +27,8 @@ with tempfile.TemporaryDirectory(prefix="arc runtime metadata ") as temporary:
     library = root / "render.dll"
     executable.write_bytes(b"deterministic executable fixture")
     library.write_bytes(b"deterministic library fixture")
+    notice = root / "FreeType.txt"
+    notice.write_text("Third-party attribution fixture", encoding="utf-8")
     source = root / "fixture"
     source.mkdir()
     (source / "CMakeLists.txt").write_text(f'''
@@ -42,7 +44,8 @@ set_target_properties(Game PROPERTIES IMPORTED_LOCATION "{executable.as_posix()}
 add_library(Render SHARED IMPORTED GLOBAL)
 set_target_properties(Render PROPERTIES IMPORTED_LOCATION "{library.as_posix()}")
 arc_register_runtime_output(TARGET Game PROJECT_GUID "{project['guid']}"
- ENGINE_VERSION "{version}" PROFILE windows-x64-vulkan RENDERER vulkan ROLE client LIBRARIES Render)
+ ENGINE_VERSION "{version}" PROFILE windows-x64-vulkan RENDERER vulkan ROLE client LIBRARIES Render
+ NOTICES "{notice.as_posix()}")
 ''', encoding="utf-8")
     build = root / "build"
     run(cmake, "-S", str(source), "-B", str(build), "-DCMAKE_BUILD_TYPE=Shipping")
@@ -59,6 +62,7 @@ arc_register_runtime_output(TARGET Game PROJECT_GUID "{project['guid']}"
     assert recorded_executable.is_absolute()
     assert recorded_executable.samefile(executable), (recorded_executable, executable)
     assert len(data["libraries"]) == 1
+    assert Path(data["notices"][0]["path"]).samefile(notice)
 
     def verify(expected=True):
         result = subprocess.run([tool, "package", "--json", "--project", str(descriptor),
@@ -68,6 +72,10 @@ arc_register_runtime_output(TARGET Game PROJECT_GUID "{project['guid']}"
         assert payload["succeeded"] == expected, payload
         assert (result.returncode == 0) == expected, result
 
+    verify()
+    notice.write_text("Changed attribution fixture", encoding="utf-8")
+    verify(False)
+    notice.write_text("Third-party attribution fixture", encoding="utf-8")
     verify()
     mixed = subprocess.run([tool, "package", "--json", "--project", str(descriptor),
                             "--profile", "windows-x64-vulkan", "--build-manifest", str(manifest),

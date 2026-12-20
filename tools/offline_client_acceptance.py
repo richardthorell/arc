@@ -19,6 +19,7 @@ import tempfile
 from d3_shipping_acceptance import command
 from verify_relocated_package import SmokeFailure, smoke, verify_distribution
 from offline_visual_fixture import prepare_visual_fixture
+from offline_ui_acceptance import verify_ui_captures
 
 
 def sdk_identity(sdk: Path, configuration: str) -> dict:
@@ -165,6 +166,8 @@ def run(args: argparse.Namespace) -> None:
                                     "--runtime-config", str(project / "Config" / "Renderer.json"),
                                     "--cook-manifest", packaged["manifest"], "--output", str(release)], root, artifacts)
         distribution = verify_distribution(release, args.configuration)
+        if not (release / "Notices" / "FreeType.txt").is_file():
+            raise SmokeFailure("Published package is missing FreeType attribution")
         if distribution["role"] != "client" or distribution["target"]["configuration"] != args.configuration:
             raise SmokeFailure("Published package has the wrong client identity")
         smoke(release, None, args.timeout, ["--ci-smoke-step"], artifacts / "relocated",
@@ -178,6 +181,8 @@ def run(args: argparse.Namespace) -> None:
             raise SmokeFailure("Relocated client did not validate the public runtime camera API")
         if stdout.count("ARC offline pointer input verified:") != 1:
             raise SmokeFailure("Relocated client did not validate pointer actions and input ownership")
+        if stdout.count("ARC offline UI verified:") != 1:
+            raise SmokeFailure("Relocated client did not create the runtime UI fixture")
         if args.render:
             smoke(release, None, args.timeout, ["--ci-scene-smoke"], artifacts / "rendered",
                   expected_output="ARC packaged client scene smoke passed", expected_configuration=args.configuration)
@@ -186,14 +191,16 @@ def run(args: argparse.Namespace) -> None:
                 raise SmokeFailure("GPU smoke did not verify the imported textured material instance")
             if not report.get("cameraProjectionVerified"):
                 raise SmokeFailure("GPU smoke did not match public projection to rendered object pixels")
+            verify_ui_captures(artifacts / "rendered" / "captures")
         shutil.copyfile(release / "arc-distribution.json", artifacts / "arc-distribution.json")
         (artifacts / "result.json").write_text(json.dumps({
-            "status": "passed", "tasks": ["LOCAL-1", "LOCAL-2", "INPUT-1"] + (["GFX-1", "GFX-2"] if args.render else []), "sdk": identity,
+            "status": "passed", "tasks": ["LOCAL-1", "LOCAL-2", "INPUT-1"] + (["GFX-1", "GFX-2", "UI-1"] if args.render else []), "sdk": identity,
             "projectGuid": project_guid, "fixtureDataVersion": version,
             "editorModule": "loaded", "client": "relocated-fixed-step", "renderedFramesVerified": args.render,
             "importedMaterialInstanceVerified": args.render,
             "runtimeCameraApiVerified": True, "cameraProjectionPixelsVerified": args.render,
             "pointerActionsAndOwnershipVerified": True,
+            "runtimeUiPixelsAndBatchingVerified": args.render,
             "inspectorSaveReopenAndPlayVerified": bool(args.editor_host), "authoredValue": 73, "runtimeValue": 63,
         }, indent=2) + "\n", encoding="utf-8")
 

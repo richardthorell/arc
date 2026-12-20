@@ -7,6 +7,11 @@ namespace arc::render::vulkan::backend_detail
 {
 void vulkan_render_backend::destroy_mesh_pipeline() noexcept
 {
+    if (ui_pipeline_ != VK_NULL_HANDLE)
+    {
+        vkDestroyPipeline(device_, ui_pipeline_, nullptr);
+        ui_pipeline_ = VK_NULL_HANDLE;
+    }
     const auto destroy_debug_pipeline = [&](VkPipeline& pipeline)
     {
         if (pipeline == VK_NULL_HANDLE) return;

@@ -40,6 +40,10 @@ public:
     {
         return renderer_ ? renderer_->last_frame_profile().gpu_scene : render::render_gpu_scene_profile{};
     }
+    [[nodiscard]] render::render_ui_profile ui_profile() const
+    {
+        return renderer_ ? renderer_->backend()->last_frame_profile().ui : render::render_ui_profile{};
+    }
 
     project::project_status prepare(framework::runtime_world_id previous, framework::runtime_world& next,
                                     const project::packaged_scene_payload& scene) override;
