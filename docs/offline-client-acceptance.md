@@ -200,8 +200,8 @@ pointer events through `framework::runtime`, constructs a world ray in a fixed
 gameplay system and selects the object with a conservative bounds query. The
 fixture supplies the generated box's known bounds during scene setup, before
 graphics resource creation. A second click misses the selectable object and
-returns the expected ground-plane
-position. The camera viewport has an offset and DPI scale 2.
+returns the expected ground-plane position. The camera viewport has an offset
+and DPI scale 2.
 
 The driver checks zero-tick frames, multiple catch-up ticks, two complete clicks
 between ticks, pending-action cancellation on focus loss, held-state reset,
@@ -215,6 +215,12 @@ pointer automation or rendered UI. No private host IPC or renderer objects are
 used. Framework tests additionally cover phase/world fan-out, presentation
 delivery, repeat/release ownership, scoped callback rollback and shutdown.
 See [runtime input](runtime-input.md) for the routing and coordinate contracts.
+
+The Windows RelWithDebInfo acceptance passed against clean SDK commit
+`2d750f3c`, including Inspector/save/reopen, two Play sessions, relocated CPU
+input checks and twelve Vulkan scene restarts with stable resource counts and
+resize/minimize/restore. Local evidence is under
+`out/build/offline-input-2d750f3c/`; the final standard build passed all 981 CTests.
 
 ## Evidence limits and next work
 
