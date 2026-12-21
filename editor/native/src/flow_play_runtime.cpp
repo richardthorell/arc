@@ -386,6 +386,12 @@ private:
                 case ecs::simulation_input_kind::focus:
                     if (command.value <= 0.0f) input_.release_all();
                     break;
+                case ecs::simulation_input_kind::pointer_cancel:
+                    for (const auto button :
+                         {input::mouse_button::left, input::mouse_button::right, input::mouse_button::middle,
+                          input::mouse_button::x1, input::mouse_button::x2})
+                        (void)input_.submit_button(mouse_, input::make_mouse_button_control(button), false);
+                    break;
             }
         }
     }

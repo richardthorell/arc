@@ -31,6 +31,10 @@ the client still arrive. Losing capture sends the non-consumable
 pending mouse-button actions and ownership without changing keyboard focus.
 UI should cancel its gesture; fixed gameplay should clear held pointer state.
 Physical polling remains independent of this cancellation.
+The project-module ABI exposes the same command as
+`game_input_kind_v1::pointer_cancel`, appended without changing existing enum
+values or command layout. Flow releases its mapped mouse buttons on cancellation
+while preserving held keyboard actions.
 
 Moving outside the UI cannot leak a consumed click's release into gameplay, and
 moving over UI cannot suppress release of a world-owned control. Ownership

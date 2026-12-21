@@ -83,7 +83,8 @@ enum class game_input_kind_v1 : std::uint8_t
     mouse_button,
     mouse_position,
     mouse_wheel,
-    focus
+    focus,
+    pointer_cancel ///< Clear held pointer state without releasing keyboard input.
 };
 
 /** @brief State transition carried by one sampled gameplay input command. */
