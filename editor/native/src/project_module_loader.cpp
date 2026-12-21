@@ -571,11 +571,14 @@ module_reload_result project_module_loader::load_generation(const std::filesyste
                                                             bool /*is_reload*/)
 {
     const auto next_generation = generation_ + 1;
+    // A module may keep its authored generation unchanged across reloads.
+    // Staged DLL identity must still advance while the prior file is loaded.
+    const auto staging_generation = ++staging_generation_;
     const auto directory = source_path.parent_path() / "HotReload";
     std::error_code filesystem_error;
     std::filesystem::create_directories(directory, filesystem_error);
     std::ostringstream generation_name;
-    generation_name << source_path.stem().string() << '_' << std::setfill('0') << std::setw(4) << next_generation
+    generation_name << source_path.stem().string() << '_' << std::setfill('0') << std::setw(4) << staging_generation
                     << source_path.extension().string();
     auto staged_path = directory / generation_name.str();
     std::filesystem::copy_file(source_path, staged_path, std::filesystem::copy_options::overwrite_existing,

@@ -5,6 +5,11 @@ offline engine milestone. See the [milestone status](offline-milestone-status.md
 for completed areas and remaining work. Multiplayer, dedicated-server and
 dual-role work is deferred.
 
+The same external project also exercises typed data assets, runtime prefab
+instances, public runtime services and static navigation. Their API scope,
+acceptance checks and measurements are documented in
+[offline gameplay acceptance](offline-gameplay-acceptance.md).
+
 ## Installed SDK fixture (LOCAL-1)
 
 `tools/offline_client_acceptance.py` creates a temporary Blank 3D project outside

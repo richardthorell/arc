@@ -240,7 +240,7 @@ def run(args: argparse.Namespace) -> None:
         shutil.copyfile(release / "arc-distribution.json", artifacts / "arc-distribution.json")
         (artifacts / "result.json").write_text(json.dumps({
             "status": "passed", "tasks": ["LOCAL-1", "LOCAL-2", "INPUT-1", "DATA-1", "PLAY-1", "PLAY-3"] + (["GFX-4"] if args.graphics else
-                       (["GFX-1", "GFX-2", "UI-1", "UI-2", "GFX-3"] if args.render else [])), "sdk": identity,
+                       (["GFX-1", "GFX-2", "UI-1", "UI-2", "GFX-3", "PLAY-2"] if args.render else [])), "sdk": identity,
             "projectGuid": project_guid, "fixtureDataVersion": version,
             "editorModule": "loaded", "client": "relocated-fixed-step", "renderedFramesVerified": args.render or args.graphics,
             "importedMaterialInstanceVerified": args.render and not args.graphics,

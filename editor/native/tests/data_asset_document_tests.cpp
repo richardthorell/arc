@@ -123,11 +123,13 @@ TEST_CASE("editor scene roundtrips preserve document data dependencies without r
     owned["ownerEntity"] = arc::ecs::to_string(source.entity_guid);
     owned["ownerComponent"] = arc::ecs::to_string(definition_type);
     owned["ownerField"] = "0000000000000042";
-    json document{{"format", "arc.scene"},
-                  {"formatVersion", arc::persistence::archive_document::current_scene_version},
-                  {"scene", {{"id", "00000000000000010000000000000001"}, {"name", "Definitions"}}},
-                  {"entities", {{{"id", arc::ecs::to_string(source.entity_guid)}, {"components", source.record}}}},
-                  {"dependencies", {dependency, dependency, owned}}};
+    json document{
+        {"format", "arc.scene"},
+        {"formatVersion", arc::persistence::archive_document::current_scene_version},
+        {"scene", {{"id", "00000000000000010000000000000001"}, {"name", "Definitions"}}},
+        {"entities",
+         {{{"id", arc::ecs::to_string(source.entity_guid)}, {"parent", nullptr}, {"components", source.record}}}},
+        {"dependencies", {dependency, dependency, owned}}};
     const auto path = source.root / "Definitions.arcscene";
     REQUIRE(arc::persistence::document_store{0}.save_json(path, document.dump()).succeeded);
     arc::render::renderer renderer;
