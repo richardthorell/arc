@@ -54,3 +54,20 @@ They deliberately retain the existing linear scene traversal so a spatial index
 can be chosen using representative game distributions, query frequency, update
 cost and recorded hardware. They do not establish a frame budget or complete the
 broader physics/navigation roadmap tickets.
+
+The clean `9fdfeee4` SDK run on Windows x64 RelWithDebInfo recorded the following
+totals on an Intel Core i7-6700K (MSVC 19.44.35222.0). No build ran concurrently.
+Each row includes eight full entity updates, 64 radius queries and 64 ray queries;
+query columns exclude the independent reference calculations.
+
+| Entities | Updates, total ms | Radius queries, total ms | Ray queries, total ms |
+|---|---:|---:|---:|
+| 256 | 0.1254 | 3.8673 | 3.5094 |
+| 2,048 | 1.2266 | 31.0856 | 28.0133 |
+| 8,192 | 4.7597 | 130.8530 | 122.5920 |
+
+Routing 64 agents around three blockers took 0.3819 ms in total. They completed
+640 movement ticks with radius 0.5 clearance; the wider-agent corridor query
+reported unreachable. These measurements show the cost of the current linear
+queries and provide a baseline for choosing an index; they are not frame budgets.
+Raw output is in `out/build/offline-gameplay-9fdfeee4-run2/relocated/stdout.txt`.

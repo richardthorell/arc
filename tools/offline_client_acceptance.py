@@ -47,7 +47,7 @@ def prepare_fixture(project: Path, fixture: Path, graphics: bool = False) -> Non
         output.write('''
 target_sources(OfflineFixtureRuntime PRIVATE Source/OfflineFixtureShared/Shared.cpp)
 target_include_directories(OfflineFixtureRuntime PUBLIC Source/OfflineFixtureShared)
-target_link_libraries(OfflineFixtureRuntime PUBLIC ARC::UI ARC::Navigation)
+target_link_libraries(OfflineFixtureRuntime PUBLIC ARC::UI ARC::navigation)
 add_executable(OfflineFixtureAuthor Source/OfflineFixtureShared/AuthorScene.cpp)
 target_link_libraries(OfflineFixtureAuthor PRIVATE OfflineFixtureRuntime)
 set_target_properties(OfflineFixtureAuthor PROPERTIES

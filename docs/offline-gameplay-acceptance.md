@@ -64,8 +64,35 @@ baseline for every parameter edit.
 
 ## Validation
 
-Status: central builds, tests and installed SDK acceptance are pending. Record
-actual results and SDK source provenance before marking the lanes validated.
+Validated on Windows x64/Vulkan RelWithDebInfo using clean SDK commit
+`9fdfeee4793b5a56d19c64cb06351642bc43b910` (MSVC 19.44.35222.0).
+Evidence is retained locally in `out/build/offline-gameplay-9fdfeee4-run2/`.
+The final fixture uses the SDK's existing `ARC::navigation` CMake target.
+
+- Default build and all **1,008 CTest tests** passed. Two cooker checks were
+  rerun successfully after supplying the pinned Slang compiler to CTest.
+- **140 Python tooling tests** and dependency-policy checks passed.
+- The full native editor run exercised **189 cases**. It exposed a malformed
+  test entity and a repeated-reload DLL staging collision; both were fixed.
+  All **39 affected project/Play/dependency cases (478 assertions)** then passed,
+  including stopped and active Play reload; the initial run had passed 187 of
+  189 cases. Staged filenames now advance independently of authored module
+  generation numbers.
+- The installed-SDK external project built, authored Inspector value 37, saved
+  and reopened scene value 73, and reported value 63 in two editor Play sessions.
+  After renaming the definition source it cooked, packaged and loaded value 37
+  by GUID from the relocated client.
+- The CPU bootstrap and **14 rendered sessions** passed the prefab, query,
+  navigation and service checks. Installation/stop counts matched, material
+  instances retired, and all **28 retained UI/interaction captures** passed.
+  The existing renderer restart report retained two materials, two textures and
+  two geometry resources. The tracked prefab stress world stabilized at 89,368
+  resident bytes and returned to zero live entities after 256 cycles.
+
+See [query/navigation measurements](static-navigation-and-queries.md) for the
+recorded CPU baseline. No build ran concurrently with those measurements.
+Cooker checks require Slang 2026.14.1 on `PATH` or through
+`ARC_SLANGC_EXECUTABLE`.
 
 ```powershell
 cmake --preset default
