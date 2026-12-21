@@ -60,6 +60,14 @@ struct scene_query_hit
                                                             const scene_query_filter& filter = {});
 
 /**
+ * Return entities whose conservative world-space bounds intersect a sphere.
+ * Radius must be finite and nonnegative; invalid input returns no entities.
+ * Results follow ECS iteration order and include tangential contacts.
+ */
+[[nodiscard]] std::vector<ecs::entity> overlap_scene_radius(const ecs::world& world, const math::vector3f& center,
+                                                            float radius, const scene_query_filter& filter = {});
+
+/**
  * Sweep a world-space AABB along a direction using conservative bounds.
  * This provides a stable query contract before a physics backend supplies shape sweeps.
  */

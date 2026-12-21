@@ -251,6 +251,36 @@ std::vector<ecs::entity> overlap_scene_bounds(const ecs::world& world, const geo
     return result;
 }
 
+std::vector<ecs::entity> overlap_scene_radius(const ecs::world& world, const math::vector3f& center, float radius,
+                                              const scene_query_filter& filter)
+{
+    std::vector<ecs::entity> result;
+    if (!std::isfinite(radius) || radius < 0.0f) return result;
+    for (std::size_t axis = 0; axis < 3; ++axis)
+        if (!std::isfinite(center[axis])) return result;
+    const double radius_squared = static_cast<double>(radius) * radius;
+    world.view<transform_component, bounds_component>().each(
+        [&](ecs::entity entity, const transform_component& transform, const bounds_component& component_bounds)
+        {
+            if (!queryable(world, entity, filter)) return;
+            const auto bounds = query_world_bounds(component_bounds.local_bounds, transform);
+            double distance_squared = 0;
+            for (std::size_t axis = 0; axis < 3; ++axis)
+            {
+                if (!std::isfinite(bounds.min[axis]) || !std::isfinite(bounds.max[axis]) ||
+                    bounds.min[axis] > bounds.max[axis])
+                    return;
+                const double closest =
+                    std::clamp(static_cast<double>(center[axis]), static_cast<double>(bounds.min[axis]),
+                               static_cast<double>(bounds.max[axis]));
+                const double delta = center[axis] - closest;
+                distance_squared += delta * delta;
+            }
+            if (distance_squared <= radius_squared) result.push_back(entity);
+        });
+    return result;
+}
+
 scene_query_hit sweep_scene_bounds(const ecs::world& world, const geometric::box3f& moving_bounds,
                                    const math::vector3f& direction, float max_distance,
                                    const scene_query_filter& filter) noexcept

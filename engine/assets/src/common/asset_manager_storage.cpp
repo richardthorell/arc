@@ -55,14 +55,16 @@ bool path_within(const std::filesystem::path& root, const std::filesystem::path&
 
 std::optional<asset_guid> authored_asset_guid(const std::filesystem::path& source, asset_type_id type)
 {
-    if (type != asset_types::prefab) return std::nullopt;
+    if (type != asset_types::prefab && type != asset_types::data_asset) return std::nullopt;
     std::ifstream stream(source, std::ios::binary);
     if (!stream) return std::nullopt;
     const auto document = nlohmann::json::parse(stream, nullptr, false);
-    if (!document.is_object() || document.value("format", "") != "arc.prefab" || !document.contains("prefab") ||
-        !document["prefab"].is_object() || !document["prefab"].contains("id") || !document["prefab"]["id"].is_string())
+    const auto metadata = type == asset_types::data_asset ? "data" : "prefab";
+    const auto format = type == asset_types::data_asset ? "arc.data" : "arc.prefab";
+    if (!document.is_object() || document.value("format", "") != format || !document.contains(metadata) ||
+        !document[metadata].is_object() || !document[metadata].contains("id") || !document[metadata]["id"].is_string())
         return std::nullopt;
-    return parse_asset_guid(document["prefab"]["id"].get<std::string>());
+    return parse_asset_guid(document[metadata]["id"].get<std::string>());
 }
 
 bool publish_artifact(const std::filesystem::path& destination, std::span<const std::byte> bytes,
@@ -402,7 +404,8 @@ public:
              .bytes = std::vector<std::byte>(context.source_bytes.begin(), context.source_bytes.end()),
              .residency = asset_residency::derived});
         if (context.metadata.type == asset_types::scene || context.metadata.type == asset_types::prefab ||
-            context.metadata.type == asset_types::material || context.metadata.type == asset_types::material_function ||
+            context.metadata.type == asset_types::data_asset || context.metadata.type == asset_types::material ||
+            context.metadata.type == asset_types::material_function ||
             context.metadata.type == asset_types::material_instance || context.metadata.type == asset_types::sound ||
             context.source_path.extension() == ".gltf")
         {
@@ -428,6 +431,8 @@ std::vector<std::unique_ptr<asset_importer>> default_importers()
                                                             std::vector<std::string>{".arcscene"}));
     result.push_back(std::make_unique<source_blob_importer>(importer_ids::prefab, asset_types::prefab, "ARC Prefab",
                                                             std::vector<std::string>{".arcprefab"}));
+    result.push_back(std::make_unique<source_blob_importer>(importer_ids::data_asset, asset_types::data_asset,
+                                                            "ARC Data", std::vector<std::string>{".arcdata"}));
     result.push_back(std::make_unique<source_blob_importer>(importer_ids::material, asset_types::material,
                                                             "ARC Material", std::vector<std::string>{".arcmat"}));
     result.push_back(std::make_unique<source_blob_importer>(importer_ids::material_function,

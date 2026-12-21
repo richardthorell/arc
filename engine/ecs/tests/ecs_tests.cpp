@@ -4,6 +4,7 @@
 
 #include <array>
 #include <atomic>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -23,6 +24,17 @@ struct velocity
 
 struct hidden
 {
+};
+
+struct prefab_links
+{
+    entity child{};
+    entity sibling{};
+};
+
+struct prefab_resource
+{
+    std::shared_ptr<const std::vector<int>> asset;
 };
 } // namespace arc::ecs::tests
 
@@ -267,6 +279,7 @@ TEST_CASE("System scheduler orders write conflicts and permits commands")
     arc::jobs::job_system jobs(arc::jobs::job_system::single_threaded_config());
     system_scheduler scheduler;
     std::vector<int> order;
+    deferred_entity created;
 
     REQUIRE(scheduler.add({.name = "move",
                            .components = {writes<position>()},
@@ -282,6 +295,7 @@ TEST_CASE("System scheduler orders write conflicts and permits commands")
                                order.push_back(2);
                                REQUIRE(context.read<position>(value)->x == 5.0f);
                                const deferred_entity made = context.commands().create();
+                               created = made;
                                context.commands().add<velocity>(made, velocity{1.0f, 1.0f});
                            }}));
 
@@ -289,6 +303,7 @@ TEST_CASE("System scheduler orders write conflicts and permits commands")
     REQUIRE(result.succeeded());
     REQUIRE(order == std::vector<int>{1, 2});
     REQUIRE(owner.live_count() == 2);
+    REQUIRE(owner.has<velocity>(result.commands.resolve(created)));
 }
 
 TEST_CASE("System scheduler honors forward dependencies and validates declared access")
@@ -400,4 +415,195 @@ TEST_CASE("Templates, prefab overrides, and regions expose stable contracts")
         {.id = region, .name = "Main", .state = world_region_state::loaded, .always_loaded = true}));
     const entity region_entity = owner.create();
     REQUIRE(partition.assign(owner, region_entity, region));
+}
+
+TEST_CASE("Runtime template instances remap references and destroy independent subtrees")
+{
+    const entity_guid root_id{0x505245464142ull, 1};
+    const entity_guid child_id{0x505245464142ull, 2};
+    const entity_guid sibling_id{0x505245464142ull, 3};
+    const auto asset = std::make_shared<const std::vector<int>>(std::initializer_list<int>{3, 5, 8});
+    const std::array references{child_id, sibling_id};
+    const entity_template source =
+        entity_template_builder("Independent")
+            .id(root_id)
+            .component(position{1, 2})
+            .component(prefab_resource{asset})
+            .component_with_references<prefab_links>(references, [](std::span<const entity> values)
+                                                     { return prefab_links{values[0], values[1]}; })
+            .child(entity_template_builder("Child").id(child_id).component(position{3, 4}).build())
+            .child(entity_template_builder("Sibling").id(sibling_id).component(position{5, 6}).build())
+            .build();
+    world owner;
+    const entity parent = owner.create();
+    entity_command_buffer commands;
+    const auto first = source.instantiate_instance(commands, parent);
+    const auto second = source.instantiate_instance(commands, parent);
+    commands.patch<position>(first.root, [](position& value) { value.x = 11; });
+    commands.patch<position>(second.root, [](position& value) { value.x = 22; });
+    const auto spawned = commands.flush(owner);
+    REQUIRE(spawned.succeeded());
+    const entity first_root = spawned.resolve(first.root);
+    const entity second_root = spawned.resolve(second.root);
+    const entity first_child = spawned.resolve(first.find(child_id));
+    const entity second_child = spawned.resolve(second.find(child_id));
+    const auto& read = std::as_const(owner);
+    REQUIRE(read.get<position>(first_root).x == 11);
+    REQUIRE(read.get<position>(second_root).x == 22);
+    REQUIRE(read.get<prefab_links>(first_root).child == first_child);
+    REQUIRE(read.get<prefab_links>(second_root).child == second_child);
+    REQUIRE(read.get<prefab_links>(first_root).sibling == spawned.resolve(first.find(sibling_id)));
+    REQUIRE(first_child != second_child);
+    REQUIRE(read.get<hierarchy_component>(parent).child_count == 2);
+    REQUIRE(read.get<hierarchy_component>(first_child).parent == first_root);
+    REQUIRE(read.get<prefab_resource>(first_root).asset.get() == asset.get());
+    REQUIRE(read.get<prefab_resource>(second_root).asset.get() == asset.get());
+    commands.destroy_hierarchy(first_root);
+    REQUIRE(commands.flush(owner).succeeded());
+    REQUIRE_FALSE(owner.alive(first_root));
+    REQUIRE_FALSE(owner.alive(first_child));
+    REQUIRE(owner.alive(second_root));
+    REQUIRE(owner.alive(second_child));
+    REQUIRE(read.get<hierarchy_component>(parent).first_child == second_root);
+    REQUIRE(read.get<hierarchy_component>(parent).child_count == 1);
+    REQUIRE(read.get<hierarchy_component>(second_root).previous_sibling == entity{});
+    const auto third = source.instantiate_instance(commands, parent);
+    const auto respawned = commands.flush(owner);
+    REQUIRE(respawned.succeeded());
+    REQUIRE(read.get<position>(respawned.resolve(third.root)).x == 1);
+    REQUIRE_FALSE(owner.alive(first_root));
+    commands.patch<position>(first_root, [](position& value) { value.x = 99; });
+    REQUIRE_FALSE(commands.flush(owner).succeeded());
+    commands.destroy_hierarchy(parent);
+    REQUIRE(commands.flush(owner).succeeded());
+    REQUIRE(owner.live_count() == 0);
+    REQUIRE(asset.use_count() == 2); // Caller and immutable template default.
+}
+
+TEST_CASE("Template validation and stale deferred references cannot target a later recording")
+{
+    world owner;
+    entity_command_buffer commands;
+    const entity_guid child_id{0x505245464142ull, 2};
+    const std::array references{child_id};
+    auto invalid = entity_template_builder()
+                       .component_with_references<prefab_links>(references, [](std::span<const entity> values)
+                                                                { return prefab_links{values[0], {}}; })
+                       .build();
+    REQUIRE_THROWS_AS(invalid.instantiate_instance(commands), std::invalid_argument);
+    REQUIRE(commands.empty());
+    invalid.children.push_back(entity_template_builder().id(child_id).build());
+    invalid.children.push_back(entity_template_builder().id(child_id).build());
+    REQUIRE_THROWS_AS(invalid.instantiate_instance(commands), std::invalid_argument);
+    REQUIRE(commands.empty());
+    const auto previous = commands.create();
+    const auto first = commands.flush(owner);
+    REQUIRE(first.succeeded());
+    const auto replacement = commands.create();
+    REQUIRE(previous != replacement);
+    commands.add(previous, position{99, 99});
+    const auto second = commands.flush(owner);
+    REQUIRE_FALSE(second.succeeded());
+    REQUIRE_FALSE(owner.has<position>(second.resolve(replacement)));
+    REQUIRE_FALSE(owner.has<position>(first.resolve(previous)));
+    const auto cancelled = commands.create();
+    commands.clear();
+    REQUIRE(commands.create() != cancelled);
+}
+
+TEST_CASE("Prefab spawn cycles retain bounded ECS resources after journal acknowledgement")
+{
+    arc::memory::memory_system memory;
+    world owner(memory, 0x50524546);
+    const auto asset = std::make_shared<const std::vector<int>>(std::initializer_list<int>{3, 5, 8});
+    const auto source = entity_template_builder()
+                            .component(prefab_resource{asset})
+                            .child(entity_template_builder().component(position{1, 2}).build())
+                            .build();
+    entity_command_buffer commands;
+    std::size_t resident_bytes{};
+    std::size_t allocations{};
+    entity stale;
+    for (int cycle = 0; cycle < 256; ++cycle)
+    {
+        const auto first = source.instantiate(commands);
+        const auto second = source.instantiate(commands);
+        const auto spawned = commands.flush(owner);
+        REQUIRE(spawned.succeeded());
+        REQUIRE_FALSE(owner.alive(stale));
+        REQUIRE(owner.live_count() == 4);
+        REQUIRE(asset.use_count() == 4);
+        stale = spawned.resolve(first);
+        commands.destroy_hierarchy(stale);
+        commands.destroy_hierarchy(spawned.resolve(second));
+        REQUIRE(commands.flush(owner).succeeded());
+        REQUIRE(owner.live_count() == 0);
+        REQUIRE(asset.use_count() == 2);
+        owner.discard_changes_through({owner.revision()});
+        REQUIRE(owner.structural_changes().empty());
+        REQUIRE(owner.changes_since<position>({}).begin() == owner.changes_since<position>({}).end());
+        const auto snapshot = memory.snapshot();
+        if (cycle == 0)
+        {
+            resident_bytes = snapshot.global_bytes_outstanding;
+            allocations = snapshot.tracked_allocation_count;
+        }
+        else
+        {
+            REQUIRE(snapshot.global_bytes_outstanding == resident_bytes);
+            REQUIRE(snapshot.tracked_allocation_count == allocations);
+        }
+    }
+}
+
+TEST_CASE("Journal retirement preserves unacknowledged events and current component revisions")
+{
+    world owner;
+    const auto first = owner.create();
+    owner.emplace<position>(first, position{1, 2});
+    const change_cursor acknowledged{owner.revision()};
+    const auto second = owner.create();
+    owner.emplace<position>(second, position{3, 4});
+    const auto current = owner.component_change_for(first, component_type<position>());
+    owner.discard_changes_through(acknowledged);
+    REQUIRE(owner.component_change_for(first, component_type<position>()).revision == current.revision);
+    for (const auto& change : owner.structural_changes())
+        REQUIRE(change.revision > acknowledged.revision);
+    std::size_t retained{};
+    for (const auto& change : owner.changes_since<position>({}))
+    {
+        REQUIRE(change.value == second);
+        ++retained;
+    }
+    REQUIRE(retained == 1);
+}
+
+TEST_CASE("Hierarchy destruction rejects stale and cyclic links before mutating live entities")
+{
+    world owner;
+    const auto root = owner.create();
+    const auto child = owner.create();
+    REQUIRE(reparent(owner, child, root));
+    SECTION("stale child after a direct entity destruction")
+    {
+        REQUIRE(owner.destroy(child));
+        REQUIRE_FALSE(destroy_hierarchy(owner, root));
+        REQUIRE(owner.alive(root));
+        REQUIRE(owner.live_count() == 1);
+    }
+    SECTION("sibling cycle")
+    {
+        owner.get<hierarchy_component>(child).next_sibling = child;
+        REQUIRE_FALSE(destroy_hierarchy(owner, root));
+        REQUIRE(owner.live_count() == 2);
+    }
+    SECTION("parent and child cycle")
+    {
+        owner.get<hierarchy_component>(root).parent = child;
+        auto& links = owner.get<hierarchy_component>(child);
+        links.first_child = root;
+        links.child_count = 1;
+        REQUIRE_FALSE(destroy_hierarchy(owner, root));
+        REQUIRE(owner.live_count() == 2);
+    }
 }

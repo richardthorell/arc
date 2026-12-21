@@ -282,6 +282,9 @@ public:
             aggregate.commands.errors.insert(aggregate.commands.errors.end(),
                                              std::make_move_iterator(phase_result.commands.errors.begin()),
                                              std::make_move_iterator(phase_result.commands.errors.end()));
+            aggregate.commands.created.insert(aggregate.commands.created.end(),
+                                              std::make_move_iterator(phase_result.commands.created.begin()),
+                                              std::make_move_iterator(phase_result.commands.created.end()));
             if (!phase_result.succeeded()) break;
         }
         return aggregate;

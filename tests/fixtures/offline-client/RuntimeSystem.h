@@ -5,6 +5,10 @@
 #include "PointerAcceptance.h"
 #include "UiAcceptance.h"
 #include "Interaction.h"
+#include "PrefabAcceptance.h"
+#include "SpatialAcceptance.h"
+#include "RuntimeServicesAcceptance.h"
+#include "DataAcceptance.h"
 #include "OfflineFixtureRuntime.reflection.h"
 #include <arc/framework/runtime_world.h>
 #include <iostream>
@@ -14,6 +18,9 @@ namespace offline_fixture
 {
 inline bool install(arc::framework::runtime_world& world, bool graphics = false)
 {
+    verify_prefabs(world.entities());
+    verify_spatial_acceptance();
+    if (!install_runtime_services(world)) return false;
     verify_camera(world.entities());
     verify_pointer_input(world.entities());
     if (!graphics && !install_interaction(world, install_ui(world.entities()))) return false;

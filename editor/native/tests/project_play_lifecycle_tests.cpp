@@ -42,7 +42,7 @@ TEST_CASE("project module loader rejects incomplete play lifecycle registrations
     CHECK(loaded.message.find("invalid play lifecycle descriptor") != std::string::npos);
 }
 
-TEST_CASE("play sessions pair BeginPlay and EndPlay across stop and restart")
+TEST_CASE("play sessions pair BeginPlay and EndPlay across stop restart and module reload")
 {
     const auto root =
         std::filesystem::temp_directory_path() /
@@ -85,6 +85,32 @@ TEST_CASE("play sessions pair BeginPlay and EndPlay across stop and restart")
     REQUIRE(host->execute(arc::editor::host_runtime_pause_command{}).succeeded);
     REQUIRE(host->execute(arc::editor::host_runtime_step_command{.ticks = 1}).succeeded);
     CHECK(host->runtime_snapshot().state == arc::editor::host_runtime_state::paused);
+    REQUIRE(host->execute(arc::editor::host_runtime_stop_command{}).succeeded);
+    CHECK(host->runtime_snapshot().world_count == 1);
+
+    const arc::editor::host_reload_project_module_command reload{
+        .path = module_path, .engine_version = "0.1.0", .project_guid = project_guid, .module_id = "fixture.editor"};
+    REQUIRE(host->execute(reload).succeeded);
+    CHECK(host->runtime_snapshot().state == arc::editor::host_runtime_state::stopped);
+    CHECK(host->runtime_snapshot().world_count == 1);
+    REQUIRE(host->execute(arc::editor::host_runtime_resume_command{}).succeeded);
+    REQUIRE(host->execute(arc::editor::host_runtime_pause_command{}).succeeded);
+    REQUIRE(host->execute(arc::editor::host_runtime_step_command{.ticks = 1}).succeeded);
+    CHECK(host->runtime_snapshot().world_count == 2);
+    REQUIRE(host->execute(arc::editor::host_runtime_stop_command{}).succeeded);
+    CHECK(host->runtime_snapshot().world_count == 1);
+
+    // Reload during Play first ends the active session. The fixture refuses to
+    // quiesce while active, so success proves EndPlay ran before the DLL swap.
+    REQUIRE(host->execute(arc::editor::host_runtime_resume_command{}).succeeded);
+    REQUIRE(host->execute(reload).succeeded);
+    CHECK(host->runtime_snapshot().state == arc::editor::host_runtime_state::stopped);
+    CHECK(host->runtime_snapshot().world_count == 1);
+    REQUIRE(host->execute(arc::editor::host_runtime_resume_command{}).succeeded);
+    REQUIRE(host->execute(arc::editor::host_runtime_pause_command{}).succeeded);
+    REQUIRE(host->execute(arc::editor::host_runtime_step_command{.ticks = 1}).succeeded);
+    CHECK(host->runtime_snapshot().state == arc::editor::host_runtime_state::paused);
+    CHECK(host->runtime_snapshot().world_count == 2);
     REQUIRE(host->execute(arc::editor::host_runtime_stop_command{}).succeeded);
     CHECK(host->runtime_snapshot().world_count == 1);
 

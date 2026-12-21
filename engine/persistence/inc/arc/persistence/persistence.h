@@ -49,7 +49,8 @@ using persistence_status = core::status<persistence_error>;
 enum class document_kind : std::uint8_t
 {
     scene,
-    prefab
+    prefab,
+    data_asset ///< One reflected definition record, with no runtime entity or hierarchy.
 };
 enum class archive_value_kind : std::uint8_t
 {
@@ -143,6 +144,7 @@ struct archive_document
 {
     static constexpr std::uint32_t current_scene_version = 3;
     static constexpr std::uint32_t current_prefab_version = 2;
+    static constexpr std::uint32_t current_data_version = 1;
 
     document_kind kind{document_kind::scene};
     std::uint32_t format_version{current_scene_version};
@@ -155,6 +157,20 @@ struct archive_document
 
     friend bool operator==(const archive_document&, const archive_document&) = default;
 };
+
+[[nodiscard]] constexpr std::uint32_t current_document_version(document_kind kind) noexcept
+{
+    switch (kind)
+    {
+        case document_kind::scene:
+            return archive_document::current_scene_version;
+        case document_kind::prefab:
+            return archive_document::current_prefab_version;
+        case document_kind::data_asset:
+            return archive_document::current_data_version;
+    }
+    return 0;
+}
 
 struct component_persistence_descriptor
 {

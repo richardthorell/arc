@@ -61,6 +61,7 @@ inline constexpr cook_processor_id navigation{0xa7ca55e700000003ull, 0x000000000
 inline constexpr cook_processor_id audio{0xa7ca55e700000003ull, 0x000000000000000bull};
 inline constexpr cook_processor_id material_instance{0xa7ca55e700000003ull, 0x000000000000000cull};
 inline constexpr cook_processor_id material_function{0xa7ca55e700000003ull, 0x000000000000000dull};
+inline constexpr cook_processor_id data_asset{0xa7ca55e700000003ull, 0x000000000000000eull};
 } // namespace cook_processor_ids
 
 namespace artifact_schemas
@@ -79,6 +80,7 @@ inline constexpr artifact_schema_id material_instance{0xa7ca55e700000004ull, 0x0
 inline constexpr artifact_schema_id terrain_manifest{0xa7ca55e700000004ull, 0x000000000000000cull};
 inline constexpr artifact_schema_id material_function{0xa7ca55e700000004ull, 0x000000000000000dull};
 inline constexpr artifact_schema_id material_textures{0xa7ca55e700000004ull, 0x000000000000000eull};
+inline constexpr artifact_schema_id data_asset{0xa7ca55e700000004ull, 0x000000000000000full};
 } // namespace artifact_schemas
 
 enum class cook_platform : std::uint8_t

@@ -4,6 +4,7 @@
 #include <arc/scene/scene.h>
 #include <arc/jobs/jobs.h>
 #include <arc/assets/assets.h>
+#include <arc/persistence/persistence.h>
 #include <arc/editor/material_library.h>
 
 #include <array>
@@ -85,6 +86,8 @@ struct editor_scene_state
     std::string scene_name{"Untitled"};
     std::filesystem::path active_scene_path;
     std::vector<asset_binding> asset_bindings;
+    /** Explicit document-level references. Entity-owned bindings are regenerated from current components. */
+    std::vector<persistence::dependency_manifest_entry> document_dependencies;
     std::vector<std::pair<ecs::entity_guid, std::string>> unknown_component_records;
     struct preserved_component_record
     {

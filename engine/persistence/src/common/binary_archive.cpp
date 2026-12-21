@@ -392,7 +392,7 @@ archive_result read_tagged_binary(std::span<const std::byte> bytes, const compon
     std::uint32_t version{};
     std::uint8_t kind{};
     if (!header.integer(version) || version != binary_format_version || !header.byte(kind) ||
-        kind > static_cast<std::uint8_t>(document_kind::prefab) || !header.take(3))
+        kind > static_cast<std::uint8_t>(document_kind::data_asset) || !header.take(3))
     {
         result.error = "tagged archive version or kind is unsupported";
         return result;
@@ -426,9 +426,7 @@ archive_result read_tagged_binary(std::span<const std::byte> bytes, const compon
         result.error = "tagged archive metadata is malformed";
         return result;
     }
-    const auto supported_document_version = result.document.kind == document_kind::scene
-                                                ? archive_document::current_scene_version
-                                                : archive_document::current_prefab_version;
+    const auto supported_document_version = current_document_version(result.document.kind);
     if (result.document.format_version == 0u || result.document.format_version > supported_document_version)
     {
         result.error = "tagged archive document version is unsupported";
@@ -602,8 +600,7 @@ archive_result read_tagged_binary(std::span<const std::byte> bytes, const compon
             return result;
         }
     }
-    const auto target_version = result.document.kind == document_kind::scene ? archive_document::current_scene_version
-                                                                             : archive_document::current_prefab_version;
+    const auto target_version = current_document_version(result.document.kind);
     if (migrations && result.document.format_version < target_version)
     {
         auto migrated = migrations->migrate(result.document, target_version);

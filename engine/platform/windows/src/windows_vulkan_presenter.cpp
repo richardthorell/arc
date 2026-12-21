@@ -10,6 +10,7 @@
 #define VK_USE_PLATFORM_WIN32_KHR
 
 #include <arc/project/runtime_render_resources.h>
+#include <arc/project/runtime_render_control.h>
 #include <arc/render/cooked_material.h>
 #include <arc/render/cooked_material_instance.h>
 #include <arc/render/cooked_material_texture_bindings.h>
@@ -109,6 +110,9 @@ std::string windows_vulkan_presenter::hydrate_scene(framework::runtime_world& wo
                                                     scene_residency& resident)
 {
     if (!renderer_ || !session_) return "Windows Vulkan presenter is not initialized";
+    auto* controls =
+        session_->runtime()->services().find<project::runtime_render_control>(project::runtime_render_control_id);
+    if (!controls || !controls->attach(world, *renderer_)) return "Cannot attach runtime render controls";
     if (payload.render_bindings.empty()) return {};
     auto* catalog = session_->catalog();
     if (!catalog) return "Packaged runtime catalog is unavailable";
@@ -213,6 +217,10 @@ std::string windows_vulkan_presenter::present(std::uint32_t width, std::uint32_t
     if (!renderer_ || width == 0 || height == 0) return {};
     auto* world = session_ && session_->runtime() ? session_->runtime()->worlds().find(active_.world) : nullptr;
     if (!world) return "Packaged presentation world is unavailable";
+    session_->runtime()
+        ->services()
+        .find<project::runtime_render_control>(project::runtime_render_control_id)
+        ->collect(world->id());
     write_render_smoke_stage("extracting packaged scene frame");
     const auto extracted = scene::render_scene(world->entities(), *renderer_, width, height,
                                                render::render_mode::shaded, render::mesh_visualization_mode::standard,
@@ -292,6 +300,10 @@ void windows_vulkan_presenter::rollback() noexcept
 void windows_vulkan_presenter::release_scene(scene_residency& resident) noexcept
 {
     auto* world = session_ && session_->runtime() ? session_->runtime()->worlds().find(resident.world) : nullptr;
+    if (session_ && session_->runtime())
+        if (auto* controls = session_->runtime()->services().find<project::runtime_render_control>(
+                project::runtime_render_control_id))
+            controls->detach(resident.world);
     if (renderer_)
     {
         if (world)

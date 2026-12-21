@@ -1,5 +1,7 @@
 #include <arc/project/runtime_application.h>
 #include <arc/project/runtime_scene_control.h>
+#include <arc/project/runtime_content_service.h>
+#include <arc/project/runtime_render_control.h>
 
 #include <arc/assets/assets.h>
 #include <arc/assets/package_artifact_reader.h>
@@ -93,8 +95,10 @@ const project_error& packaged_runtime_startup_error::detail() const noexcept
 packaged_runtime_application::packaged_runtime_application(runtime_launch_role role,
                                                            framework::application_config config,
                                                            packaged_game_registrations registrations,
-                                                           std::vector<packaged_scene_payload> scenes)
-    : role_(role), config_(std::move(config)), registrations_(std::move(registrations)), scenes_(std::move(scenes))
+                                                           std::vector<packaged_scene_payload> scenes,
+                                                           runtime_catalog_session& catalog)
+    : role_(role), config_(std::move(config)), registrations_(std::move(registrations)), scenes_(std::move(scenes)),
+      catalog_(&catalog)
 {
 }
 
@@ -108,6 +112,8 @@ framework::application_config packaged_runtime_application::configure() const
 void packaged_runtime_application::register_services(framework::runtime_service_registry& services)
 {
     services.emplace<runtime_scene_control>();
+    services.emplace<runtime_content_service>(*catalog_);
+    services.emplace<runtime_render_control>();
     if (registrations_.services) registrations_.services(services);
 }
 
@@ -263,9 +269,9 @@ packaged_application_result prepare_packaged_application(packaged_application_re
     else
         config.simulation.headless = false;
 
-    return packaged_application_result::success(
-        std::unique_ptr<packaged_runtime_application>(new packaged_runtime_application(
-            boot.launch.role, std::move(config), std::move(request.registrations), std::move(payloads))));
+    return packaged_application_result::success(std::unique_ptr<packaged_runtime_application>(
+        new packaged_runtime_application(boot.launch.role, std::move(config), std::move(request.registrations),
+                                         std::move(payloads), request.catalog)));
 }
 
 } // namespace arc::project

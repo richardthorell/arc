@@ -95,12 +95,14 @@ private:
     prepare_packaged_application(packaged_application_request request);
 
     packaged_runtime_application(runtime_launch_role role, framework::application_config config,
-                                 packaged_game_registrations registrations, std::vector<packaged_scene_payload> scenes);
+                                 packaged_game_registrations registrations, std::vector<packaged_scene_payload> scenes,
+                                 runtime_catalog_session& catalog);
 
     runtime_launch_role role_{runtime_launch_role::client};
     framework::application_config config_;
     packaged_game_registrations registrations_;
     std::vector<packaged_scene_payload> scenes_;
+    runtime_catalog_session* catalog_{};
 };
 
 using packaged_application_result = core::result<std::unique_ptr<packaged_runtime_application>, project_error>;
