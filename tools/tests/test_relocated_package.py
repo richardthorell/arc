@@ -18,6 +18,20 @@ spec.loader.exec_module(smoke_runner)
 
 
 class DistributionFixture(TestCase):
+    def test_retries_transient_executable_lock_after_process_exit(self) -> None:
+        with mock.patch.object(smoke_runner.tempfile, "TemporaryDirectory") as factory, \
+                mock.patch.object(smoke_runner.time, "sleep"):
+            temporary = factory.return_value
+            temporary.name = "synthetic-relocated-workspace"
+            temporary.cleanup.side_effect = [PermissionError("mapped executable"), None]
+            with smoke_runner.relocated_workspace() as workspace:
+                self.assertEqual(workspace, Path(temporary.name))
+            self.assertEqual(temporary.cleanup.call_count, 2)
+            temporary.cleanup.side_effect = PermissionError("persistent lock")
+            with self.assertRaisesRegex(PermissionError, "persistent lock"):
+                with smoke_runner.relocated_workspace():
+                    pass
+
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory(prefix="arc-d3-test-")
         self.addCleanup(self.temporary.cleanup)

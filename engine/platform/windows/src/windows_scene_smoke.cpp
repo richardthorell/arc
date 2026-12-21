@@ -42,6 +42,11 @@ std::string windows_scene_smoke::start(windows_vulkan_presenter& presenter, proj
     std::error_code error;
     std::filesystem::create_directories(directory_, error);
     if (error) return "Cannot create scene smoke capture directory";
+    if (!first_frame_only_ && std::filesystem::exists(directory_ / "graphics.txt"))
+    {
+        graphics_ = true;
+        return graphics_check_.start(directory_, presenter, session);
+    }
     if (!first_frame_only_ && std::filesystem::exists(directory_ / "input.txt"))
     {
         input_script_.open(directory_ / "input.txt");
@@ -52,8 +57,9 @@ std::string windows_scene_smoke::start(windows_vulkan_presenter& presenter, proj
 }
 
 std::string windows_scene_smoke::after_present(void* native_window, windows_vulkan_presenter& presenter,
-                                               project::packaged_runtime_session& session)
+                                               project::packaged_runtime_session& session, double wall_seconds)
 {
+    if (graphics_) return graphics_check_.after_present(presenter, session, wall_seconds);
     if (first_frame_only_ && first_frame_written_) return {};
     if (++frames_ > 240) return "Timed out waiting for packaged GPU frame capture";
     const auto captured = presenter.capture();

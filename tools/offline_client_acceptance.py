@@ -21,6 +21,8 @@ from verify_relocated_package import SmokeFailure, smoke, verify_distribution
 from offline_visual_fixture import prepare_visual_fixture
 from offline_ui_acceptance import verify_ui_captures
 from offline_interaction_acceptance import INPUT_SCRIPT, verify_interaction_captures
+from offline_graphics_fixture import prepare_graphics_fixture
+from offline_graphics_acceptance import GRAPHICS_SCRIPT, verify_graphics_captures
 
 
 def sdk_identity(sdk: Path, configuration: str) -> dict:
@@ -37,7 +39,7 @@ def sdk_identity(sdk: Path, configuration: str) -> dict:
     return identity
 
 
-def prepare_fixture(project: Path, fixture: Path) -> None:
+def prepare_fixture(project: Path, fixture: Path, graphics: bool = False) -> None:
     shared = project / "Source" / "OfflineFixtureShared"
     shutil.copytree(fixture, shared)
     cmake = project / "CMakeLists.txt"
@@ -77,6 +79,10 @@ extern "C" ARC_PROJECT_MODULE_EXPORT unsigned arc_offline_fixture_data_version()
                             "        offline_fixture::activate_interaction(host, world);\n"
                             "        return arc::project::project_status::success();\n    };\n    registrations.materialize_scene =")
     runtime.write_text(source, encoding="utf-8")
+    if graphics:
+        source = source.replace("offline_fixture::install(world)", "offline_fixture::install(world, true)")
+        source = source.replace("offline_fixture::activate_interaction(host, world);", "(void)host; (void)world;")
+        runtime.write_text(source, encoding="utf-8")
     game = project / "Source" / "OfflineFixtureRuntime" / "Game.cpp"
     source = game.read_text(encoding="utf-8")
     marker = "OfflineFixture::register_runtime(client.registrations);"
@@ -132,7 +138,7 @@ def run(args: argparse.Namespace) -> None:
         command("offline-create", [str(tool), "create", "--name", "OfflineFixture", "--destination", str(project),
                                   "--template", "blank-3d", "--templates", str(templates),
                                   "--engine", identity["engineVersion"]], root, artifacts)
-        prepare_fixture(project, fixture)
+        prepare_fixture(project, fixture, args.graphics)
         descriptor = project / "OfflineFixture.arcproject"
         project_guid = json.loads(descriptor.read_text(encoding="utf-8"))["guid"]
         configure = [args.cmake, "-S", str(project), "-B", str(build), "-G", args.generator,
@@ -152,6 +158,8 @@ def run(args: argparse.Namespace) -> None:
         version = verify_editor_module(build / f"arc-modules-{args.configuration}.json", args.configuration)
         scene = project / "Content" / "Scenes" / "Startup.arcscene"
         visual = prepare_visual_fixture(project)
+        if args.graphics:
+            prepare_graphics_fixture(project, visual)
         author = build / "offline-author" / args.configuration / "OfflineFixtureAuthor.exe"
         command("offline-author", [str(author), str(scene), str(visual)] +
                 (["--visual-only"] if args.editor_host else []), root, artifacts)
@@ -187,9 +195,15 @@ def run(args: argparse.Namespace) -> None:
             raise SmokeFailure("Relocated client did not validate the public runtime camera API")
         if stdout.count("ARC offline pointer input verified:") != 1:
             raise SmokeFailure("Relocated client did not validate pointer actions and input ownership")
-        if stdout.count("ARC offline UI verified:") != 1:
+        if not args.graphics and stdout.count("ARC offline UI verified:") != 1:
             raise SmokeFailure("Relocated client did not create the runtime UI fixture")
-        if args.render:
+        if args.graphics:
+            for run in ("graphics", "graphics-repeat"):
+                smoke(release, None, args.timeout, ["--ci-scene-smoke"], artifacts / run,
+                      expected_output="ARC packaged client scene smoke passed", expected_configuration=args.configuration,
+                      graphics_script=GRAPHICS_SCRIPT)
+            verify_graphics_captures(artifacts / "graphics" / "captures", artifacts / "graphics-repeat" / "captures")
+        elif args.render:
             smoke(release, None, args.timeout, ["--ci-scene-smoke"], artifacts / "rendered",
                   expected_output="ARC packaged client scene smoke passed", expected_configuration=args.configuration,
                   input_script=INPUT_SCRIPT)
@@ -202,14 +216,16 @@ def run(args: argparse.Namespace) -> None:
             verify_interaction_captures(artifacts / "rendered" / "captures")
         shutil.copyfile(release / "arc-distribution.json", artifacts / "arc-distribution.json")
         (artifacts / "result.json").write_text(json.dumps({
-            "status": "passed", "tasks": ["LOCAL-1", "LOCAL-2", "INPUT-1"] + (["GFX-1", "GFX-2", "UI-1", "UI-2", "GFX-3"] if args.render else []), "sdk": identity,
+            "status": "passed", "tasks": ["LOCAL-1", "LOCAL-2", "INPUT-1"] + (["GFX-4"] if args.graphics else
+                       (["GFX-1", "GFX-2", "UI-1", "UI-2", "GFX-3"] if args.render else [])), "sdk": identity,
             "projectGuid": project_guid, "fixtureDataVersion": version,
-            "editorModule": "loaded", "client": "relocated-fixed-step", "renderedFramesVerified": args.render,
-            "importedMaterialInstanceVerified": args.render,
-            "runtimeCameraApiVerified": True, "cameraProjectionPixelsVerified": args.render,
+            "editorModule": "loaded", "client": "relocated-fixed-step", "renderedFramesVerified": args.render or args.graphics,
+            "importedMaterialInstanceVerified": args.render and not args.graphics,
+            "runtimeCameraApiVerified": True, "cameraProjectionPixelsVerified": args.render and not args.graphics,
             "pointerActionsAndOwnershipVerified": True,
-            "runtimeUiPixelsAndBatchingVerified": args.render,
-            "interactiveHudAndWorldFeedbackVerified": args.render,
+            "runtimeUiPixelsAndBatchingVerified": args.render and not args.graphics,
+            "interactiveHudAndWorldFeedbackVerified": args.render and not args.graphics,
+            "graphicsReadabilityAndStabilityVerified": args.graphics,
             "inspectorSaveReopenAndPlayVerified": bool(args.editor_host), "authoredValue": 73, "runtimeValue": 63,
         }, indent=2) + "\n", encoding="utf-8")
 
@@ -224,7 +240,9 @@ def main() -> int:
     parser.add_argument("--generator", default="Ninja")
     parser.add_argument("--cmake", default="cmake")
     parser.add_argument("--timeout", type=float, default=30)
-    parser.add_argument("--render", action="store_true", help="Run packaged Vulkan captures, scene restarts and window recovery")
+    rendering = parser.add_mutually_exclusive_group()
+    rendering.add_argument("--render", action="store_true", help="Run packaged Vulkan captures, scene restarts and window recovery")
+    rendering.add_argument("--graphics", action="store_true", help="Run GFX-4 moving-camera references and capture-free timing")
     args = parser.parse_args()
     try:
         run(args)

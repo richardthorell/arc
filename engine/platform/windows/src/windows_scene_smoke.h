@@ -1,6 +1,7 @@
 #pragma once
 
 #include "windows_vulkan_presenter.h"
+#include "windows_graphics_smoke.h"
 
 #include <filesystem>
 #include <fstream>
@@ -14,13 +15,19 @@ public:
     std::string start(windows_vulkan_presenter& presenter, project::packaged_runtime_session& session,
                       bool first_frame_only = false);
     std::string after_present(void* window, windows_vulkan_presenter& presenter,
-                              project::packaged_runtime_session& session);
+                              project::packaged_runtime_session& session, double wall_seconds = 0.0);
+    [[nodiscard]] bool graphics() const noexcept
+    {
+        return graphics_;
+    }
     [[nodiscard]] bool finished() const noexcept
     {
-        return finished_;
+        return graphics_ ? graphics_check_.finished() : finished_;
     }
 
 private:
+    windows_graphics_smoke graphics_check_;
+    bool graphics_{};
     std::filesystem::path directory_;
     std::vector<std::byte> first_pixels_;
     std::vector<std::byte> first_objects_;

@@ -1225,7 +1225,10 @@ bool vulkan_render_backend::render_deferred_scene(VkCommandBuffer command_buffer
 
         for (const auto& draw : frame_draws_)
         {
-            if (draw.mode == render_mode::wireframe) continue;
+            // Blended surfaces test against opaque depth later; writing them
+            // here hides the background and every transparent layer behind them.
+            if (draw.mode == render_mode::wireframe || material_alpha_mode_for(draw) == material_alpha_mode::blend)
+                continue;
             VkDescriptorSet descriptor_set = material_descriptor_set_for(draw);
             vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow_pipeline_layout_, 0, 1,
                                     &descriptor_set, 0, nullptr);
@@ -1234,7 +1237,9 @@ bool vulkan_render_backend::render_deferred_scene(VkCommandBuffer command_buffer
         }
         for (const auto& draw : frame_virtual_draws_)
         {
-            if (draw.draw.mode == render_mode::wireframe) continue;
+            if (draw.draw.mode == render_mode::wireframe ||
+                material_alpha_mode_for(draw.draw) == material_alpha_mode::blend)
+                continue;
             VkDescriptorSet descriptor_set = material_descriptor_set_for(draw.draw);
             vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow_pipeline_layout_, 0, 1,
                                     &descriptor_set, 0, nullptr);

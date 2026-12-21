@@ -517,6 +517,23 @@ float arcForwardDirectionalShadow(ArcForwardDirectionalLight light, float3 world
     return lerp(1.0 - arcForwardShadows.params.x, 1.0, visibility);
 }
 
+float3 arcApplyForwardFog(float3 color, ArcSurfaceInput input)
+{
+    float density = arcForwardScene.fogColorDensity.w;
+    if (density > 0.0)
+    {
+        float distanceFromCamera = length(arcForwardScene.cameraPositionViewportWidth.xyz - input.positionWS);
+        float startDistance = max(arcForwardScene.fogParamsViewportHeight.x, 0.0);
+        float heightFalloff = max(arcForwardScene.fogParamsViewportHeight.y, 0.0);
+        float maxOpacity = saturate(arcForwardScene.fogParamsViewportHeight.z);
+        float distanceTerm = max(distanceFromCamera - startDistance, 0.0) * density;
+        float heightTerm = exp(-max(input.positionWS.y, 0.0) * heightFalloff);
+        float fogAmount = clamp(1.0 - exp(-distanceTerm * heightTerm), 0.0, maxOpacity);
+        color = lerp(color, arcForwardScene.fogColorDensity.rgb, fogAmount);
+    }
+    return color;
+}
+
 float3 arcEvaluateForwardSurface(ArcSurfaceData surface, ArcSurfaceInput input, ArcMaterialPassInput passInput)
 {
     ArcForwardLightingData lighting = arcForwardLighting[0];
@@ -633,19 +650,7 @@ float3 arcEvaluateForwardSurface(ArcSurfaceData surface, ArcSurfaceInput input, 
     float3 transmitted = sceneTransmission * attenuation * (1.0 - fresnel) * transmission;
 
     float3 color = direct + ambient + reflection + transmitted + surface.emissiveRadiance;
-    float density = arcForwardScene.fogColorDensity.w;
-    if (density > 0.0)
-    {
-        float distanceFromCamera = length(arcForwardScene.cameraPositionViewportWidth.xyz - input.positionWS);
-        float startDistance = max(arcForwardScene.fogParamsViewportHeight.x, 0.0);
-        float heightFalloff = max(arcForwardScene.fogParamsViewportHeight.y, 0.0);
-        float maxOpacity = saturate(arcForwardScene.fogParamsViewportHeight.z);
-        float distanceTerm = max(distanceFromCamera - startDistance, 0.0) * density;
-        float heightTerm = exp(-max(input.positionWS.y, 0.0) * heightFalloff);
-        float fogAmount = clamp(1.0 - exp(-distanceTerm * heightTerm), 0.0, maxOpacity);
-        color = lerp(color, arcForwardScene.fogColorDensity.rgb, fogAmount);
-    }
-    return color;
+    return arcApplyForwardFog(color, input);
 }
 )";
 }
@@ -656,9 +661,13 @@ void append_forward(std::ostringstream& source, const material_descriptor& mater
     source << "[shader(\"fragment\")] float4 main(ArcMaterialPassInput passInput) : SV_Target0\n"
               "{\n";
     append_surface_evaluation(source, material.alpha_mode);
-    source << "    ArcSurfaceInput surfaceInput = arcMakeMaterialSurfaceInput(passInput);\n"
-              "    float3 color = arcEvaluateForwardSurface(surface, surfaceInput, passInput);\n"
-              "    return float4(color, surface.opacity);\n"
+    source << "    ArcSurfaceInput surfaceInput = arcMakeMaterialSurfaceInput(passInput);\n";
+    if (material.shading_model == material_shading_model::unlit)
+        source
+            << "    float3 color = arcApplyForwardFog(surface.baseColor + surface.emissiveRadiance, surfaceInput);\n";
+    else
+        source << "    float3 color = arcEvaluateForwardSurface(surface, surfaceInput, passInput);\n";
+    source << "    return float4(color, surface.opacity);\n"
               "}\n";
 }
 

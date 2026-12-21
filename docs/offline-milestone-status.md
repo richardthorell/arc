@@ -6,8 +6,8 @@ Selectors below are acceptance areas, not new GitHub issues or estimates of
 remaining effort. Existing systems can satisfy parts of an open area without
 having passed its complete external-project acceptance.
 
-Baseline: main `1fd8b33c` includes #1258 through #1263. This batch validates
-UI-2 and GFX-3, bringing the total to **10 of 22 acceptance areas validated, 12 open**.
+Baseline: main `ebb2c0a0` includes #1258 through #1264. This batch validates
+GFX-4, bringing the total to **11 of 22 acceptance areas validated, 11 open**.
 This count is not a percentage of engineering effort. Detailed commands and evidence limits are in
 [offline client acceptance](offline-client-acceptance.md) and
 [Windows Development builds](windows-development-builds.md).
@@ -24,7 +24,7 @@ This count is not a percentage of engineering effort. Detailed commands and evid
 | UI-1 | Validated: FreeType atlases, native packaged text/icons/quads, nested clipping, painter order, 1×/2× scale and world anchors. Fifteen Vulkan captures verify 64 repeated labels in five UI draws, three resident images, object movement, twelve restarts and resize. Uses an original embedded bitmap fixture font; shaping, font asset authoring and widgets remain separate work. |
 | UI-2 | Validated: public anchored layout, clipped hit regions, focus, button activation, pointer capture/cancellation, live numeric HUD updates and a usable paused menu. Thirteen additional packaged Win32/Vulkan captures cover drag-out, focus/capture loss, keyboard resume, resize and restart. |
 | GFX-3 | Validated: project-owned conservative selection bounds and ground ring use existing world-overlay rendering. Captures verify visibility, resize and removal on restart with stable resource counts; CPU construction/presentation samples and primitive counts are recorded. Optional secondary-camera UI view remains deferred until needed. |
-| GFX-4 | Open: moving-camera reference captures for lighting, shadows, exposure, transparency, AA and pacing. |
+| GFX-4 | Validated: 42 packaged Vulkan captures across two fresh processes cover moving elevated cameras, lighting, shadows, manual/automatic exposure, ordered translucency and disabled/FXAA/TAA. Fixes blended depth writes, unlit forward lighting, scene classification and packaged AA overrides/reporting; records 444 capture-free pacing samples per run. Windows Development evidence, not approved golden images or hardware budgets. |
 | DATA-1 | Open: project-defined data asset authoring/reference/cook/load, rename, missing-reference and migration acceptance. |
 | PLAY-1 | Open: independent runtime prefab instances, child-reference remapping, shared assets and stable spawn/despawn cycles. |
 | PLAY-2 | Open: fixture-driven public visibility/material/lifecycle service access and restart/reload cleanup. |
@@ -37,10 +37,11 @@ This count is not a percentage of engineering effort. Detailed commands and evid
 | QA-3 | Open: complete relocated Shipping distribution acceptance without SDK/editor/service/cache, including settings, errors and relaunch. |
 | QA-4 | Open: same fixture against pinned and candidate SDKs, API/schema changes and demonstrated rollback. |
 
-The next feature acceptance is **GFX-4**: moving-camera reference captures for
-lighting, shadows, exposure, transparency, anti-aliasing and pacing. UI-2 and
-GFX-3 now demonstrate the brief's visible selection/value-update/pause loop in
-a relocated Windows Vulkan Development client. Complete Shipping acceptance
+The next feature acceptance is **DATA-1**: project-defined data asset
+authoring/reference/cook/load, rename, missing-reference and migration checks.
+UI-2 and GFX-3 demonstrate the visible selection/value-update/pause loop;
+GFX-4 adds repeatable moving-camera references in a relocated Windows Vulkan
+Development client. Complete Shipping acceptance
 remains QA-3; this is not a complete offline game or match.
 Navigation, animation, audio, VFX, scene queries and prefab
 primitives already exist in the engine; their presence alone does not close the

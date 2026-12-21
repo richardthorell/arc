@@ -146,6 +146,28 @@ TEST_CASE("forward shadow variants have distinct identities and conventional sha
     }
 }
 
+TEST_CASE("unlit forward materials preserve opacity and fog without evaluating scene lighting")
+{
+    using namespace arc::render;
+    using namespace arc::render::tools;
+    const auto graph = compile_material_graph_json(material_graph);
+    REQUIRE(graph);
+    const auto evaluator = make_graph_material_evaluator(graph.value());
+    REQUIRE(evaluator);
+    material_descriptor material;
+    material.shading_model = material_shading_model::unlit;
+    material.alpha_mode = material_alpha_mode::blend;
+    const auto generated =
+        generate_material_pass_slang(evaluator.value(), material, material_pass::forward, 0, false, false);
+    REQUIRE(generated);
+    const auto main = generated.value().source.substr(generated.value().source.find("float4 main("));
+    CHECK(main.find("arcEvaluateForwardSurface") == std::string::npos);
+    CHECK(main.find("arcApplyForwardFog(surface.baseColor + surface.emissiveRadiance") != std::string::npos);
+    CHECK(main.find("return float4(color, surface.opacity)") != std::string::npos);
+    slang_shader_compiler compiler;
+    if (compiler.available()) require_compiles(compiler, generated.value(), material_pass::forward);
+}
+
 TEST_CASE("Material IR composes deterministic engine-owned pass shaders")
 {
     const auto compilation = arc::render::tools::compile_material_graph_json(material_graph);
