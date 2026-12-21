@@ -3,6 +3,8 @@
 #include <arc/ecs/identity.h>
 #include <arc/ecs/world.h>
 
+#include <unordered_set>
+
 namespace arc::ecs
 {
 
@@ -257,6 +259,59 @@ inline bool reparent(world& owner, entity child, entity parent = {}, entity befo
         before_links.previous_sibling = child;
     }
     ++parent_links.child_count;
+    return true;
+}
+
+/** Destroy a subtree at a structural synchronization point, preserving the
+ * surrounding parent's child list. Reject stale or cyclic links before any
+ * mutation; direct world.destroy does not repair hierarchy links. */
+inline bool destroy_hierarchy(world& owner, entity root)
+{
+    if (!owner.alive(root)) return false;
+    const auto& read = std::as_const(owner);
+    std::vector<entity> entities{root};
+    std::unordered_set<entity, entity_hash> visited{root};
+    for (std::size_t index = 0; index < entities.size(); ++index)
+    {
+        const entity current = entities[index];
+        const auto* links = read.try_get<hierarchy_component>(current);
+        if (!links) continue;
+        if (links->parent.valid())
+        {
+            const auto* parent = read.try_get<hierarchy_component>(links->parent);
+            if (!parent || parent->child_count == 0) return false;
+            if (!links->previous_sibling.valid() && parent->first_child != current) return false;
+        }
+        if (links->previous_sibling.valid())
+        {
+            const auto* previous = read.try_get<hierarchy_component>(links->previous_sibling);
+            if (!previous || previous->parent != links->parent || previous->next_sibling != current) return false;
+        }
+        if (links->next_sibling.valid())
+        {
+            const auto* next = read.try_get<hierarchy_component>(links->next_sibling);
+            if (!next || next->parent != links->parent || next->previous_sibling != current) return false;
+        }
+        std::size_t child_count{};
+        entity child = links->first_child;
+        while (child.valid())
+        {
+            const auto* child_links = read.try_get<hierarchy_component>(child);
+            if (!owner.alive(child) || !child_links || child_links->parent != current || !visited.insert(child).second)
+                return false;
+            entities.push_back(child);
+            ++child_count;
+            child = child_links->next_sibling;
+        }
+        if (child_count != links->child_count) return false;
+    }
+    const auto* root_links = read.try_get<hierarchy_component>(root);
+    if (root_links && visited.contains(root_links->parent)) return false;
+    for (auto value = entities.rbegin(); value != entities.rend(); ++value)
+    {
+        detach(owner, *value);
+        owner.destroy(*value);
+    }
     return true;
 }
 

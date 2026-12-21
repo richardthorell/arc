@@ -1,4 +1,5 @@
 #include "OfflineFixtureRuntime.reflection.h"
+#include "DataAcceptance.h"
 #include <arc/scene/persistence.h>
 #include <arc/scene/runtime_scene.h>
 
@@ -42,6 +43,18 @@ int main(int argc, char** argv)
             source.document.dependencies.push_back(std::move(dependency));
         if (argc == 3)
         {
+            const OfflineFixture::gameplay_stats_component definition{.health = 37.0F};
+            const auto data = arc::persistence::make_data_asset(
+                offline_fixture::data_definition_guid, "Fixture definition",
+                arc::ecs::component_metadata<OfflineFixture::gameplay_stats_component>().id, &definition, components);
+            if (!data) throw std::runtime_error(data.error().message);
+            const auto json = arc::persistence::write_reflected_json(data.value(), true);
+            if (!json) throw std::runtime_error(json.error().message);
+            const auto path =
+                std::filesystem::path(argv[1]).parent_path().parent_path() / "Data" / "Definition.arcdata";
+            std::filesystem::create_directories(path.parent_path());
+            const auto saved_data = arc::persistence::document_store{0}.save_json(path, json.value());
+            if (!saved_data.succeeded) throw std::runtime_error(saved_data.error);
             const OfflineFixture::gameplay_stats_component value{.health = 73.0F};
             arc::persistence::archive_component_record record;
             const auto encoded = components.encode(
@@ -49,6 +62,9 @@ int main(int argc, char** argv)
             if (!encoded) throw std::runtime_error(encoded.error().message);
             source.document.entities.front().components.push_back(std::move(record));
         }
+        source.document.dependencies.push_back({.reference = {.guid = offline_fixture::data_definition_guid,
+                                                              .expected_type = arc::assets::asset_types::data_asset,
+                                                              .path_hint = "Content/Data/Definition.arcdata"}});
         const auto output = arc::persistence::write_reflected_json(source.document, true);
         if (!output) throw std::runtime_error(output.error().message);
         const auto saved = arc::persistence::document_store{0}.save_json(argv[1], output.value());

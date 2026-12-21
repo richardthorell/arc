@@ -53,6 +53,30 @@ The checked-in `arc.cook.json` defines default roots and Windows/Linux Vulkan pr
 generation emits a versioned `.arccookmanifest` plus content-named `boot` and `startup` chunks.
 Mounted packages resolve artifacts by asset GUID and schema and verify every ranged payload.
 
+### Project data definitions
+
+`.arcdata` files are typed project definitions. They use the existing reflected
+component metadata, stable field IDs, codecs and schema migration registry through
+`<arc/persistence/data_asset.h>`. `make_data_asset` creates one definition archive;
+save it with `write_reflected_json` and `document_store`. Its single archive record
+is storage only and does not spawn a runtime entity. Declare typed asset dependencies
+in the document dependency manifest so cooking includes their GUID closure. Version 1
+supports required references; optional references are rejected explicitly.
+
+The source identity becomes the `.arcmeta` GUID when first scanned. Rename through
+`asset_manager::rename` to preserve both source and sidecar. The standard `arc-cook`
+processor preserves project schema and field IDs without loading project executable
+modules. It rejects missing required dependencies, type mismatches and sidecar identity
+changes. Runtime reads use `asset_types::data_asset`, `artifact_schemas::data_asset`
+and the stable artifact name `definition`, independent of the source filename.
+`read_data_asset` verifies the requested GUID and applies registered project migrations;
+`decode_data_asset<T>` rejects a different project type or an unmigrated schema version.
+
+The native editor's `<arc/editor/data_asset_document.h>` helper exports an
+Inspector-authored project component, including its typed dependencies, without
+changing the scene entity. This is a native authoring API; a dedicated Electron
+data-asset editor is not included.
+
 ### Shared cache contract
 
 The engine-facing `shared_cache_backend` is transport-neutral. A conforming HTTP service exposes:

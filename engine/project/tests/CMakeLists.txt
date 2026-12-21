@@ -29,6 +29,7 @@ add_custom_command(
     DEPENDS reflection_fixture.h "${CMAKE_SOURCE_DIR}/tools/project_reflection.py"
     VERBATIM)
 target_sources(arc_project_tests PRIVATE "${ARC_PROJECT_TEST_REFLECTION_HEADER}" "${ARC_PROJECT_TEST_REFLECTION_SCHEMA}")
+target_sources(arc_project_tests PRIVATE runtime_render_control_tests.cpp)
 target_include_directories(arc_project_tests PRIVATE "${ARC_PROJECT_TEST_GENERATED_DIR}")
 arc_configure_first_party_target(arc_project_tests)
 target_link_libraries(arc_project_tests PRIVATE arc-project arc-scene Catch2::Catch2WithMain)

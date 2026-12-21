@@ -1,6 +1,7 @@
 #pragma once
 
 #include <arc/ecs/world.h>
+#include <arc/ecs/hierarchy.h>
 
 #include <algorithm>
 #include <atomic>
@@ -33,6 +34,11 @@ class entity_target
 public:
     entity_target(entity value) : immediate_(value) {}
     entity_target(deferred_entity value) : deferred_(value), is_deferred_(true) {}
+
+    [[nodiscard]] bool valid() const noexcept
+    {
+        return is_deferred_ ? deferred_.valid() : immediate_.valid();
+    }
 
     entity resolve(const std::unordered_map<std::uint64_t, std::vector<entity>>& values) const noexcept
     {
@@ -67,6 +73,14 @@ struct [[nodiscard]] command_flush_result
 {
     std::size_t applied{};
     std::vector<command_error> errors;
+    std::vector<std::pair<deferred_entity, entity>> created;
+
+    [[nodiscard]] entity resolve(deferred_entity value) const noexcept
+    {
+        for (const auto& [deferred, immediate] : created)
+            if (deferred == value) return immediate;
+        return {};
+    }
 
     bool succeeded() const noexcept
     {
@@ -118,6 +132,23 @@ public:
         record_target(target, "destroy entity", [](world& owner, entity value) { return owner.destroy(value); });
     }
 
+    void destroy_hierarchy(entity_target target)
+    {
+        record_target(target, "destroy hierarchy",
+                      [](world& owner, entity value) { return ecs::destroy_hierarchy(owner, value); });
+    }
+
+    void reparent(entity_target child, entity_target parent)
+    {
+        commands_.push_back({[child, parent](world& owner, resolver& values)
+                             {
+                                 const entity resolved_parent = parent.resolve(values);
+                                 if (parent.valid() && !owner.alive(resolved_parent)) return false;
+                                 return ecs::reparent(owner, child.resolve(values), resolved_parent);
+                             },
+                             "reparent entity"});
+    }
+
     template <class T> void add(entity_target target, T component)
     {
         record_target(target, "add component",
@@ -126,6 +157,30 @@ public:
                           owner.emplace<T>(value, std::move(component));
                           return true;
                       });
+    }
+
+    /** Construct a component after its instance-local references have resolved.
+     * All referenced entities must have been created earlier in this flush. */
+    template <class T, class Function>
+    void add_with_references(entity_target target, std::span<const entity_target> references, Function function)
+    {
+        commands_.push_back({[target, references = std::vector<entity_target>(references.begin(), references.end()),
+                              function = std::move(function)](world& owner, resolver& values) mutable
+                             {
+                                 const entity value = target.resolve(values);
+                                 if (!owner.alive(value)) return false;
+                                 std::vector<entity> resolved;
+                                 resolved.reserve(references.size());
+                                 for (const entity_target reference : references)
+                                 {
+                                     const entity linked = reference.resolve(values);
+                                     if (!owner.alive(linked)) return false;
+                                     resolved.push_back(linked);
+                                 }
+                                 owner.emplace<T>(value, std::invoke(function, std::span<const entity>(resolved)));
+                                 return true;
+                             },
+                             "add component with entity references"});
     }
 
     template <class T> void remove(entity_target target)
@@ -166,6 +221,7 @@ public:
     {
         commands_.clear();
         created_ = 0;
+        id_ = next_id();
     }
 
     command_flush_result flush(world& owner)
@@ -209,8 +265,12 @@ public:
             }
             buffer->commands_.clear();
             buffer->created_ = 0;
+            buffer->id_ = next_id();
         }
         owner.end_command_flush();
+        for (const auto& [buffer, entities] : resolved)
+            for (std::size_t ordinal = 0; ordinal < entities.size(); ++ordinal)
+                result.created.push_back({{buffer, static_cast<std::uint32_t>(ordinal)}, entities[ordinal]});
         return result;
     }
 

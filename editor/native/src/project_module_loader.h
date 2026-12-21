@@ -155,6 +155,7 @@ private:
     bool (*prepare_reload_)(){};
     void (*stop_)(){};
     std::uint64_t generation_{};
+    std::uint64_t staging_generation_{};
     std::filesystem::path loaded_path_;
     std::vector<project_component_schema> components_;
     std::vector<project_registration_schema> registrations_;

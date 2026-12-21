@@ -47,7 +47,7 @@ def prepare_fixture(project: Path, fixture: Path, graphics: bool = False) -> Non
         output.write('''
 target_sources(OfflineFixtureRuntime PRIVATE Source/OfflineFixtureShared/Shared.cpp)
 target_include_directories(OfflineFixtureRuntime PUBLIC Source/OfflineFixtureShared)
-target_link_libraries(OfflineFixtureRuntime PUBLIC ARC::UI)
+target_link_libraries(OfflineFixtureRuntime PUBLIC ARC::UI ARC::navigation)
 add_executable(OfflineFixtureAuthor Source/OfflineFixtureShared/AuthorScene.cpp)
 target_link_libraries(OfflineFixtureAuthor PRIVATE OfflineFixtureRuntime)
 set_target_properties(OfflineFixtureAuthor PROPERTIES
@@ -76,6 +76,7 @@ extern "C" ARC_PROJECT_MODULE_EXPORT unsigned arc_offline_fixture_data_version()
         "        return arc::project::project_status::success();")
     runtime.write_text(source, encoding="utf-8")
     source = source.replace("    registrations.materialize_scene =", "    registrations.activate_scene = [](arc::framework::runtime& host, arc::framework::runtime_world& world) {\n"
+                            "        offline_fixture::verify_data_acceptance(host, world);\n"
                             "        offline_fixture::activate_interaction(host, world);\n"
                             "        return arc::project::project_status::success();\n    };\n    registrations.materialize_scene =")
     runtime.write_text(source, encoding="utf-8")
@@ -169,6 +170,16 @@ def run(args: argparse.Namespace) -> None:
                               identity["engineVersion"], modules["modules"][0]["path"]], root, artifacts, args.timeout)
             if output.count("ARC offline editor value 63") != 2:
                 raise SmokeFailure("Editor Play did not report the actual value 63 on both sessions")
+            if output.count("ARC offline Inspector data definition value 37") != 1:
+                raise SmokeFailure("Editor did not author the typed data definition")
+        definition = project / "Content" / "Data" / "Definition.arcdata"
+        renamed_definition = definition.with_name("Renamed.arcdata")
+        if not definition.is_file():
+            raise SmokeFailure("Typed project definition was not authored")
+        definition.rename(renamed_definition)
+        metadata = definition.with_suffix(definition.suffix + ".arcmeta")
+        if metadata.exists():
+            metadata.rename(renamed_definition.with_suffix(renamed_definition.suffix + ".arcmeta"))
         command("offline-cook", [str(cooker), "cook", "--project", str(project), "--profile", profile,
                                  "--output", str(cooked)], root, artifacts)
         manifest = cooked / f"{profile}.arccookmanifest"
@@ -195,6 +206,13 @@ def run(args: argparse.Namespace) -> None:
             raise SmokeFailure("Relocated client did not validate the public runtime camera API")
         if stdout.count("ARC offline pointer input verified:") != 1:
             raise SmokeFailure("Relocated client did not validate pointer actions and input ownership")
+        for marker in ("ARC offline data definition value 37", "ARC offline prefabs verified:",
+                       "ARC offline spatial acceptance verified", "ARC offline deferred services verified"):
+            if stdout.count(marker) != 1:
+                raise SmokeFailure(f"Relocated client did not validate {marker}")
+        if (stdout.count("ARC offline services installed ") != 1 or
+                stdout.count("ARC offline services stopped ") != 1):
+            raise SmokeFailure("Relocated runtime did not release its lifecycle callback exactly once")
         if not args.graphics and stdout.count("ARC offline UI verified:") != 1:
             raise SmokeFailure("Relocated client did not create the runtime UI fixture")
         if args.graphics:
@@ -214,10 +232,15 @@ def run(args: argparse.Namespace) -> None:
                 raise SmokeFailure("GPU smoke did not match public projection to rendered object pixels")
             verify_ui_captures(artifacts / "rendered" / "captures")
             verify_interaction_captures(artifacts / "rendered" / "captures")
+            rendered_stdout = (artifacts / "rendered" / "stdout.txt").read_text(encoding="utf-8")
+            starts = rendered_stdout.count("ARC offline services installed ")
+            if (starts != 14 or rendered_stdout.count("ARC offline services stopped ") != starts or
+                    rendered_stdout.count("ARC offline material and visibility verified") != starts):
+                raise SmokeFailure("Rendered restarts leaked callbacks or did not validate public material/visibility edits")
         shutil.copyfile(release / "arc-distribution.json", artifacts / "arc-distribution.json")
         (artifacts / "result.json").write_text(json.dumps({
-            "status": "passed", "tasks": ["LOCAL-1", "LOCAL-2", "INPUT-1"] + (["GFX-4"] if args.graphics else
-                       (["GFX-1", "GFX-2", "UI-1", "UI-2", "GFX-3"] if args.render else [])), "sdk": identity,
+            "status": "passed", "tasks": ["LOCAL-1", "LOCAL-2", "INPUT-1", "DATA-1", "PLAY-1", "PLAY-3"] + (["GFX-4"] if args.graphics else
+                       (["GFX-1", "GFX-2", "UI-1", "UI-2", "GFX-3", "PLAY-2"] if args.render else [])), "sdk": identity,
             "projectGuid": project_guid, "fixtureDataVersion": version,
             "editorModule": "loaded", "client": "relocated-fixed-step", "renderedFramesVerified": args.render or args.graphics,
             "importedMaterialInstanceVerified": args.render and not args.graphics,
@@ -226,6 +249,11 @@ def run(args: argparse.Namespace) -> None:
             "runtimeUiPixelsAndBatchingVerified": args.render and not args.graphics,
             "interactiveHudAndWorldFeedbackVerified": args.render and not args.graphics,
             "graphicsReadabilityAndStabilityVerified": args.graphics,
+            "typedDataAssetRenamedCookedAndLoaded": True,
+            "typedDataNativeInspectorAuthoringVerified": bool(args.editor_host),
+            "prefabIndependenceRemappingAndLifetimeVerified": True,
+            "spatialQueriesAndStaticNavigationVerified": True,
+            "runtimeMaterialApiAndLifecycleRestartsVerified": args.render and not args.graphics,
             "inspectorSaveReopenAndPlayVerified": bool(args.editor_host), "authoredValue": 73, "runtimeValue": 63,
         }, indent=2) + "\n", encoding="utf-8")
 

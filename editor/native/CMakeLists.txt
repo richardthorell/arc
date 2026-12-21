@@ -1,5 +1,6 @@
 add_library(arc-editor-host STATIC
     src/arc_host.cpp
+    src/data_asset_document.cpp
     src/editor_console.cpp
     src/editor_gizmo.cpp
     src/editor_defaults.cpp

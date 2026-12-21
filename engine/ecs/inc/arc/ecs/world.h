@@ -65,6 +65,7 @@ public:
     virtual void mark(entity value, change_revision revision, std::uint64_t fields) = 0;
     [[nodiscard]] virtual component_change change(entity value) const noexcept = 0;
     [[nodiscard]] virtual std::span<const component_change> change_events() const noexcept = 0;
+    virtual void discard_changes_through(change_revision acknowledged) = 0;
     [[nodiscard]] virtual std::unique_ptr<component_pool_base> clone(std::pmr::memory_resource* resource) const = 0;
 };
 
@@ -203,6 +204,12 @@ public:
     [[nodiscard]] std::span<const component_change> change_events() const noexcept override
     {
         return {change_events_.data(), change_events_.size()};
+    }
+
+    void discard_changes_through(change_revision acknowledged) override
+    {
+        std::erase_if(change_events_,
+                      [acknowledged](const component_change& value) { return value.revision <= acknowledged; });
     }
 
     [[nodiscard]] std::unique_ptr<component_pool_base> clone(std::pmr::memory_resource* resource) const override
@@ -664,6 +671,18 @@ public:
     [[nodiscard]] std::span<const structural_change> structural_changes() const noexcept
     {
         return {structural_changes_.data(), structural_changes_.size()};
+    }
+
+    /** Retire journal entries only after every consumer has acknowledged them.
+     * Retains capacity for reuse. Call at a synchronization point; ranges into
+     * either journal become invalid. Per-component current revisions survive. */
+    void discard_changes_through(change_cursor acknowledged)
+    {
+        assert_structural_mutation_allowed();
+        std::erase_if(structural_changes_, [acknowledged](const structural_change& value)
+                      { return value.revision <= acknowledged.revision; });
+        for (auto& [_, pool] : pools_)
+            pool->discard_changes_through(acknowledged.revision);
     }
 
     template <class... Components> void prepare_query()

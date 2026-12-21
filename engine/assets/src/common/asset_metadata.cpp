@@ -240,6 +240,7 @@ classify_asset_path(const std::filesystem::path& path) noexcept
     if (extension == ".arcbundle") return std::pair{asset_types::binary_blob, importer_ids::binary};
     if (extension == ".arcscene") return std::pair{asset_types::scene, importer_ids::scene};
     if (extension == ".arcprefab") return std::pair{asset_types::prefab, importer_ids::prefab};
+    if (extension == ".arcdata") return std::pair{asset_types::data_asset, importer_ids::data_asset};
     if (extension == ".arcmat") return std::pair{asset_types::material, importer_ids::material};
     if (extension == ".arcmatfn") return std::pair{asset_types::material_function, importer_ids::material_function};
     if (extension == ".arcmatinst") return std::pair{asset_types::material_instance, importer_ids::material_instance};

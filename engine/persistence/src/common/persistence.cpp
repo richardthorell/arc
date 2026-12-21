@@ -63,6 +63,12 @@ using json = nlohmann::json;
 
 constexpr std::string_view scene_format = "arc.scene";
 constexpr std::string_view prefab_format = "arc.prefab";
+constexpr std::string_view data_format = "arc.data";
+
+std::string_view metadata_for_format(std::string_view format) noexcept
+{
+    return format == scene_format ? "scene" : format == prefab_format ? "prefab" : format == data_format ? "data" : "";
+}
 
 persistence_status persistence_failure(persistence_error_code code, std::string message,
                                        ecs::component_type_id component = {}, ecs::component_field_id field = {})
@@ -510,10 +516,12 @@ std::optional<dependency_manifest_entry> dependency_from_json(const json& value)
 
 json document_payload_json(const archive_document& document)
 {
-    json result{{"format", document.kind == document_kind::scene ? scene_format : prefab_format},
+    const auto format = document.kind == document_kind::scene    ? scene_format
+                        : document.kind == document_kind::prefab ? prefab_format
+                                                                 : data_format;
+    json result{{"format", format},
                 {"formatVersion", document.format_version},
-                {document.kind == document_kind::scene ? "scene" : "prefab",
-                 {{"id", ecs::to_string(document.id)}, {"name", document.name}}},
+                {metadata_for_format(format), {{"id", ecs::to_string(document.id)}, {"name", document.name}}},
                 {"entities", json::array()},
                 {"dependencies", json::array()}};
     if (document.kind == document_kind::prefab) result["prefab"]["root"] = ecs::to_string(document.root);
@@ -532,7 +540,8 @@ json document_payload_json(const archive_document& document)
             for (const auto& field : component.fields)
             {
                 value[field.name] = value_to_json(field.value);
-                if (!component.known) value["_arcFieldIds"][field_id_string(field.id)] = field.name;
+                if (!component.known || document.kind == document_kind::data_asset)
+                    value["_arcFieldIds"][field_id_string(field.id)] = field.name;
             }
             record["components"][component.name] = std::move(value);
         }
@@ -893,7 +902,7 @@ json_seal_result seal_json_document(std::string_view unsealed_text, bool pretty)
         return result;
     }
     const auto format = document.value("format", "");
-    const std::string_view metadata = format == scene_format ? "scene" : (format == prefab_format ? "prefab" : "");
+    const auto metadata = metadata_for_format(format);
     if (metadata.empty() || !document.contains("formatVersion") || !document["formatVersion"].is_number_unsigned() ||
         !document.contains(metadata) || !document[metadata].is_object() || !document.contains("entities") ||
         !document["entities"].is_array())
@@ -918,7 +927,7 @@ core::result<assets::asset_hash, persistence_error> verify_json_document(std::st
     auto document = json::parse(text, nullptr, false);
     if (!document.is_object()) return failure("document JSON is malformed");
     const auto format = document.value("format", "");
-    const std::string_view metadata = format == scene_format ? "scene" : (format == prefab_format ? "prefab" : "");
+    const auto metadata = metadata_for_format(format);
     if (metadata.empty() || !document.contains("formatVersion") || !document["formatVersion"].is_number_unsigned() ||
         !document.contains(metadata) || !document[metadata].is_object() || !document.contains("entities") ||
         !document["entities"].is_array())
@@ -977,22 +986,22 @@ archive_result read_reflected_json(std::string_view text, const component_persis
     if (!result.integrity_verified)
         result.diagnostics.push_back({"persistence.integrity", "Legacy document has no integrity record"});
     const auto format = source.value("format", "");
-    result.document.kind = format == prefab_format ? document_kind::prefab : document_kind::scene;
-    if (format != scene_format && format != prefab_format)
+    result.document.kind = format == prefab_format ? document_kind::prefab
+                           : format == data_format ? document_kind::data_asset
+                                                   : document_kind::scene;
+    if (format != scene_format && format != prefab_format && format != data_format)
     {
         result.error = "document format is unsupported";
         return result;
     }
     result.document.format_version = source.value("formatVersion", 0u);
-    const auto supported_version = result.document.kind == document_kind::scene
-                                       ? archive_document::current_scene_version
-                                       : archive_document::current_prefab_version;
+    const auto supported_version = current_document_version(result.document.kind);
     if (result.document.format_version == 0u || result.document.format_version > supported_version)
     {
         result.error = "document version is unsupported";
         return result;
     }
-    const auto metadata_name = result.document.kind == document_kind::scene ? "scene" : "prefab";
+    const auto metadata_name = metadata_for_format(format);
     if (!source.contains(metadata_name) || !source[metadata_name].is_object() || !source.contains("entities") ||
         !source["entities"].is_array() || source["entities"].size() > limits.maximum_entities)
     {
@@ -1237,8 +1246,7 @@ archive_result read_reflected_json(std::string_view text, const component_persis
             }
         }
     }
-    const auto target_version = result.document.kind == document_kind::scene ? archive_document::current_scene_version
-                                                                             : archive_document::current_prefab_version;
+    const auto target_version = current_document_version(result.document.kind);
     if (migrations && result.document.format_version < target_version)
     {
         auto migrated = migrations->migrate(result.document, target_version);

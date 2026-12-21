@@ -1,5 +1,6 @@
 #include <arc/editor/arc_host.h>
 #include <arc/editor/scene_document.h>
+#include <arc/editor/data_asset_document.h>
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -63,6 +64,17 @@ int main(int argc, char** argv)
         const auto guid = host->selected_entity_snapshot().guid;
         require(host->execute(arc::editor::host_component_operation_command{
             .operation = arc::editor::host_component_operation::add, .component = "91d8467f81dc4f26a40f065463e82941"}));
+
+        require(host->execute(arc::editor::host_patch_project_component_command{
+            .component = "gameplay_stats_component", .field = "health", .value_json = "37"}));
+        const auto data_path = root / "Content" / "Data" / "Definition.arcdata";
+        std::filesystem::create_directories(data_path.parent_path());
+        const auto definition = arc::editor::save_project_component_data_asset(
+            host->scene_state(), *arc::ecs::parse_entity_guid(guid),
+            *arc::ecs::parse_component_type_id("91d8467f81dc4f26a40f065463e82941"), {0xda7a0ff100000001ull, 1},
+            data_path);
+        if (!definition.succeeded) throw std::runtime_error(definition.error);
+        std::cout << "ARC offline Inspector data definition value 37\n";
         require(host->execute(arc::editor::host_patch_project_component_command{
             .component = "gameplay_stats_component", .field = "health", .value_json = "73"}));
         std::cerr << "Offline acceptance: saving scene\n";

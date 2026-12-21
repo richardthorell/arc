@@ -1,6 +1,7 @@
 #include "material_processor.h"
 
 #include <arc/assets/cook.h>
+#include <arc/persistence/data_asset.h>
 #include <arc/framework/service.h>
 #include <arc/io/io.h>
 #include <arc/memory/memory.h>
@@ -712,6 +713,7 @@ std::vector<cook_variant> cook_variants_for(const project::cook_profile_descript
 
 void register_processors(asset_cooker& cooker)
 {
+    cooker.register_processor(std::make_unique<persistence::data_asset_cook_processor>());
     cooker.register_processor(std::make_unique<source_processor>());
     cooker.register_processor(std::make_unique<mesh_processor>());
     cooker.register_processor(std::make_unique<texture_processor>());

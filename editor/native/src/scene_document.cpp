@@ -78,6 +78,21 @@ json build_dependency_manifest(const editor_scene_state& state, assets::asset_ma
         }
         return reference;
     };
+    // Scene-wide definitions have no component owner and must survive editor save/reopen.
+    // Subtree prefab export deliberately excludes references belonging to the whole scene.
+    if (!included_entities)
+        for (const auto& dependency : state.document_dependencies)
+        {
+            if (dependency.owner_entity.valid() || dependency.owner_component.valid() || dependency.owner_field != 0)
+                continue;
+            auto reference = dependency.reference;
+            if (asset_registry && reference.guid.valid())
+                if (const auto current = asset_registry->find(reference.guid))
+                    reference.path_hint = assets::normalize_asset_path(current->source_path);
+            const auto record = dependency_record(reference, {}, {}, 0, dependency.required);
+            if (std::find(dependencies.begin(), dependencies.end(), record) == dependencies.end())
+                dependencies.push_back(record);
+        }
     for (const auto& binding : state.asset_bindings)
     {
         const auto owner = find_entity_by_guid(state, binding.entity);
@@ -1582,6 +1597,12 @@ static scene_document_result load_scene_document_payload(editor_scene_state& sta
     loaded.imported_scene_entities.clear();
     loaded.world_feature_entities.clear();
     loaded.asset_bindings.clear();
+    loaded.document_dependencies.clear();
+    for (const auto& dependency : reflected.document.dependencies)
+        if (!dependency.owner_entity.valid() && !dependency.owner_component.valid() && dependency.owner_field == 0 &&
+            std::find(loaded.document_dependencies.begin(), loaded.document_dependencies.end(), dependency) ==
+                loaded.document_dependencies.end())
+            loaded.document_dependencies.push_back(dependency);
     loaded.unknown_component_records.clear();
     loaded.preserved_component_records.clear();
     loaded.scene_guid = *scene_id;
