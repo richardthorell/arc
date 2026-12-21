@@ -7,6 +7,7 @@ fresh unrelated working directory; it discovers content relative to itself.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -15,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 
 
@@ -108,14 +110,33 @@ def extract_archive(archive: Path, destination: Path) -> None:
         source.extractall(destination)
 
 
+@contextmanager
+def relocated_workspace():
+    temporary = tempfile.TemporaryDirectory(prefix="arc-d3-relocated-")
+    try:
+        yield Path(temporary.name)
+    finally:
+        # Windows may briefly retain a mapped executable after process exit.
+        # Retry that specific failure without silently leaking the distribution.
+        for attempt in range(10):
+            try:
+                temporary.cleanup()
+                break
+            except PermissionError:
+                if attempt == 9:
+                    raise
+                time.sleep(.2 * (attempt + 1))
+
+
 def smoke(distribution: Path | None, archive: Path | None, timeout: float,
           arguments: list[str], artifacts: Path | None = None,
           expected_output: str | None = None, expected_configuration: str = "Shipping",
-          input_script: str | None = None) -> None:
+          input_script: str | None = None, graphics_script: str | None = None) -> None:
+    if input_script is not None and graphics_script is not None:
+        raise SmokeFailure("Input and graphics capture scripts require separate runs")
     if artifacts is not None and "--ci-scene-smoke" in arguments:
         (artifacts / "captures" / "result.json").unlink(missing_ok=True)
-    with tempfile.TemporaryDirectory(prefix="arc-d3-relocated-") as temporary:
-        workspace = Path(temporary)
+    with relocated_workspace() as workspace:
         stage = workspace / "relocated" / "Shipping"
         stage.parent.mkdir(parents=True)
         if archive is not None:
@@ -144,6 +165,9 @@ def smoke(distribution: Path | None, archive: Path | None, timeout: float,
             if input_script is not None:
                 captures.mkdir()
                 (captures / "input.txt").write_text(input_script, encoding="utf-8")
+            if graphics_script is not None:
+                captures.mkdir()
+                (captures / "graphics.txt").write_text(graphics_script, encoding="utf-8")
         else:
             env.pop("ARC_CI_SMOKE_CAPTURE_DIR", None)
         command = [str(entry), *arguments]

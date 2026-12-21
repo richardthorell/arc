@@ -348,6 +348,43 @@ TEST_CASE("render scene extracts visible mesh draw events from active camera")
     REQUIRE(world_event.packet->shadows_enabled);
 }
 
+TEST_CASE("render scene routes blended materials through sorted transparent draws")
+{
+    arc::ecs::world scene;
+    arc::render::renderer renderer;
+    const auto camera = scene.create();
+    scene.emplace<arc::scene::transform_component>(camera).position = {0, 0, 5};
+    scene.emplace<arc::scene::camera_component>(camera);
+    for (const auto mode : {arc::render::material_alpha_mode::opaque, arc::render::material_alpha_mode::masked,
+                            arc::render::material_alpha_mode::blend})
+    {
+        const auto material = renderer.create_material({.alpha_mode = mode});
+        for (const float depth : {0.0f, -2.0f})
+        {
+            const auto entity = scene.create();
+            scene.emplace<arc::scene::transform_component>(entity).position = {0, 0, depth};
+            auto& mesh = scene.emplace<arc::scene::mesh_renderer_component>(entity);
+            mesh.mesh = arc::render::mesh_handle{.index = 1, .generation = 1};
+            mesh.material = material;
+        }
+    }
+    REQUIRE(arc::scene::render_scene(scene, renderer, 640, 360).submitted_draw_count == 6);
+    const auto frame = renderer.frame_queue().commit(1);
+    const arc::render::render_world_packet* packet{};
+    for (const auto& event : frame.events)
+        if (const auto* world = std::get_if<arc::render::render_world_event>(&event.payload))
+            packet = world->packet.get();
+    REQUIRE(packet);
+    REQUIRE(packet->visible_items.size() == 6);
+    for (std::size_t i = 0; i < packet->visible_items.size(); ++i)
+        CHECK(packet->items[packet->visible_items[i]].transparent == (i >= 4));
+    const auto& far = packet->items[packet->visible_items[4]];
+    const auto& near = packet->items[packet->visible_items[5]];
+    CHECK(far.model(2, 3) < near.model(2, 3));
+    REQUIRE_FALSE(packet->instance_batches.empty());
+    CHECK(packet->instance_batches.back().pass == arc::render::scene_render_pass::forward_transparent);
+}
+
 TEST_CASE("render scene honors an explicitly selected editor camera")
 {
     arc::ecs::world scene;

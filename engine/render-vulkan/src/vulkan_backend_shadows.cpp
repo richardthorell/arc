@@ -1628,6 +1628,12 @@ void vulkan_render_backend::execute_compiled_graph(VkCommandBuffer command_buffe
     bool virtual_shadow_completion_scheduled{};
     frame_fxaa_enabled_ = std::any_of(last_profile_.graph.passes.begin(), last_profile_.graph.passes.end(),
                                       [](const auto& pass) { return pass.builtin == builtin_render_pass::fxaa; });
+    last_profile_.temporal.fxaa = frame_fxaa_enabled_;
+    last_profile_.temporal.effective_method =
+        frame_fxaa_enabled_ ? anti_aliasing_method::fxaa : anti_aliasing_method::disabled;
+    last_profile_.temporal.enabled = false;
+    last_profile_.temporal.upscaling = false;
+    last_profile_.temporal.history_valid = false;
 
     dispatch_texture_mip_feedback(command_buffer);
 

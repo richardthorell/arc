@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 
 namespace arc::platform::windows
 {
@@ -47,6 +48,33 @@ public:
     [[nodiscard]] double present_milliseconds() const noexcept
     {
         return present_milliseconds_;
+    }
+    void configure_graphics_smoke()
+    {
+        render::renderer_profile_document policy;
+        policy.project_overrides.dynamic_resolution = false;
+        policy.project_overrides.minimum_render_scale = 1.0f;
+        policy.project_overrides.maximum_render_scale = 1.0f;
+        renderer_->set_profile_document(std::move(policy));
+    }
+    void request_graphics_capture(std::uint64_t id)
+    {
+        renderer_->request_frame_capture(
+            {.capture_id = id,
+             .channels = {render::render_capture_channel::output_color, render::render_capture_channel::scene_color,
+                          render::render_capture_channel::object_id}});
+    }
+    [[nodiscard]] render::render_backend_frame_profile profile() const
+    {
+        return renderer_->backend()->last_frame_profile();
+    }
+    [[nodiscard]] const render::render_capabilities& capabilities() const
+    {
+        return renderer_->backend()->capabilities();
+    }
+    [[nodiscard]] const render::material_descriptor* material(render::material_handle handle) const
+    {
+        return renderer_->material_data_for(handle);
     }
 
     project::project_status prepare(framework::runtime_world_id previous, framework::runtime_world& next,

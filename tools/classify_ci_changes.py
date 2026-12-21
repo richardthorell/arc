@@ -144,7 +144,10 @@ def _is_cooker_related(path: str) -> bool:
         or path in {
             "tools/d3_shipping_acceptance.py",
             "tools/offline_client_acceptance.py",
+            "tools/offline_graphics_acceptance.py",
+            "tools/offline_graphics_fixture.py",
             "tools/tests/test_offline_client_acceptance.py",
+            "tools/tests/test_offline_graphics_acceptance.py",
             "tools/d4_headless_shipping_acceptance.py",
             "tools/d4_headless_stop_acceptance.py",
             "tools/tests/test_d4_headless_stop.py",

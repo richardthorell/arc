@@ -857,7 +857,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
 #if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
         if (!session->runtime()) break;
         const auto now = clock::now();
-        const double delta = std::chrono::duration<double>(now - last_frame).count();
+        const double wall_delta = std::chrono::duration<double>(now - last_frame).count();
+        const double delta = scene_check.graphics() ? 1.0 / 60.0 : wall_delta;
         last_frame = now;
 #if defined(ARC_WINDOWS_LIVE_PLAY_DEV)
         // Socket loss and baseline rejection revoke any transform holds
@@ -900,7 +901,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
                     }
                     else if (scene_smoke || first_frame_smoke)
                     {
-                        if (const auto smoke_error = scene_check.after_present(window, presenter, *session);
+                        if (const auto smoke_error = scene_check.after_present(window, presenter, *session, wall_delta);
                             !smoke_error.empty())
                         {
                             state.failure = "Scene smoke failed: " + smoke_error;

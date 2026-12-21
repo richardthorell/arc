@@ -300,11 +300,66 @@ and flat-ground ring. Games choose depth testing, shape and selection policy.
 The optional secondary-camera texture has no current fixture requirement and
 is deferred. See [runtime UI](runtime-ui.md) for APIs, ownership and limitations.
 
+## Moving-camera graphics references (GFX-4)
+
+The acceptance fixture exposed defects in scene extraction and Vulkan execution.
+Scene extraction now classifies final blended materials before sorting/batching
+and keeps them out of virtual geometry. Vulkan excludes them from the opaque
+depth prepass so the background and farther transparent layers remain visible.
+Generated unlit forward shaders preserve color/emission, opacity and fog without
+evaluating scene lights. The packaged host resolves camera AA against backend
+capabilities when building its view graph, matching the editor's existing
+behavior; Vulkan reports the AA path actually executed, including FXAA.
+
+Run the same external SDK fixture with `--graphics` instead of `--render`:
+
+```powershell
+$env:ARC_SLANGC_EXECUTABLE = 'D:/Code/arc/out/toolchains/slang/2026.14.1/windows-amd64/bin/slangc.exe'
+python tools/offline_client_acceptance.py `
+  --sdk out/build/editor-vulkan/development-sdk/RelWithDebInfo `
+  --editor-host out/build/editor-vulkan/editor/native/tests/RelWithDebInfo/arc_offline_editor_acceptance.exe `
+  --generator 'Visual Studio 17 2022' --graphics --timeout 300 `
+  --artifacts out/build/offline-graphics-reference
+```
+
+The project adds two generated, two-sided translucent emissive panes and a larger
+floor. The opt-in native `--ci-scene-smoke` driver reads `graphics.txt` outside
+the relocated distribution. It moves an elevated camera around the scene and
+changes lighting, shadow enablement, manual/automatic exposure, visibility and
+disabled/FXAA/TAA camera overrides. Simulation and render deltas are fixed at
+1/60 second; dynamic resolution is disabled at scale 1 for pixel comparisons.
+Ordinary launches retain normal wall-clock deltas and renderer policy.
+
+Each of two fresh processes writes output-color PPM, scene-linear RGBA16F and
+ObjectID R32U captures with camera/AA metadata. Checks reject missing or damaged
+images and non-finite HDR, require visible imported geometry, compare shadowed
+floor pixels and light intensity, check exposure compensation and settling, and
+verify ordered alpha blending from isolated and overlapping panes. Disabled-AA
+references must repeat within one average RGB code value across processes.
+These are reproducible local references, **not manually approved golden images**;
+the broader material golden-image workflow in #1087 remains open.
+
+`timings.csv` separately records real CPU wall/present duration and Vulkan pass
+timestamps. Only stages without capture requests contribute pacing statistics;
+the first 32 frames of each measured stage are excluded. The driver itself still
+contributes CPU overhead. Timestamp pass sums are not a GPU critical-path
+measurement, and no frame-rate budget or representative-workload claim is made.
+`device.json` records adapter and driver identity. QA-2 remains responsible for
+hardware tiers and performance budgets.
+
+Recheck retained evidence without rebuilding or launching a client:
+
+```powershell
+python tools/offline_graphics_acceptance.py `
+  out/build/offline-graphics-reference/graphics/captures `
+  out/build/offline-graphics-reference/graphics-repeat/captures
+```
+
 ## Evidence limits and next work
 
 `--ci-smoke-step` exercises the real packaged bootstrap and one simulation tick
 without opening a window. CPU success is **not rendered-frame evidence**. The
-result records `renderedFramesVerified: false` unless the separate `--render`
+result records `renderedFramesVerified: false` unless the separate `--render` or `--graphics`
 acceptance also passes.
 
 LOCAL-3, GFX-1 and GFX-2 now have separate Windows/Vulkan GPU evidence. The recorded

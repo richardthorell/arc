@@ -12,11 +12,22 @@
 
 namespace offline_fixture
 {
-inline bool install(arc::framework::runtime_world& world)
+inline bool install(arc::framework::runtime_world& world, bool graphics = false)
 {
     verify_camera(world.entities());
     verify_pointer_input(world.entities());
-    if (!install_interaction(world, install_ui(world.entities()))) return false;
+    if (!graphics && !install_interaction(world, install_ui(world.entities()))) return false;
+    if (graphics)
+        for (const auto entity : world.entities().entities())
+        {
+            const auto* name = world.entities().try_get<arc::scene::name_component>(entity);
+            auto* transform = world.entities().try_get<arc::scene::transform_component>(entity);
+            if (name && name->value == "Floor" && transform)
+            {
+                transform->scale = {3, 3, 3};
+                transform->dirty = true;
+            }
+        }
     using component = OfflineFixture::gameplay_stats_component;
     return world.systems().add(
         {.name = "offline.fixed-step",

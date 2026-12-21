@@ -680,6 +680,8 @@ render_scene_result render_scene(ecs::world& scene, render::renderer& renderer, 
         {
             bool transparent{};
             if (!environment_mesh_visible(scene, value, environment_visibility, transparent)) return;
+            if (const auto* material = renderer.material_data_for(mesh_renderer.material))
+                transparent = transparent || material->alpha_mode == render::material_alpha_mode::blend;
             transform_component render_transform = transform;
             const auto* water = scene.try_get<water_component>(value);
             if (water)
@@ -1075,6 +1077,11 @@ render_scene_result render_scene(ecs::world& scene, render::renderer& renderer, 
     result.skipped_area_light_count = lighting.skipped_area_count;
 
     result.environment = world_packet.environment;
+    // Classify the final material after LOD/section overrides, before sorting,
+    // batching and GPU scene flags. Blended surfaces cannot enter the G-buffer.
+    for (auto& item : world_packet.items)
+        if (const auto* material = renderer.material_data_for(item.material))
+            item.transparent = item.transparent || material->alpha_mode == render::material_alpha_mode::blend;
     const bool gpu_driven = renderer.resolved_config().features.gpu_driven_rendering;
     render::prepare_render_world(world_packet, {.gpu_driven = gpu_driven});
     result.submitted_draw_count = gpu_driven

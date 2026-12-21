@@ -16,6 +16,7 @@
 #include <arc/render/render_graph.h>
 #include <arc/render/vulkan/vulkan_backend.h>
 #include <arc/scene/render_scene.h>
+#include <arc/scene/camera.h>
 
 #include <windows.h>
 
@@ -219,8 +220,21 @@ std::string windows_vulkan_presenter::present(std::uint32_t width, std::uint32_t
     write_render_smoke_stage("submitting packaged scene frame");
     if (extracted.camera_found)
     {
-        const auto graph =
-            render::make_scene_draw_graph("runtime", renderer_->resolved_config(), false, extracted.environment);
+        auto view_config = renderer_->resolved_config();
+        const auto camera = scene::find_active_camera(world->entities());
+        const auto* settings = world->entities().try_get<scene::camera_component>(camera);
+        if (settings && settings->anti_aliasing != render::camera_anti_aliasing_override::inherit)
+        {
+            view_config.requested_anti_aliasing = static_cast<render::anti_aliasing_method>(settings->anti_aliasing);
+            view_config.anti_aliasing = renderer_->resolve_view_anti_aliasing(view_config.requested_anti_aliasing);
+            view_config.features.anti_aliasing = view_config.anti_aliasing;
+            view_config.features.fxaa = view_config.anti_aliasing == render::anti_aliasing_method::fxaa;
+            view_config.features.temporal_antialiasing =
+                view_config.anti_aliasing == render::anti_aliasing_method::taa ||
+                view_config.anti_aliasing == render::anti_aliasing_method::taau;
+            view_config.features.temporal_upscaling = view_config.anti_aliasing == render::anti_aliasing_method::taau;
+        }
+        const auto graph = render::make_scene_draw_graph("runtime", view_config, false, extracted.environment);
         auto submitted = renderer_->render_frame(++frame_index_, graph);
         if (!submitted) return submitted.error().message;
     }
