@@ -25,6 +25,11 @@ struct input_interceptor_token
     }
 };
 
+struct surface_extent
+{
+    std::uint32_t width{}, height{};
+};
+
 /**
  * @brief Platform-neutral application runtime.
  *
@@ -109,6 +114,14 @@ public:
      */
     [[nodiscard]] const application_config& config() const noexcept;
 
+    /** Latest host-reported physical client extent, initially the configured
+     * size. Zero dimensions indicate an unavailable/minimized surface. New
+     * scene/UI scopes can query it without waiting for another resize event. */
+    [[nodiscard]] surface_extent surface_size() const noexcept
+    {
+        return surface_size_;
+    }
+
     /** @brief Replace the immutable capability snapshot supplied by the platform host. */
     void set_platform_capabilities(platform_capabilities capabilities) noexcept;
 
@@ -173,6 +186,7 @@ private:
 
     application* app_{};
     application_config config_{};
+    surface_extent surface_size_{};
     platform_capabilities platform_capabilities_{};
     input::input_system input_{};
     memory::memory_system memory_{};
@@ -223,6 +237,7 @@ private:
     bool dispatching_input_{};
     bool input_focused_{true};
     bool cancel_sampled_input_{};
+    bool cancel_sampled_pointer_input_{};
 };
 
 } // namespace arc::framework

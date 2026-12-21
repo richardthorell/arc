@@ -110,7 +110,8 @@ def extract_archive(archive: Path, destination: Path) -> None:
 
 def smoke(distribution: Path | None, archive: Path | None, timeout: float,
           arguments: list[str], artifacts: Path | None = None,
-          expected_output: str | None = None, expected_configuration: str = "Shipping") -> None:
+          expected_output: str | None = None, expected_configuration: str = "Shipping",
+          input_script: str | None = None) -> None:
     if artifacts is not None and "--ci-scene-smoke" in arguments:
         (artifacts / "captures" / "result.json").unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(prefix="arc-d3-relocated-") as temporary:
@@ -140,6 +141,9 @@ def smoke(distribution: Path | None, archive: Path | None, timeout: float,
         captures = workspace / "captures"
         if "--ci-scene-smoke" in arguments:
             env["ARC_CI_SMOKE_CAPTURE_DIR"] = str(captures)
+            if input_script is not None:
+                captures.mkdir()
+                (captures / "input.txt").write_text(input_script, encoding="utf-8")
         else:
             env.pop("ARC_CI_SMOKE_CAPTURE_DIR", None)
         command = [str(entry), *arguments]

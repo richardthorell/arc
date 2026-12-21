@@ -77,12 +77,12 @@ public:
         flow_source_ = source;
     }
 
-    void write_input(std::string_view control) const
+    void write_input(std::string_view control, std::string_view device = "keyboard") const
     {
         std::ofstream output(root_ / "Config" / "Input.json", std::ios::binary);
         output
-            << R"json({"version":1,"contexts":[{"name":"Gameplay","priority":0,"actions":[{"name":"Jump","bindings":[{"device":"keyboard","control":")json"
-            << control << R"json("}]}]}]})json";
+            << R"json({"version":1,"contexts":[{"name":"Gameplay","priority":0,"actions":[{"name":"Jump","bindings":[{"device":")json"
+            << device << R"json(","control":")json" << control << R"json("}]}]}]})json";
     }
 
 private:
@@ -175,5 +175,54 @@ TEST_CASE("Flow semantic action can be remapped without changing the graph")
     REQUIRE(runtime.advance(1.0 / 60.0).completed_ticks == 1);
     CHECK(std::as_const(world.entities()).get<arc::scene::name_component>(entity).value == "pressed");
 
+    runtime.shutdown();
+}
+
+TEST_CASE("Flow pointer cancellation releases mouse actions without releasing keyboard actions")
+{
+    temporary_flow_input_project project;
+    project.write_flow(semantic_input_graph);
+    bool pointer_action{};
+    SECTION("mouse action")
+    {
+        project.write_input("Left", "mouse");
+        pointer_action = true;
+    }
+    SECTION("keyboard action")
+    {
+        project.write_input("Space");
+    }
+
+    flow_input_test_application app;
+    arc::framework::runtime runtime(app);
+    auto& world = runtime.worlds().create({.name = "flow-pointer-cancel", .install_placeholder_systems = false});
+    const auto entity = world.entities().create();
+    world.entities().emplace<arc::scene::name_component>(entity, arc::scene::name_component{"idle"});
+    world.entities().emplace<arc::scene::flow_component>(entity,
+                                                         arc::scene::flow_component{project.flow_reference(), true});
+    REQUIRE(arc::editor::install_flow_play_runtime(world, project.resolver(), project.input_config()).succeeded);
+    runtime.start();
+
+    runtime.dispatch({.type = arc::framework::event_type::key_down, .key_code = 32});
+    runtime.dispatch(
+        {.type = arc::framework::event_type::mouse_button_down, .button = arc::framework::mouse_button::left});
+    REQUIRE(runtime.advance(1.0 / 60.0).completed_ticks == 1);
+    CHECK(std::as_const(world.entities()).get<arc::scene::name_component>(entity).value == "pressed");
+
+    runtime.dispatch({.type = arc::framework::event_type::pointer_capture_lost});
+    REQUIRE(runtime.advance(1.0 / 60.0).completed_ticks == 1);
+    CHECK(std::as_const(world.entities()).get<arc::scene::name_component>(entity).value ==
+          (pointer_action ? "released" : "pressed"));
+
+    // A new pointer press works after cancellation; the held key still has a release edge.
+    runtime.dispatch(
+        {.type = arc::framework::event_type::mouse_button_down, .button = arc::framework::mouse_button::left});
+    REQUIRE(runtime.advance(1.0 / 60.0).completed_ticks == 1);
+    CHECK(std::as_const(world.entities()).get<arc::scene::name_component>(entity).value == "pressed");
+    runtime.dispatch({.type = arc::framework::event_type::key_up, .key_code = 32});
+    runtime.dispatch(
+        {.type = arc::framework::event_type::mouse_button_up, .button = arc::framework::mouse_button::left});
+    REQUIRE(runtime.advance(1.0 / 60.0).completed_ticks == 1);
+    CHECK(std::as_const(world.entities()).get<arc::scene::name_component>(entity).value == "released");
     runtime.shutdown();
 }

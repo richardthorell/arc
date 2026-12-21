@@ -301,6 +301,8 @@ project::game_input_kind_v1 to_game_input_kind(ecs::simulation_input_kind kind) 
             return project::game_input_kind_v1::mouse_wheel;
         case ecs::simulation_input_kind::focus:
             return project::game_input_kind_v1::focus;
+        case ecs::simulation_input_kind::pointer_cancel:
+            return project::game_input_kind_v1::pointer_cancel;
     }
     return project::game_input_kind_v1::key;
 }

@@ -20,6 +20,7 @@ from d3_shipping_acceptance import command
 from verify_relocated_package import SmokeFailure, smoke, verify_distribution
 from offline_visual_fixture import prepare_visual_fixture
 from offline_ui_acceptance import verify_ui_captures
+from offline_interaction_acceptance import INPUT_SCRIPT, verify_interaction_captures
 
 
 def sdk_identity(sdk: Path, configuration: str) -> dict:
@@ -44,6 +45,7 @@ def prepare_fixture(project: Path, fixture: Path) -> None:
         output.write('''
 target_sources(OfflineFixtureRuntime PRIVATE Source/OfflineFixtureShared/Shared.cpp)
 target_include_directories(OfflineFixtureRuntime PUBLIC Source/OfflineFixtureShared)
+target_link_libraries(OfflineFixtureRuntime PUBLIC ARC::UI)
 add_executable(OfflineFixtureAuthor Source/OfflineFixtureShared/AuthorScene.cpp)
 target_link_libraries(OfflineFixtureAuthor PRIVATE OfflineFixtureRuntime)
 set_target_properties(OfflineFixtureAuthor PROPERTIES
@@ -70,6 +72,10 @@ extern "C" ARC_PROJECT_MODULE_EXPORT unsigned arc_offline_fixture_data_version()
         "        if (!offline_fixture::install(world))\n"
         '            throw std::runtime_error("Cannot install offline fixture system");\n'
         "        return arc::project::project_status::success();")
+    runtime.write_text(source, encoding="utf-8")
+    source = source.replace("    registrations.materialize_scene =", "    registrations.activate_scene = [](arc::framework::runtime& host, arc::framework::runtime_world& world) {\n"
+                            "        offline_fixture::activate_interaction(host, world);\n"
+                            "        return arc::project::project_status::success();\n    };\n    registrations.materialize_scene =")
     runtime.write_text(source, encoding="utf-8")
     game = project / "Source" / "OfflineFixtureRuntime" / "Game.cpp"
     source = game.read_text(encoding="utf-8")
@@ -185,22 +191,25 @@ def run(args: argparse.Namespace) -> None:
             raise SmokeFailure("Relocated client did not create the runtime UI fixture")
         if args.render:
             smoke(release, None, args.timeout, ["--ci-scene-smoke"], artifacts / "rendered",
-                  expected_output="ARC packaged client scene smoke passed", expected_configuration=args.configuration)
+                  expected_output="ARC packaged client scene smoke passed", expected_configuration=args.configuration,
+                  input_script=INPUT_SCRIPT)
             report = json.loads((artifacts / "rendered" / "captures" / "result.json").read_text(encoding="utf-8"))
             if not report.get("importedMaterialInstanceVerified"):
                 raise SmokeFailure("GPU smoke did not verify the imported textured material instance")
             if not report.get("cameraProjectionVerified"):
                 raise SmokeFailure("GPU smoke did not match public projection to rendered object pixels")
             verify_ui_captures(artifacts / "rendered" / "captures")
+            verify_interaction_captures(artifacts / "rendered" / "captures")
         shutil.copyfile(release / "arc-distribution.json", artifacts / "arc-distribution.json")
         (artifacts / "result.json").write_text(json.dumps({
-            "status": "passed", "tasks": ["LOCAL-1", "LOCAL-2", "INPUT-1"] + (["GFX-1", "GFX-2", "UI-1"] if args.render else []), "sdk": identity,
+            "status": "passed", "tasks": ["LOCAL-1", "LOCAL-2", "INPUT-1"] + (["GFX-1", "GFX-2", "UI-1", "UI-2", "GFX-3"] if args.render else []), "sdk": identity,
             "projectGuid": project_guid, "fixtureDataVersion": version,
             "editorModule": "loaded", "client": "relocated-fixed-step", "renderedFramesVerified": args.render,
             "importedMaterialInstanceVerified": args.render,
             "runtimeCameraApiVerified": True, "cameraProjectionPixelsVerified": args.render,
             "pointerActionsAndOwnershipVerified": True,
             "runtimeUiPixelsAndBatchingVerified": args.render,
+            "interactiveHudAndWorldFeedbackVerified": args.render,
             "inspectorSaveReopenAndPlayVerified": bool(args.editor_host), "authoredValue": 73, "runtimeValue": 63,
         }, indent=2) + "\n", encoding="utf-8")
 

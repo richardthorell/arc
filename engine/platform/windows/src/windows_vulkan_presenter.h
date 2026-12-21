@@ -44,6 +44,10 @@ public:
     {
         return renderer_ ? renderer_->backend()->last_frame_profile().ui : render::render_ui_profile{};
     }
+    [[nodiscard]] double present_milliseconds() const noexcept
+    {
+        return present_milliseconds_;
+    }
 
     project::project_status prepare(framework::runtime_world_id previous, framework::runtime_world& next,
                                     const project::packaged_scene_payload& scene) override;
@@ -70,5 +74,6 @@ private:
     scene_residency active_;
     scene_residency pending_;
     std::uint64_t frame_index_{};
+    double present_milliseconds_{};
 };
 } // namespace arc::platform::windows

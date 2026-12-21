@@ -46,7 +46,7 @@ def verify_ui_captures(directory: Path) -> dict:
             raise SmokeFailure("World-anchored label is absent")
         anchors.append((min(x for x, _ in magenta), min(y for _, y in magenta)))
         profile = json.loads((directory / f"ui-{frame}.json").read_text(encoding="utf-8"))
-        if profile["drawCalls"] != 5 or profile["residentImages"] != 3 or profile["vertices"] < 1200:
+        if profile["drawCalls"] != 7 or profile["residentImages"] != 3 or profile["vertices"] < 1200:
             raise SmokeFailure(f"UI batching/residency changed in frame {frame}: {profile}")
     movement_squared = sum((a - b) ** 2 for a, b in zip(anchors[0], anchors[1]))
     if movement_squared < 400 or anchors[2:14] != [anchors[0]] * 12:
@@ -54,7 +54,7 @@ def verify_ui_captures(directory: Path) -> dict:
     if anchors[14] == anchors[0]:
         raise SmokeFailure("World label did not respond to viewport resize")
     result = {"textIconsQuadsVerified": True, "clipOrderScaleVerified": True,
-              "worldAnchorsVerified": True, "repeatedLabels": 64, "drawCalls": 5,
+              "worldAnchorsVerified": True, "repeatedLabels": 64, "drawCalls": 7,
               "residentImages": 3, "framesVerified": 15}
     (directory / "ui-result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return result

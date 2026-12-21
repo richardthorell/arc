@@ -25,6 +25,7 @@ foreach(header IN LISTS ARC_PUBLIC_HEADER_FILES)
 endforeach()
 
 set(ARC_PUBLIC_UMBRELLA_HEADERS
+    arc/ui/ui.h
     arc/scene/scene.h
     arc/render/render.h
     arc/network/network.h
@@ -76,7 +77,7 @@ target_compile_features(arc-public-header-tests PRIVATE cxx_std_20)
 foreach(target
     arc-core arc-simd arc-math arc-geometric arc-diagnostics arc-jobs arc-memory
     arc-io arc-framework arc-assets arc-input arc-ecs arc-persistence arc-flow arc-project arc-physics arc-network arc-audio arc-animation arc-navigation arc-vfx arc-render
-    arc-render-tools arc-render-vulkan arc-scene)
+    arc-render-tools arc-render-vulkan arc-scene arc-ui)
     if(TARGET ${target})
         target_link_libraries(arc-public-header-tests PRIVATE ${target})
     endif()

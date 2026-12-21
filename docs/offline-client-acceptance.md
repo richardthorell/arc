@@ -243,8 +243,62 @@ Windows RelWithDebInfo acceptance passed against clean SDK commit `0b0cbb6c`,
 including native Inspector/save/reopen, two editor Play sessions, relocated CPU
 checks and the complete Vulkan capture sequence. Local evidence is under
 `out/build/offline-ui-0b0cbb6c/`. See [runtime UI](runtime-ui.md) for the public
-API, resource lifetime, scaling and text limitations. This demonstrates drawing;
-interactive widgets, pause menus and live UI value updates remain UI-2.
+API, resource lifetime, scaling and text limitations. This earlier run
+demonstrates drawing; the following acceptance adds interaction.
+
+## Runtime interaction and world feedback (UI-2 / GFX-3)
+
+Clean installed SDK `41088e2a` passed the complete external fixture on Windows
+x64/Vulkan RelWithDebInfo, including native Inspector/save/reopen, two Play
+sessions, relocated CPU bootstrap and **28 GPU captures**. Local artifacts are
+under `out/build/offline-ui-feedback-41088e2a/`; the result records
+`interactiveHudAndWorldFeedbackVerified`. No engine checkout or private headers
+are used by the generated project.
+
+The first fifteen captures retain the drawing/movement/twelve-restart/window
+recovery checks. An optional `captures/input.txt` script then sends Win32
+messages through the normal client window procedure. The host explicitly
+advances one fixed-step interval at each scripted capture boundary, so a fast
+frame cannot miss pending input; a paused runtime still completes no fixed
+ticks. This is injected window-message acceptance, not physical mouse automation.
+Ordinary client launches never read this script.
+
+The thirteen additional captures verify:
+
+- Object selection draws a yellow bounds highlight and changes the numeric HUD
+  and bar from 63 to 64; a ground click places a cyan ring and changes it to 65.
+  Selecting again shows both indicators and value 66.
+- Pressing Pause and dragging beyond the client surface retains OS capture;
+  releasing there does not activate it or send a world action.
+- Clicking Pause opens a modal screen. Outside clicks cannot affect the world,
+  and simulation tick IDs remain unchanged across three captured paused frames.
+- Focus loss and explicit OS capture loss cancel a held Resume button. Keyboard
+  focus/activation resumes simulation once, without replaying consumed clicks.
+- Resizing to 1280x720 and back to 960x540 preserves the value, anchored HUD,
+  world highlight and marker. An additional scene restart removes both feedback
+  indicators and resets the value; the next click increments it exactly once.
+
+`interaction-result.json` records the pixel checks, including distinct rendered
+numeric text for 63/64/65/66. `input-result.json` records thirteen input frames
+and three verified paused frames. UI profiles report **seven draws and three
+resident images** throughout (1386 vertices normally, 1470 with the menu). The
+HUD reuses UI-1's atlas. The base scene still has two material, texture and
+geometry table entries. Feedback creates no persistent mesh/material/texture;
+the existing fenced overlay buffers retain reusable capacity.
+
+The fixture's selected bounds use 12 lines; its ground ring uses 64 triangles.
+Four sampled HUD/feedback construction times were 13.1, 16.1, 19.4 and 31.4
+microseconds. Full CPU extraction/submission/presentation for the thirteen input
+frames had a median of 15.48 ms and maximum of 23.26 ms. Hardware: Intel Core
+i7-6700K and NVIDIA GeForce RTX 5070 Ti, Windows driver 32.0.16.1088, MSVC
+19.44.35222.0. These samples include capture/resize/presentation waits and were
+taken while a separate build ran; they are **not isolated GPU overhead or a
+performance budget**. Representative workload measurement remains QA-2.
+
+The fixture intentionally uses an always-visible conservative bounds highlight
+and flat-ground ring. Games choose depth testing, shape and selection policy.
+The optional secondary-camera texture has no current fixture requirement and
+is deferred. See [runtime UI](runtime-ui.md) for APIs, ownership and limitations.
 
 ## Evidence limits and next work
 
@@ -255,6 +309,6 @@ acceptance also passes.
 
 LOCAL-3, GFX-1 and GFX-2 now have separate Windows/Vulkan GPU evidence. The recorded
 local runs use RelWithDebInfo; they do not close the complete Shipping distribution
-acceptance in QA-3. UI drawing has Windows/Vulkan evidence; UI interaction,
-content and soak milestones remain open. This fixture does not yet
-demonstrate a complete offline interaction loop or match.
+acceptance in QA-3. UI drawing, interaction and basic world feedback have
+Windows/Vulkan evidence. Content, animation/effects, sustained performance and
+soak milestones remain open; the fixture does not demonstrate a complete match.

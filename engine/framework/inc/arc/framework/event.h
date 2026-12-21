@@ -20,7 +20,8 @@ enum class event_type : std::uint8_t
     mouse_moved,
     mouse_wheel,
     focus_gained,
-    focus_lost
+    focus_lost,
+    pointer_capture_lost
 };
 
 /**

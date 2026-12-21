@@ -3,6 +3,7 @@
 #include "windows_vulkan_presenter.h"
 
 #include <filesystem>
+#include <fstream>
 
 namespace arc::platform::windows
 {
@@ -32,5 +33,10 @@ private:
     bool imported_instance_{};
     bool first_frame_only_{};
     bool first_frame_written_{};
+    std::ifstream input_script_;
+    std::uint32_t script_commands_{};
+    bool script_paused_{};
+    std::uint64_t script_tick_{};
+    std::uint32_t script_paused_frames_{};
 };
 } // namespace arc::platform::windows
