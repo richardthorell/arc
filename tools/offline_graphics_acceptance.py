@@ -141,13 +141,20 @@ def verify_graphics_captures(directory: Path, repeated: Path) -> dict:
     # to the blend equation, excluding pixels unaffected by either pane.
     none, red, blue, both = (captures[name] for name in ("no-transparent", "red", "blue", "both"))
     errors = []
+    unlit_errors = []
     for i in baseline.samples:
         n, r, b, combined = (capture.linear(i) for capture in (none, red, blue, both))
         if max(abs(a - c) for a, c in zip(r, n)) > 10 and max(abs(a - c) for a, c in zip(b, n)) > 10:
             predicted = tuple(.6 * a + c - .6 * d for a, c, d in zip(r, b, n))
             errors.append(max(abs(a - b) for a, b in zip(combined, predicted)) / max(1, max(map(abs, predicted))))
+            for observed, emission in ((r, (2000, 80, 20)), (b, (20, 80, 2000))):
+                # The graph's unconnected base color defaults to linear 0.8.
+                expected = tuple(.6 * background + .4 * (radiance + .8)
+                                 for background, radiance in zip(n, emission))
+                unlit_errors.append(max(abs(a - b) for a, b in zip(observed, expected)) / max(1, max(expected)))
     require(len(errors) > 30, "Transparent panes have insufficient overlapping visible pixels")
     require(statistics.median(errors) < .03, "Transparent panes do not obey ordered alpha blending")
+    require(statistics.median(unlit_errors) < .03, "Unlit panes received lighting or lost authored emission/opacity")
     repeat = {name: difference(captures[name], Capture(repeated, name)) for name in ("baseline", "manual-return")}
     require(max(repeat.values()) < 1, f"Fresh-process references differ by more than 1 RGB code value: {repeat}")
     adaptation = {name: difference(captures[name], captures[name + "-settle"])
@@ -155,11 +162,14 @@ def verify_graphics_captures(directory: Path, repeated: Path) -> dict:
     require(max(adaptation.values()) < 3, f"Automatic exposure did not settle: {adaptation}")
     taa_return = difference(captures["taa"], captures["return"])
     require(taa_return < 2, f"TAA did not recover its reference view after camera motion: {taa_return}")
-    result = {"status": "passed", "capturesPerRun": len(captures), "referenceRuns": 2,
+    fxaa_delta = difference(baseline, captures["fxaa"])
+    require(.001 < fxaa_delta < 2, f"FXAA did not produce a bounded change to the reference: {fxaa_delta}")
+    result = {"status": "passed", "capturesPerRun": len(captures), "referenceRuns": 2, "comparisonSampleStride": 4,
               "device": json.loads((directory / "device.json").read_text(encoding="utf-8")),
               "floorShadowMeanRgbDifference": shadow_delta, "floorLinearLuminance": {"lit": lit, "dim": dim},
               "manualExposureLuminance": {"dark": dark, "normal": normal, "bright": bright},
               "transparencyOverlapSamples": len(errors), "transparencyMedianRelativeError": statistics.median(errors),
+              "unlitMedianRelativeError": statistics.median(unlit_errors), "fxaaMeanRgbDifference": fxaa_delta,
               "freshProcessMeanRgbDifference": repeat, "autoExposureSettlingMeanRgbDifference": adaptation,
               "taaReturnMeanRgbDifference": taa_return,
               "pacing": verify_timings(directory), "repeatPacing": verify_timings(repeated)}

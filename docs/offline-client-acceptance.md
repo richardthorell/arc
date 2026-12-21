@@ -310,6 +310,8 @@ Generated unlit forward shaders preserve color/emission, opacity and fog without
 evaluating scene lights. The packaged host resolves camera AA against backend
 capabilities when building its view graph, matching the editor's existing
 behavior; Vulkan reports the AA path actually executed, including FXAA.
+The material pass generator version is incremented so existing material and
+specialized-instance cook caches rebuild the corrected shaders.
 
 Run the same external SDK fixture with `--graphics` instead of `--render`:
 
@@ -334,8 +336,12 @@ Each of two fresh processes writes output-color PPM, scene-linear RGBA16F and
 ObjectID R32U captures with camera/AA metadata. Checks reject missing or damaged
 images and non-finite HDR, require visible imported geometry, compare shadowed
 floor pixels and light intensity, check exposure compensation and settling, and
-verify ordered alpha blending from isolated and overlapping panes. Disabled-AA
-references must repeat within one average RGB code value across processes.
+verify ordered alpha blending and authored unlit radiance from isolated and
+overlapping panes. Comparisons sample a fixed four-pixel grid; HDR finiteness
+checks cover every channel of every pixel. Disabled-AA references must repeat
+within one average RGB code value across processes. FXAA must visibly change the
+reference within a bounded difference, and TAA must recover its reference view
+after the camera circuit.
 These are reproducible local references, **not manually approved golden images**;
 the broader material golden-image workflow in #1087 remains open.
 
@@ -354,6 +360,27 @@ python tools/offline_graphics_acceptance.py `
   out/build/offline-graphics-reference/graphics/captures `
   out/build/offline-graphics-reference/graphics-repeat/captures
 ```
+
+Clean SDK `15c1e9ce` passed the full external acceptance on Windows x64/Vulkan
+RelWithDebInfo, including Inspector/save/reopen, two Play sessions, relocated
+bootstrap and **21 captures in each of two fresh processes**. Artifacts are in
+`out/build/offline-graphics-15c1e9ce/`. The GPU references were also rechecked
+against the stricter authored-emission/FXAA assertions. The subsequent change to
+the generator version invalidates cook caches; it does not change shader source.
+
+On the Intel Core i7-6700K / NVIDIA GeForce RTX 5070 Ti (Windows driver
+32.0.16.1088, MSVC 19.44.35222.0), each run retained 444 capture-free samples.
+Wall-frame median was 16.68 ms in both runs; p95 was 17.28/17.42 ms and maximum
+20.36/19.31 ms. Recorded Vulkan pass sums had a median of 0.282 ms. No build ran
+during those samples. The disabled-AA references matched on the comparison grid;
+859 overlapping pane samples had a median relative blend-equation error of
+0.039%. Automatic exposure settled within 0.55/1.82 average RGB code values, and
+the TAA camera circuit returned within 0.001 code values of its reference.
+
+This validates the fixture's controls, ordering and repeatability. Physical
+sky/emissive calibration (#1002), broader lighting authoring and device recovery,
+approved golden images (#1087), Shipping and representative workload budgets
+remain separate work.
 
 ## Evidence limits and next work
 
