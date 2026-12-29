@@ -29,6 +29,7 @@ file(GLOB_RECURSE TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.
 add_executable(arc_render_tests ${TEST_SOURCES})
 arc_configure_first_party_target(arc_render_tests)
 target_link_libraries(arc_render_tests PRIVATE arc-render Catch2::Catch2WithMain)
+target_link_libraries(arc_render_tests PRIVATE "$<BUILD_INTERFACE:arc-third-party-json>")
 target_compile_definitions(arc_render_tests
   PRIVATE
     "ARC_RENDER_TEST_ASSET_ROOT=\"${CMAKE_SOURCE_DIR}/assets\""

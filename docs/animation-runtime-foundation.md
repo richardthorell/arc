@@ -62,3 +62,61 @@ The future Animation Graph is a control layer over this evaluator. Graph nodes/s
 ## Follow-up milestones
 
 M2+ can build on this foundation for imported/cooked skeleton and clip assets, production sampling/compression, skinning integration, blending/state machines, ECS authoring, Animation Graph tooling, asset preview, root motion/events, IK, retargeting, and diagnostics.
+
+## Offline ANIM-1 integration
+
+The offline client now uses this evaluator end to end. The GLB mesh cooker emits
+an additional `animation` artifact for animated GLBs whose `.arcmeta` contains
+`"settings": {"cookAnimation": true}`. Static mesh cooking retains its previous
+behavior when this setting is absent; explicit animation requests reject missing
+clips and unsupported rigs. `arc/render/animation_asset.h`
+imports one embedded mesh and skin, preserves the four-weight vertex stream,
+reorders joints into parent-before-child order, remaps vertex influences and clip
+channels, and stores the rig, inverse binds, mesh and clips in a version-one CBOR
+artifact. The cooked reader requires no source paths or importer SDK. This is an
+uncompressed format with a 32 MiB input limit, at most 1,024 joints and 256 clips.
+
+The initial importer accepts TRS joints and LINEAR translation, rotation and scale
+channels. Quaternion sampling follows the evaluator's normalized shortest-path
+interpolation contract above. It rejects morph channels, sparse animation
+accessors, other interpolation modes, transformed mesh nodes and non-joint
+ancestors; those must be baked before import. This is a deliberately narrow GLB
+path, not a general FBX/animation authoring pipeline. The existing TRS model-pose
+representation does not represent shear from rotated children of non-uniformly
+scaled parents, so the cooked asset boundary rejects non-uniform parent-joint
+scales. Animation Graphs, retargeting, IK, root motion and production clip
+compression remain follow-up work.
+
+`animation_runtime::transition_to` crossfades from a frozen snapshot of the
+currently published pose into an advancing target clip. Interrupting a transition
+starts from its blended result. Explicit seek, reset and clip switch cancel the
+transition and emit no events. Forward playback emits ordered clip notifications
+for the interval `(previous, current]`. Looping clips use an exclusive duration
+endpoint: a time-zero event fires at wrap, not at initial playback. Large deltas
+aggregate an occurrence count per event instead of allocating one event per loop.
+Only the target clip emits events during a transition. Notification views expire
+on the next playback operation or instance destruction.
+
+GLB animation `extras.arcLooping` and `extras.arcEvents` provide explicit ARC
+playback metadata; events are arrays of `{ "time": seconds, "name": string }`.
+They are optional and are validated and retained in the cooked artifact.
+
+`arc/project/runtime_animation_service.h` provides the packaged runtime bridge.
+A host attaches a world and renderer, registers immutable cooked resources once,
+and binds entities that already contain `skinned_mesh_renderer_component`.
+Instances share the mesh, material, skeleton and clips but own their evaluator
+state and skin palette. `update` advances instances and uploads current/previous
+matrices through the backend-neutral renderer API. `joint_model_matrix` supplies
+socket transforms; the caller composes the entity world transform. Scheduled
+callers declare exclusive world access and component writes. The host detaches
+before destroying the world or renderer. Unbinding restores the original
+component; destroyed/rebound entities are collected on update, and detachment
+retires all instances and owned resources.
+
+The generated offline fixture contains a two-joint weighted GLB with deliberately
+reversed source joint order, three clips (`idle`, `move`, `action`), notifications,
+two independently controlled instances, and a hand attachment. Deterministic
+tests cover cooked round trips and malformed input, transition interruption and
+loop events, palette contents, independent instances, and 64 repeated lifecycle
+cycles. The separate packaged Vulkan feature capture is the rendering acceptance;
+CPU assertions alone do not establish that the GPU rendered an animated frame.

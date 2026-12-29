@@ -82,6 +82,7 @@ public:
     void commit() noexcept override;
     void rollback() noexcept override;
     void release() noexcept override;
+    project::project_status refresh_materials() override;
 
 private:
     struct scene_residency
@@ -90,6 +91,7 @@ private:
         scene::cooked_mesh_residencies meshes;
         scene::cooked_material_residencies materials;
         scene::cooked_texture_residencies textures;
+        scene::cooked_scene_mesh_bindings bindings;
         render::texture_handle primitive_texture{};
         render::material_handle primitive_material{};
     };

@@ -1,4 +1,5 @@
 #include <arc/assets/audio.h>
+#include <arc/assets/audio_cook.h>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -72,6 +73,32 @@ TEST_CASE("WAV parser reads PCM source metadata without decoding")
     CHECK(result.info.frame_count == 480);
     CHECK(result.info.data_size == 1920);
     CHECK(result.info.duration_seconds() == 0.01);
+}
+
+TEST_CASE("Audio cooker packages validated PCM clips with an explicit runtime schema")
+{
+    using namespace arc::assets;
+    audio_clip_cook_processor processor;
+    asset_cook_context context;
+    context.asset.guid = {1, 2};
+    context.asset.type = asset_types::audio_clip;
+    context.source.bytes = pcm_wav();
+    const auto cooked = processor.cook(context);
+    REQUIRE(cooked.succeeded());
+    REQUIRE(cooked.artifacts.size() == 1);
+    CHECK(cooked.artifacts[0].schema == artifact_schemas::audio_clip);
+    CHECK(cooked.artifacts[0].schema_version == 1);
+    CHECK(cooked.artifacts[0].name == "audio");
+    CHECK(cooked.artifacts[0].bytes == context.source.bytes);
+    context.source.bytes[4] = std::byte{0xff};
+    context.source.bytes[5] = std::byte{0xff};
+    CHECK_FALSE(processor.cook(context).succeeded());
+    context.source.bytes = pcm_wav();
+    context.source.bytes.resize(40);
+    CHECK_FALSE(processor.cook(context).succeeded());
+    context.source.bytes = pcm_wav();
+    context.asset.type = asset_types::texture_2d;
+    CHECK_FALSE(processor.cook(context).succeeded());
 }
 
 TEST_CASE("WAV parser rejects malformed and unsupported sources")

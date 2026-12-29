@@ -127,6 +127,27 @@ describe('C9 Live Play immutable release assembly', () => {
     expect(fs.readdirSync(f.root).some((name) => name.startsWith('release-candidate-'))).toBe(false);
   });
 
+  it('publishes the compact schema IDs emitted by the native cooker without changing manifest bytes', async () => {
+    const f = fixture();
+    f.manifest.artifacts[0].schema = 'a7ca55e7000000040000000000000006';
+    const original = JSON.stringify(f.manifest, null, 2) + '\n';
+    fs.writeFileSync(f.manifestPath, original);
+    const published = await prepareLivePlayRemoteRelease(f.input);
+    const release = JSON.parse(fs.readFileSync(published.variants[0].descriptorPath, 'utf8'));
+    expect(fs.readFileSync(path.join(published.root, release.cookManifest.path), 'utf8')).toBe(original);
+  });
+
+  it.each(['a7ca55e700000004000000000000000', 'a7ca55e700000004000000000000000g', 'a7ca55e7-000000040000000000000006'])(
+    'rejects malformed artifact schema identity %s',
+    async (schema) => {
+      const f = fixture();
+      f.manifest.artifacts[0].schema = schema;
+      fs.writeFileSync(f.manifestPath, JSON.stringify(f.manifest));
+      await expect(prepareLivePlayRemoteRelease(f.input)).rejects.toThrow(/does not meet ARC/);
+      expect(fs.existsSync(path.join(f.root, 'release'))).toBe(false);
+    },
+  );
+
   it('rejects missing and extra cooked chunks before publishing a generation', async () => {
     const f = fixture();
     fs.unlinkSync(path.join(f.packageDirectory, f.chunkName));

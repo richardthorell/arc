@@ -112,6 +112,24 @@ async function request(server: EditorCookedContentServer, url: string, token?: s
 }
 
 describe('C9.4a editor-owned cooked HTTP server', () => {
+  it('checks the session guard again immediately before publishing a verified candidate', async () => {
+    const f = fixture();
+    await f.server.start();
+    const first = releaseFixture(f.sessionRoot);
+    await f.server.publish(first.release, first.target);
+    const second = releaseFixture(f.sessionRoot, { name: 'second', generation: 2 });
+    let checks = 0;
+    await expect(
+      f.server.publish(second.release, second.target, second.family, { changed: [sceneGuid], removed: [] }, () => {
+        if (++checks === 2) throw new Error('Session cancelled during verification');
+      }),
+    ).rejects.toThrow('Session cancelled during verification');
+    expect(checks).toBe(2);
+    expect(f.server.snapshot().profiles[0].generation).toBe(1);
+    const token = f.server.issueClientToken();
+    const response = await request(f.server, '/releases/' + projectGuid + '/' + first.target + '/current.json', token);
+    expect(await response.text()).toBe(first.descriptor.toString('utf8'));
+  });
   it('binds only to loopback and serves no content until a verified private publication is promoted', async () => {
     const f = fixture();
     await f.server.start();

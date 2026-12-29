@@ -227,7 +227,6 @@ remote_object_download_coordinator::ensure(const remote_content_object& object, 
         auto& stats = implementation_->metrics;
         ++stats.calls;
         if (outcome.reused && !outcome.coalesced) ++stats.cache_hits;
-        if (outcome.coalesced) ++stats.coalesced_calls;
         if (outcome.downloaded)
         {
             ++stats.completed_downloads;
@@ -275,6 +274,7 @@ remote_object_download_coordinator::ensure(const remote_content_object& object, 
             implementation_->requests.try_emplace(object.sha256, std::make_shared<implementation::inflight>());
         leader = inserted;
         flight = it->second;
+        if (!leader) ++implementation_->metrics.coalesced_calls;
     }
     if (!leader)
     {

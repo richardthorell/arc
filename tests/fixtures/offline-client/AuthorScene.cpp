@@ -1,5 +1,7 @@
 #include "OfflineFixtureRuntime.reflection.h"
 #include "DataAcceptance.h"
+#include "AudioFixtureAsset.h"
+#include "ParticleAcceptance.h"
 #include <arc/scene/persistence.h>
 #include <arc/scene/runtime_scene.h>
 
@@ -41,6 +43,11 @@ int main(int argc, char** argv)
             source.document.entities.push_back(std::move(entity));
         for (auto& dependency : visual.document.dependencies)
             source.document.dependencies.push_back(std::move(dependency));
+        offline_fixture::author_particle_prototype(source.document, components);
+        offline_fixture::author_audio_fixture(std::filesystem::path(argv[1]).parent_path().parent_path());
+        source.document.dependencies.push_back({.reference = {.guid = offline_fixture::audio_clip_guid,
+                                                              .expected_type = arc::assets::asset_types::audio_clip,
+                                                              .path_hint = "Content/Audio/Trigger.wav"}});
         if (argc == 3)
         {
             const OfflineFixture::gameplay_stats_component definition{.health = 37.0F};

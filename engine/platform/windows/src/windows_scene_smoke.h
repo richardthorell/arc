@@ -20,6 +20,10 @@ public:
     {
         return graphics_;
     }
+    [[nodiscard]] bool fixed_timestep() const noexcept
+    {
+        return graphics_ || features_;
+    }
     [[nodiscard]] bool finished() const noexcept
     {
         return graphics_ ? graphics_check_.finished() : finished_;
@@ -28,6 +32,10 @@ public:
 private:
     windows_graphics_smoke graphics_check_;
     bool graphics_{};
+    bool features_{};
+    bool material_iteration_{};
+    std::uint32_t wait_frames_{};
+    std::uint64_t material_status_generation_{}, material_status_attempt_{}, material_status_rejected_{};
     std::filesystem::path directory_;
     std::vector<std::byte> first_pixels_;
     std::vector<std::byte> first_objects_;

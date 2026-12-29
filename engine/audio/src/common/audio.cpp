@@ -22,7 +22,9 @@ float length_squared(const math::vector<float, 3>& value) noexcept
 validation_error validate(const stream_format& format) noexcept
 {
     if (format.sample_rate < 8000 || format.sample_rate > 384000 || format.channel_count == 0 ||
-        format.channel_count > 32)
+        format.channel_count > 32 ||
+        (format.format != sample_format::signed_16 && format.format != sample_format::signed_24 &&
+         format.format != sample_format::float_32))
         return validation_error::invalid_stream_format;
     return validation_error::none;
 }

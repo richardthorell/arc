@@ -328,10 +328,14 @@ TEST_CASE("C9.2f2 follower cancellation never cancels an unrelated in-flight lea
     auto follower =
         std::async(std::launch::async,
                    [&] { return downloads.ensure(object, std::string(origin), {}, cancel_waiter.token(), executor); });
-    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    const auto joined_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (downloads.metrics().coalesced_calls == 0 && std::chrono::steady_clock::now() < joined_deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    const bool follower_joined = downloads.metrics().coalesced_calls == 1;
     CHECK(cancel_waiter.request_cancel());
     const auto cancelled_status = follower.wait_for(std::chrono::seconds(2));
     release_leader.set_value(); // Always unblock the IO job before checking cancellation.
+    REQUIRE(follower_joined);
     REQUIRE(cancelled_status == std::future_status::ready);
     const auto cancelled = follower.get();
     CHECK_FALSE(cancelled.succeeded());

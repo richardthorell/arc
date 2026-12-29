@@ -15,6 +15,8 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import importlib.util
+from contextlib import nullcontext
 
 from d3_shipping_acceptance import command
 from verify_relocated_package import SmokeFailure, smoke, verify_distribution
@@ -23,6 +25,7 @@ from offline_ui_acceptance import verify_ui_captures
 from offline_interaction_acceptance import INPUT_SCRIPT, verify_interaction_captures
 from offline_graphics_fixture import prepare_graphics_fixture
 from offline_graphics_acceptance import GRAPHICS_SCRIPT, verify_graphics_captures
+from offline_features_acceptance import FEATURE_SCRIPT, verify_feature_captures
 
 
 def sdk_identity(sdk: Path, configuration: str) -> dict:
@@ -39,7 +42,7 @@ def sdk_identity(sdk: Path, configuration: str) -> dict:
     return identity
 
 
-def prepare_fixture(project: Path, fixture: Path, graphics: bool = False) -> None:
+def prepare_fixture(project: Path, fixture: Path, graphics: bool = False, features: bool = False) -> None:
     shared = project / "Source" / "OfflineFixtureShared"
     shutil.copytree(fixture, shared)
     cmake = project / "CMakeLists.txt"
@@ -47,7 +50,7 @@ def prepare_fixture(project: Path, fixture: Path, graphics: bool = False) -> Non
         output.write('''
 target_sources(OfflineFixtureRuntime PRIVATE Source/OfflineFixtureShared/Shared.cpp)
 target_include_directories(OfflineFixtureRuntime PUBLIC Source/OfflineFixtureShared)
-target_link_libraries(OfflineFixtureRuntime PUBLIC ARC::UI ARC::navigation)
+target_link_libraries(OfflineFixtureRuntime PUBLIC ARC::UI ARC::navigation ARC::animation ARC::audio ARC::vfx)
 add_executable(OfflineFixtureAuthor Source/OfflineFixtureShared/AuthorScene.cpp)
 target_link_libraries(OfflineFixtureAuthor PRIVATE OfflineFixtureRuntime)
 set_target_properties(OfflineFixtureAuthor PROPERTIES
@@ -71,7 +74,7 @@ extern "C" ARC_PROJECT_MODULE_EXPORT unsigned arc_offline_fixture_data_version()
     source = runtime.read_text(encoding="utf-8")
     source = '#include "RuntimeSystem.h"\n' + source.replace(
         "        return arc::project::project_status::success();",
-        "        if (!offline_fixture::install(world))\n"
+        f"        if (!offline_fixture::install(world, {'true' if graphics else 'false'}, {'true' if features else 'false'}))\n"
         '            throw std::runtime_error("Cannot install offline fixture system");\n'
         "        return arc::project::project_status::success();")
     runtime.write_text(source, encoding="utf-8")
@@ -81,7 +84,6 @@ extern "C" ARC_PROJECT_MODULE_EXPORT unsigned arc_offline_fixture_data_version()
                             "        return arc::project::project_status::success();\n    };\n    registrations.materialize_scene =")
     runtime.write_text(source, encoding="utf-8")
     if graphics:
-        source = source.replace("offline_fixture::install(world)", "offline_fixture::install(world, true)")
         source = source.replace("offline_fixture::activate_interaction(host, world);", "(void)host; (void)world;")
         runtime.write_text(source, encoding="utf-8")
     game = project / "Source" / "OfflineFixtureRuntime" / "Game.cpp"
@@ -130,7 +132,10 @@ def run(args: argparse.Namespace) -> None:
             raise SmokeFailure(f"Installed SDK input is missing: {required}")
     profile = "windows-x64-vulkan" + ("-development" if args.configuration != "Shipping" else "")
     fixture = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "offline-client"
-    with tempfile.TemporaryDirectory(prefix="ARC offline client ") as temporary:
+    if args.workspace:
+        args.workspace.mkdir(parents=True, exist_ok=False)
+    with (nullcontext(str(args.workspace.resolve())) if args.workspace else
+          tempfile.TemporaryDirectory(prefix="ARC offline client ")) as temporary:
         root = Path(temporary)
         project = root / "project"
         build = project / "Build" / "offline"
@@ -139,7 +144,7 @@ def run(args: argparse.Namespace) -> None:
         command("offline-create", [str(tool), "create", "--name", "OfflineFixture", "--destination", str(project),
                                   "--template", "blank-3d", "--templates", str(templates),
                                   "--engine", identity["engineVersion"]], root, artifacts)
-        prepare_fixture(project, fixture, args.graphics)
+        prepare_fixture(project, fixture, args.graphics, args.features_render)
         descriptor = project / "OfflineFixture.arcproject"
         project_guid = json.loads(descriptor.read_text(encoding="utf-8"))["guid"]
         configure = [args.cmake, "-S", str(project), "-B", str(build), "-G", args.generator,
@@ -159,6 +164,10 @@ def run(args: argparse.Namespace) -> None:
         version = verify_editor_module(build / f"arc-modules-{args.configuration}.json", args.configuration)
         scene = project / "Content" / "Scenes" / "Startup.arcscene"
         visual = prepare_visual_fixture(project)
+        spec = importlib.util.spec_from_file_location("animation_fixture", fixture / "make_animation_fixture.py")
+        animation_fixture = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(animation_fixture)
+        animation_fixture.prepare_animation_fixture(project, visual)
         if args.graphics:
             prepare_graphics_fixture(project, visual)
         author = build / "offline-author" / args.configuration / "OfflineFixtureAuthor.exe"
@@ -215,6 +224,48 @@ def run(args: argparse.Namespace) -> None:
             raise SmokeFailure("Relocated runtime did not release its lifecycle callback exactly once")
         if not args.graphics and stdout.count("ARC offline UI verified:") != 1:
             raise SmokeFailure("Relocated client did not create the runtime UI fixture")
+        if args.features_render:
+            smoke(release, None, args.timeout, ["--ci-scene-smoke"], artifacts / "features",
+                  expected_output="ARC packaged client scene smoke passed", expected_configuration=args.configuration,
+                  input_script=FEATURE_SCRIPT, features=True)
+            feature_stdout = (artifacts / "features" / "stdout.txt").read_text(encoding="utf-8")
+            verify_feature_captures(artifacts / "features" / "captures", feature_stdout)
+        if args.live_materials:
+            # The paired Development entrypoint intentionally requires its
+            # protected launch handoff. Build it separately so the ordinary
+            # package above proves it boots without any editor/C9 dependency.
+            live_build = project / "Build" / "live-materials"
+            live_release = root / "live-material-distribution"
+            live_configure = [str(live_build) if item == str(build) else
+                              "-DARC_ENABLE_LIVE_PLAY_DEV=ON" if item == "-DARC_ENABLE_LIVE_PLAY_DEV=OFF" else item
+                              for item in configure]
+            command("offline-live-configure", live_configure, root, artifacts)
+            command("offline-live-build", [args.cmake, "--build", str(live_build), "--config", args.configuration,
+                                           "--target", "arc-runtime-output", "--parallel", "2"], root, artifacts)
+            command("offline-live-package", [str(tool), "package", "--project", str(descriptor), "--profile", profile,
+                                              "--build-manifest", str(live_build / f"arc-runtime-{args.configuration}.json"),
+                                              "--runtime-config", str(project / "Config" / "Renderer.json"),
+                                              "--cook-manifest", packaged["manifest"], "--output", str(live_release)],
+                    root, artifacts)
+            verify_distribution(live_release, args.configuration)
+            environment = {
+                "ARC_OFFLINE_MATERIAL_PROJECT": str(project), "ARC_OFFLINE_MATERIAL_COOKER": str(cooker),
+                "ARC_OFFLINE_MATERIAL_DISTRIBUTION": str(live_release),
+                "ARC_OFFLINE_MATERIAL_ARTIFACTS": str(artifacts / "materials"),
+            }
+            previous = {key: os.environ.get(key) for key in environment}
+            os.environ.update(environment)
+            try:
+                editor = Path(__file__).resolve().parents[1] / "editor"
+                command("offline-material-iteration", [shutil.which("node") or "node",
+                    str(editor / "node_modules" / "vitest" / "vitest.mjs"), "run",
+                    "src/main/offlineMaterialIteration.smoke.test.ts"], editor, artifacts, timeout=1200)
+            finally:
+                for key, value in previous.items():
+                    if value is None:
+                        os.environ.pop(key, None)
+                    else:
+                        os.environ[key] = value
         if args.graphics:
             for run in ("graphics", "graphics-repeat"):
                 smoke(release, None, args.timeout, ["--ci-scene-smoke"], artifacts / run,
@@ -239,16 +290,18 @@ def run(args: argparse.Namespace) -> None:
                 raise SmokeFailure("Rendered restarts leaked callbacks or did not validate public material/visibility edits")
         shutil.copyfile(release / "arc-distribution.json", artifacts / "arc-distribution.json")
         (artifacts / "result.json").write_text(json.dumps({
-            "status": "passed", "tasks": ["LOCAL-1", "LOCAL-2", "INPUT-1", "DATA-1", "PLAY-1", "PLAY-3"] + (["GFX-4"] if args.graphics else
+            "status": "passed", "tasks": ["LOCAL-1", "LOCAL-2", "INPUT-1", "DATA-1", "PLAY-1", "PLAY-3"] + (["ANIM-1", "FX-1"] if args.features_render else []) + (["TOOLS-1"] if args.live_materials else []) + (["GFX-4"] if args.graphics else
                        (["GFX-1", "GFX-2", "UI-1", "UI-2", "GFX-3", "PLAY-2"] if args.render else [])), "sdk": identity,
             "projectGuid": project_guid, "fixtureDataVersion": version,
-            "editorModule": "loaded", "client": "relocated-fixed-step", "renderedFramesVerified": args.render or args.graphics,
+            "editorModule": "loaded", "client": "relocated-fixed-step", "renderedFramesVerified": args.render or args.graphics or args.features_render,
             "importedMaterialInstanceVerified": args.render and not args.graphics,
             "runtimeCameraApiVerified": True, "cameraProjectionPixelsVerified": args.render and not args.graphics,
             "pointerActionsAndOwnershipVerified": True,
             "runtimeUiPixelsAndBatchingVerified": args.render and not args.graphics,
             "interactiveHudAndWorldFeedbackVerified": args.render and not args.graphics,
             "graphicsReadabilityAndStabilityVerified": args.graphics,
+            "animationAndEffectsRenderedVerified": args.features_render,
+            "savedMaterialIterationVerified": args.live_materials,
             "typedDataAssetRenamedCookedAndLoaded": True,
             "typedDataNativeInspectorAuthoringVerified": bool(args.editor_host),
             "prefabIndependenceRemappingAndLifetimeVerified": True,
@@ -264,6 +317,8 @@ def main() -> int:
     parser.add_argument("--cooker", type=Path)
     parser.add_argument("--editor-host", type=Path, help="CPU Inspector/Play acceptance driver built with editor tests")
     parser.add_argument("--artifacts", required=True, type=Path)
+    parser.add_argument("--workspace", type=Path, help="Keep the generated external project in a new directory")
+    parser.add_argument("--live-materials", action="store_true", help="Verify optional paired Development material iteration")
     parser.add_argument("--configuration", choices=("Shipping", "RelWithDebInfo"), default="RelWithDebInfo")
     parser.add_argument("--generator", default="Ninja")
     parser.add_argument("--cmake", default="cmake")
@@ -271,7 +326,10 @@ def main() -> int:
     rendering = parser.add_mutually_exclusive_group()
     rendering.add_argument("--render", action="store_true", help="Run packaged Vulkan captures, scene restarts and window recovery")
     rendering.add_argument("--graphics", action="store_true", help="Run GFX-4 moving-camera references and capture-free timing")
+    rendering.add_argument("--features-render", action="store_true", help="Verify animation, bounded effects and actual audio callbacks")
     args = parser.parse_args()
+    if args.live_materials and args.configuration == "Shipping":
+        parser.error("--live-materials requires RelWithDebInfo Development Play")
     try:
         run(args)
     except (OSError, ValueError, KeyError, SmokeFailure, subprocess.SubprocessError) as error:

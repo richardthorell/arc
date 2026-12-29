@@ -6,6 +6,7 @@
 
 #include <arc/project/runtime_application.h>
 #include <arc/project/runtime_scene_control.h>
+#include <arc/project/runtime_material_iteration.h>
 #include <arc/assets/cook.h>
 #include <arc/jobs/jobs.h>
 
@@ -53,6 +54,7 @@ enum class packaged_runtime_state : std::uint8_t
 };
 
 class packaged_runtime_session;
+class runtime_content_iteration;
 using packaged_runtime_result = core::result<std::unique_ptr<packaged_runtime_session>, project_error>;
 using packaged_frame_result = core::result<framework::frame_time, project_error>;
 using scene_transition_outcome = core::result<framework::runtime_world_id, project_error>;
@@ -69,6 +71,13 @@ public:
     virtual void commit() noexcept = 0;
     virtual void rollback() noexcept = 0;
     virtual void release() noexcept = 0;
+    /** Called at a host-frame boundary with a verified material-only candidate
+     * catalog. Failure must leave all current renderer descriptors unchanged. */
+    virtual project_status refresh_materials()
+    {
+        return project_status::failure({.code = project_error_code::unsupported_platform,
+                                        .message = "This presenter does not support live material parameters"});
+    }
 };
 
 /**
@@ -107,6 +116,7 @@ public:
      * cooked startup scene was successfully materialized into the Play World.
      */
     [[nodiscard]] std::uint64_t active_remote_generation() const noexcept;
+    [[nodiscard]] runtime_material_iteration_status material_iteration_status() const;
 
     /** Replace one managed scene world transactionally on the host thread,
      * outside advance/dispatch. Other startup worlds and process services survive.
@@ -149,6 +159,7 @@ private:
     runtime_boot_context boot_;
     std::unique_ptr<assets::derived_data_cache> remote_cache_;
     std::unique_ptr<runtime_catalog_session> catalog_;
+    std::unique_ptr<runtime_content_iteration> content_iteration_;
     std::unique_ptr<packaged_runtime_application> application_;
     std::unique_ptr<framework::runtime> runtime_;
     framework::frame_time last_frame_{};

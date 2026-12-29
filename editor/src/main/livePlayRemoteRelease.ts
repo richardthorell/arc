@@ -38,8 +38,18 @@ export type LivePlayRemoteRelease = Readonly<{
   variants: readonly LivePlayReleaseVariant[];
 }>;
 
+export type LivePlayPreparedRelease = Omit<LivePlayRemoteRelease, 'variants'> &
+  Readonly<{
+    variants: readonly (LivePlayReleaseVariant & {
+      /** Semantic artifact fingerprints, collected only after package verification. */
+      assetInventory: Readonly<Record<string, string>>;
+    })[];
+  }>;
+
 const sha256Pattern = /^[a-f0-9]{64}$/u;
 const guidPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
+// Native artifact schemas use compact stable IDs; asset GUIDs remain hyphenated.
+const schemaPattern = /^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/u;
 const familyPattern = /^[a-z0-9_-]{1,32}$/u;
 const buildPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const maxManifestBytes = 8 * 1024 * 1024;
@@ -48,7 +58,10 @@ const maxArtifacts = 100_000;
 const maxChunks = 100_000;
 
 const artifactSchema = z.object({
-  asset: z.string(),
+  asset: z.string().regex(guidPattern),
+  type: z.string().regex(guidPattern),
+  schema: z.string().regex(schemaPattern),
+  name: z.string().min(1),
   hash: z.string().regex(sha256Pattern),
   chunk: z.string(),
   offset: z.number().int().max(Number.MAX_SAFE_INTEGER).nonnegative(),
@@ -188,7 +201,7 @@ async function verifyChunkArtifacts(
   }
 }
 
-export async function prepareLivePlayRemoteRelease(input: LivePlayReleaseInput): Promise<LivePlayRemoteRelease> {
+export async function prepareLivePlayRemoteRelease(input: LivePlayReleaseInput): Promise<LivePlayPreparedRelease> {
   const { staged, signal } = input;
   const assertCurrent = () => {
     signal.throwIfAborted();
@@ -220,7 +233,7 @@ export async function prepareLivePlayRemoteRelease(input: LivePlayReleaseInput):
   const objectRoot = path.join(candidate, 'objects', 'sha256');
   fs.mkdirSync(objectRoot, { recursive: true });
   try {
-    const variants: LivePlayReleaseVariant[] = [];
+    const variants: Array<LivePlayPreparedRelease['variants'][number]> = [];
     const seenFamilies = new Set<string>();
     for (const variant of staged.variants) {
       assertCurrent();
@@ -266,6 +279,8 @@ export async function prepareLivePlayRemoteRelease(input: LivePlayReleaseInput):
         throw new Error('Cooked package file set differs from the complete manifest closure');
 
       const frozenManifest = await freezeObject(manifestPath, objectRoot, maxManifestBytes, signal);
+      if (frozenManifest.ref.sha256 !== createHash('sha256').update(manifestBytes).digest('hex'))
+        throw new Error('Cooked manifest changed while preparing its verified inventory');
       const chunks: Array<{ name: string } & ObjectReference> = [];
       const hashes = new Set<string>([frozenManifest.ref.sha256]);
       for (const [name, artifacts] of grouped) {
@@ -303,12 +318,34 @@ export async function prepareLivePlayRemoteRelease(input: LivePlayReleaseInput):
       fs.mkdirSync(targetFolder, { recursive: true });
       const descriptorPath = path.join(targetFolder, 'current.json');
       fs.writeFileSync(descriptorPath, metadata, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+      const inventory = new Map<string, string[]>();
+      for (const artifact of manifest.artifacts) {
+        const fingerprints = inventory.get(artifact.asset) ?? [];
+        // Repacking may move identical bytes between chunks. Only artifact
+        // identity, schema and decoded bytes describe an asset content change.
+        fingerprints.push(
+          stableJson({
+            name: artifact.name,
+            type: artifact.type,
+            schema: artifact.schema,
+            schemaVersion: artifact.schemaVersion,
+            hash: artifact.hash,
+            size: artifact.size,
+          }),
+        );
+        inventory.set(artifact.asset, fingerprints);
+      }
       variants.push({
         family: variant.family,
         descriptorPath: path.join(finalRoot, 'targets', variant.family, 'current.json'),
         descriptorSha256: createHash('sha256').update(metadata).digest('hex'),
         cookedBuildId: manifest.buildId,
         chunkCount: chunks.length,
+        assetInventory: Object.freeze(
+          Object.fromEntries(
+            [...inventory].map(([asset, fingerprints]) => [asset, JSON.stringify(fingerprints.sort())]),
+          ),
+        ),
       });
     }
     assertCurrent();

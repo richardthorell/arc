@@ -24,7 +24,7 @@ add_custom_command(
 arc_add_module(
     NAME arc-scene
     TYPE STATIC
-    DEPS arc-assets arc-ecs arc-render arc-water arc-math arc-framework arc-diagnostics arc-memory arc-persistence
+    DEPS arc-assets arc-ecs arc-render arc-water arc-vfx arc-math arc-framework arc-diagnostics arc-memory arc-persistence
     NO_TESTS
 )
 

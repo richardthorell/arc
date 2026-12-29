@@ -7,6 +7,7 @@
 #include <arc/render/material_instance.h>
 #include <arc/render/renderer.h>
 #include <arc/render_tools/material_graph.h>
+#include <arc/render_tools/render_tools.h>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -620,11 +621,16 @@ TEST_CASE("typed material edit commands round trip revision authority and lossle
 
 TEST_CASE("typed entity overrides isolate shared materials and retain last good values on rejection")
 {
+    const arc::render::tools::slang_shader_compiler compiler;
+    if (!compiler.available()) SKIP("Slang is required for typed entity material override regression");
+
     arc::render::renderer renderer;
     arc::editor::editor_scene_state scene;
     const auto source = material_source();
     const auto realized = arc::editor::realize_material_preview_descriptor(source.source, "Custom");
     REQUIRE(realized.succeeded);
+    REQUIRE(realized.material.runtime_program);
+    REQUIRE_FALSE(realized.material.runtime_program->parameters.empty());
     const auto shared = renderer.create_material(realized.material);
     auto asset = arc::editor::make_default_material_asset("Custom");
     asset.material = realized.material;

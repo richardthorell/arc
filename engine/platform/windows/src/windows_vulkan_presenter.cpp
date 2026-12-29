@@ -11,6 +11,7 @@
 
 #include <arc/project/runtime_render_resources.h>
 #include <arc/project/runtime_render_control.h>
+#include <arc/project/runtime_animation_service.h>
 #include <arc/render/cooked_material.h>
 #include <arc/render/cooked_material_instance.h>
 #include <arc/render/cooked_material_texture_bindings.h>
@@ -113,6 +114,10 @@ std::string windows_vulkan_presenter::hydrate_scene(framework::runtime_world& wo
     auto* controls =
         session_->runtime()->services().find<project::runtime_render_control>(project::runtime_render_control_id);
     if (!controls || !controls->attach(world, *renderer_)) return "Cannot attach runtime render controls";
+    auto* animation =
+        session_->runtime()->services().find<project::runtime_animation_service>(project::runtime_animation_service_id);
+    if (!animation || !animation->attach(world, *renderer_)) return "Cannot attach runtime animation";
+    resident.bindings = payload.render_bindings;
     if (payload.render_bindings.empty()) return {};
     auto* catalog = session_->catalog();
     if (!catalog) return "Packaged runtime catalog is unavailable";
@@ -270,6 +275,115 @@ std::string windows_vulkan_presenter::present(std::uint32_t width, std::uint32_t
     return {};
 }
 
+project::project_status windows_vulkan_presenter::refresh_materials()
+{
+    const auto fail = [](std::string message)
+    {
+        return project::project_status::failure({.code = project::project_error_code::invalid_scene,
+                                                 .field = "content.material",
+                                                 .message = std::move(message)});
+    };
+    auto* world = session_ && session_->runtime() ? session_->runtime()->worlds().find(active_.world) : nullptr;
+    if (!world || !renderer_ || !session_->catalog()) return fail("Material presentation is unavailable");
+    auto decoded = project::decode_scene_render_resources(*session_->catalog(), active_.bindings);
+    if (!decoded) return fail(decoded.error());
+    std::vector<std::pair<assets::asset_guid, render::texture_handle>> textures;
+    for (const auto& texture : active_.textures)
+        textures.emplace_back(texture.asset, texture.handle);
+    struct replacement
+    {
+        render::material_handle handle;
+        render::material_descriptor before, after;
+    };
+    std::vector<replacement> replacements;
+    for (const auto& resource : decoded.value())
+    {
+        if (!resource.material) continue;
+        const auto resident =
+            std::find_if(active_.materials.begin(), active_.materials.end(),
+                         [&](const auto& value)
+                         {
+                             const auto* id =
+                                 std::as_const(world->entities()).try_get<ecs::persistent_id_component>(value.entity);
+                             return id && id->value == resource.entity;
+                         });
+        if (resident == active_.materials.end()) return fail("Live material owner no longer exists; restart Play");
+        if (std::any_of(replacements.begin(), replacements.end(),
+                        [&](const auto& value) { return value.handle == resident->handle; }))
+            continue;
+        const auto* current = renderer_->material_data_for(resident->handle);
+        if (!current || !current->runtime_program || !resource.material_textures)
+            return fail("Live material residency is stale");
+        // Shader bytes and texture artifacts are unchanged by the generation
+        // policy. Revalidate metadata and bind textures on a fresh program so
+        // repeated generations cannot accumulate the prior texture bindings.
+        auto verified = render::realize_cooked_material_program(*resource.material, resource.material_shaders);
+        if (!verified) return fail(verified.error());
+        const auto& program = verified.value();
+        const auto& prior = *current->runtime_program;
+        if (program.contract_version != prior.contract_version || program.material_abi != prior.material_abi ||
+            program.parameter_block_size != prior.parameter_block_size ||
+            program.parameters.size() != prior.parameters.size() ||
+            program.parameter_defaults != prior.parameter_defaults || program.passes.size() != prior.passes.size())
+            return fail("Material program contract changed; restart Play");
+        for (std::size_t index = 0; index < program.parameters.size(); ++index)
+        {
+            const auto& next = program.parameters[index];
+            const auto& old = prior.parameters[index];
+            if (next.id != old.id || next.type != old.type || next.offset != old.offset || next.size != old.size ||
+                next.default_value != old.default_value || next.has_range != old.has_range ||
+                next.minimum != old.minimum || next.maximum != old.maximum)
+                return fail("Material parameter layout changed; restart Play");
+        }
+        for (std::size_t index = 0; index < program.passes.size(); ++index)
+        {
+            const auto& next = program.passes[index];
+            const auto& old = prior.passes[index];
+            if (next.pass != old.pass || next.permutation != old.permutation ||
+                next.virtual_shadow_sampling != old.virtual_shadow_sampling ||
+                next.compiled.build_hash != old.compiled.build_hash)
+                return fail("Material pass contract changed; restart Play");
+        }
+        auto descriptor = render::make_cooked_material_descriptor(
+            *resource.material, std::make_shared<render::material_runtime_program>(std::move(verified).value()));
+        if (!descriptor) return fail(descriptor.error());
+        auto bound =
+            render::bind_cooked_material_textures(std::move(descriptor).value(), *resource.material_textures, textures);
+        if (!bound) return fail(bound.error());
+        if (resource.instance)
+        {
+            auto applied = render::apply_cooked_material_instance_values(std::move(bound).value(), *resource.instance);
+            if (!applied) return fail(applied.error());
+            bound = std::move(applied);
+        }
+        auto& next = bound.value();
+        if (next.domain != current->domain || next.shading_model != current->shading_model ||
+            next.alpha_mode != current->alpha_mode || next.double_sided != current->double_sided ||
+            next.runtime_textures != current->runtime_textures || next.shader_package != current->shader_package ||
+            next.shader_permutation != current->shader_permutation)
+            return fail("Live material routing or texture changes require a Play restart");
+        next.name = current->name;
+        replacements.push_back({resident->handle, *current, std::move(next)});
+    }
+    // All validation precedes uploads; handles remain stable for prefabs and
+    // project-owned references sharing these materials.
+    std::size_t applied{};
+    try
+    {
+        for (; applied < replacements.size(); ++applied)
+            if (!renderer_->update_material(replacements[applied].handle, replacements[applied].after))
+                throw std::runtime_error("Material handle expired during iteration");
+    }
+    catch (const std::exception& error)
+    {
+        for (std::size_t index = 0; index <= applied && index < replacements.size(); ++index)
+            static_cast<void>(
+                renderer_->update_material(replacements[index].handle, std::move(replacements[index].before)));
+        return fail(error.what());
+    }
+    return project::project_status::success();
+}
+
 project::project_status windows_vulkan_presenter::prepare(framework::runtime_world_id previous,
                                                           framework::runtime_world& next,
                                                           const project::packaged_scene_payload& payload)
@@ -300,6 +414,10 @@ void windows_vulkan_presenter::rollback() noexcept
 void windows_vulkan_presenter::release_scene(scene_residency& resident) noexcept
 {
     auto* world = session_ && session_->runtime() ? session_->runtime()->worlds().find(resident.world) : nullptr;
+    if (session_ && session_->runtime())
+        if (auto* animation = session_->runtime()->services().find<project::runtime_animation_service>(
+                project::runtime_animation_service_id))
+            animation->detach(resident.world);
     if (session_ && session_->runtime())
         if (auto* controls = session_->runtime()->services().find<project::runtime_render_control>(
                 project::runtime_render_control_id))
@@ -367,6 +485,11 @@ project::project_status windows_vulkan_presenter::prepare(framework::runtime_wor
 void windows_vulkan_presenter::commit() noexcept {}
 void windows_vulkan_presenter::rollback() noexcept {}
 void windows_vulkan_presenter::release() noexcept {}
+project::project_status windows_vulkan_presenter::refresh_materials()
+{
+    return project::project_status::failure({.code = project::project_error_code::unsupported_platform,
+                                             .message = "Packaged Windows Vulkan renderer is unavailable"});
+}
 void windows_vulkan_presenter::shutdown() noexcept {}
 } // namespace arc::platform::windows
 #endif
