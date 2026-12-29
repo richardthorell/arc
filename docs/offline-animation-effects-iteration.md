@@ -88,6 +88,11 @@ generation and retries the same saved generation after connectivity returns.
 This reuses the existing trusted Development pairing and C9 content path; it does
 not enable remote updates for ordinary Shipping packages.
 
+The acceptance runner builds the normal offline package with
+`ARC_ENABLE_LIVE_PLAY_DEV=OFF` and a separate paired Development package with it
+enabled. The offline package boots without C9; the paired entrypoint retains its
+required protected launch handoff from the editor.
+
 ## Validation record
 
 Implementation checks and installed-SDK rendering acceptance are in progress.
