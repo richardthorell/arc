@@ -327,7 +327,10 @@ private:
     {
         if (frames == 0) return true;
         ma_uint64 read{};
-        if (ma_engine_read_pcm_frames(&engine_, samples, frames, &read) != MA_SUCCESS || read != frames) return false;
+        if (ma_engine_read_pcm_frames(&engine_, samples, frames, &read) != MA_SUCCESS || read > frames) return false;
+        // An empty graph may successfully produce fewer frames. The caller still
+        // owns a complete output block, whose remainder represents silence.
+        std::fill(samples + read * config_.output.channel_count, samples + frames * config_.output.channel_count, 0.0F);
         std::uint64_t non_silent{};
         for (ma_uint64 index = 0; index < frames * config_.output.channel_count; ++index)
         {

@@ -281,9 +281,9 @@ struct iteration_fixture
                    "\",\"size\":" + std::to_string(value.size);
         };
         std::ostringstream json;
-        json << "{\"format\":\"arc.remote-content\",\"formatVersion\":1,\"complete\":true,"
-             << "\"projectGuid\":\"" << expected.project_guid << "\",\"engineVersion\":\"0.1.0\","
-             << "\"baseBuildId\":\"" << expected.base_build_id << "\","
+        json << "{\"format\":\"arc.remote-content\",\"formatVersion\":1,\"complete\":true," << "\"projectGuid\":\""
+             << expected.project_guid << "\",\"engineVersion\":\"0.1.0\"," << "\"baseBuildId\":\""
+             << expected.base_build_id << "\","
              << "\"target\":{\"platform\":\"windows\",\"architecture\":\"x86_64\",\"renderer\":\"vulkan\","
              << "\"cookProfile\":\"windows-x64-vulkan\",\"textureFamily\":\"bc\"},"
              << "\"generation\":" << release.generation << ",\"cookManifestName\":\"" << release.cook_manifest_name

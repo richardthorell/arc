@@ -66,7 +66,10 @@ M2+ can build on this foundation for imported/cooked skeleton and clip assets, p
 ## Offline ANIM-1 integration
 
 The offline client now uses this evaluator end to end. The GLB mesh cooker emits
-an additional `animation` artifact for animated GLBs. `arc/render/animation_asset.h`
+an additional `animation` artifact for animated GLBs whose `.arcmeta` contains
+`"settings": {"cookAnimation": true}`. Static mesh cooking retains its previous
+behavior when this setting is absent; explicit animation requests reject missing
+clips and unsupported rigs. `arc/render/animation_asset.h`
 imports one embedded mesh and skin, preserves the four-weight vertex stream,
 reorders joints into parent-before-child order, remaps vertex influences and clip
 channels, and stores the rig, inverse binds, mesh and clips in a version-one CBOR
