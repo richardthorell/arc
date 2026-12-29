@@ -8,8 +8,8 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from offline_qa_acceptance import (COUNTERS, TIMINGS, evaluate_budgets, summarize_frames,
-                                   validate_native_report, windows_cpu_model, windows_power_scheme)
+from offline_qa_acceptance import (COUNTERS, TIMINGS, evaluate_budgets, run_native_acceptance, summarize_frames,
+                                   validate_effect_cleanup, validate_native_report, windows_cpu_model, windows_power_scheme)
 from verify_relocated_package import SmokeFailure
 
 
@@ -105,11 +105,14 @@ class NativeQaEvidenceTests(unittest.TestCase):
             end["queuedJobs"] = 0
             report = {"format": "arc.offline-qa-report", "version": 1, "completed": True,
                       "config": config, "cycles": [{"kind": "session", "end": end}], "soakElapsedSeconds": 10}
-            stopped = {"activeSpawned": 0, "spawned": 16, "destroyed": 16, "spawnCommands": 2,
+            stopped = {"world": 1, "fixedTicks": 240, "activeSpawned": 0, "spawned": 16, "destroyed": 16, "spawnCommands": 2,
                        "routedP": 1, "worldActions": 1, "value": 64, "paused": False}
             stdout = ("ARC offline QA fixture installed\nARC offline QA fixture stopped " + json.dumps(stopped) + "\n"
                       "ARC offline particles installed\nARC offline particles stopped live=0 pool=0 clean=1\n"
                       "ARC offline services installed 1\nARC offline services stopped 1\n"
+                      "ARC offline animation GPU instances: sharedMesh=1 palettes=2 clips=3\n"
+                      "ARC offline animation stopped: instances=0 assets=0 released=1\n"
+                      "ARC offline audio stopped events=1 device=1 deviceSamples=100 samples=100 clean=1\n"
                       + "ARC interaction pause 1\nARC interaction pause 0\n" * 2)
             self.assertEqual(validate_native_report(report, config, summary, stdout)["sessions"], 1)
             with self.assertRaisesRegex(SmokeFailure, "cleanup"):
@@ -124,6 +127,82 @@ class NativeQaEvidenceTests(unittest.TestCase):
                 duplicate = stdout.replace(json.dumps(stopped), json.dumps({**stopped, field: 2}))
                 with self.subTest(field=field), self.assertRaisesRegex(SmokeFailure, "duplicated"):
                     validate_native_report(report, config, summary, duplicate)
+
+
+class EffectCleanupTests(unittest.TestCase):
+    def setUp(self):
+        self.stopped = [{"world": 1, "fixedTicks": 240, "routedP": 1},
+                        {"world": 2, "fixedTicks": 1500, "routedP": 20},
+                        {"world": 3, "fixedTicks": 0, "routedP": 0}]
+        self.start = "ARC offline animation GPU instances: sharedMesh=1 palettes=2 clips=3\n"
+        self.stop = "ARC offline animation stopped: instances=0 assets=0 released=1\n"
+        self.audio = [f"ARC offline audio stopped events={value['routedP']} device=1 deviceSamples=100 samples=100 clean=1\n"
+                      for value in self.stopped]
+        self.stdout = (self.start + self.audio[0] + self.stop +
+                       self.start + self.audio[1] + self.stop + self.audio[2])
+
+    def test_quiet_dense_event_counts_and_zero_tick_world_have_complete_cleanup(self):
+        result = validate_effect_cleanup(self.stdout, self.stopped, 3)
+        self.assertEqual(result["animationInitializedWorlds"], 2)
+        self.assertEqual(result["animationStops"], 2)
+        self.assertEqual([value["events"] for value in result["audioStops"]], [1, 20, 0])
+
+    def test_missing_duplicate_or_unclean_animation_evidence_is_rejected(self):
+        cases = {"missing start": self.stdout.replace(self.start, "", 1),
+                 "missing stop": self.stdout.replace(self.stop, "", 1),
+                 "duplicate start": self.stdout + self.start,
+                 "duplicate stop": self.stdout + self.stop,
+                 "live instance": self.stdout.replace("instances=0", "instances=1", 1),
+                 "live asset": self.stdout.replace("assets=0", "assets=1", 1),
+                 "not released": self.stdout.replace("released=1", "released=0", 1),
+                 "both missing": self.stdout.replace(self.start, "", 1).replace(self.stop, "", 1)}
+        for name, stdout in cases.items():
+            with self.subTest(name=name), self.assertRaisesRegex(SmokeFailure, "Animation cleanup"):
+                validate_effect_cleanup(stdout, self.stopped, 3)
+
+    def test_missing_duplicate_unclean_or_malformed_audio_evidence_is_rejected(self):
+        cases = {"missing": self.stdout.replace(self.audio[0], "", 1),
+                 "duplicate": self.stdout + self.audio[1],
+                 "unclean": self.stdout.replace("clean=1", "clean=0", 1),
+                 "malformed": self.stdout.replace("deviceSamples=100", "deviceSamples=invalid", 1)}
+        for name, stdout in cases.items():
+            with self.subTest(name=name), self.assertRaisesRegex(SmokeFailure, "[Aa]udio"):
+                validate_effect_cleanup(stdout, self.stopped, 3)
+
+    def test_audio_events_must_match_each_world_not_just_total(self):
+        # Swap the ordered worlds while preserving the aggregate of 21 events.
+        swapped = self.start + self.audio[1] + self.stop + self.start + self.audio[0] + self.stop + self.audio[2]
+        with self.assertRaisesRegex(SmokeFailure, "Audio event delivery mismatch"):
+            validate_effect_cleanup(swapped, self.stopped, 3)
+        extra = self.stdout.replace("events=0", "events=1", 1)
+        with self.assertRaisesRegex(SmokeFailure, "world 3"):
+            validate_effect_cleanup(extra, self.stopped, 3)
+
+
+@unittest.skipUnless(sys.platform == "win32", "Native QA launch contract requires Windows")
+class NativeQaLaunchTests(unittest.TestCase):
+    def test_startup_failure_retains_the_native_file_diagnostic(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            distribution, artifacts = root / "distribution", root / "artifacts"
+            distribution.mkdir()
+            manifest = {"role": "client", "target": {"configuration": "Shipping"},
+                        "buildId": "fixture", "entrypoint": {"value": "client.exe"}}
+            (distribution / "arc-distribution.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+            def startup_failure(*args, **kwargs):
+                diagnostic = Path(kwargs["env"]["ARC_CI_SMOKE_LOG"])
+                self.assertEqual(diagnostic, artifacts / "ci-smoke-diagnostic.txt")
+                diagnostic.write_text("failure: cannot load startup content\n", encoding="utf-8")
+                return MagicMock(returncode=-5)
+
+            with patch("offline_qa_acceptance.verify_distribution", return_value=manifest), \
+                    patch("offline_qa_acceptance.host_metadata", return_value={}), \
+                    patch("offline_qa_acceptance.subprocess.run", side_effect=startup_failure), \
+                    self.assertRaisesRegex(SmokeFailure, "exited -5"):
+                run_native_acceptance(distribution, artifacts)
+            self.assertIn("cannot load startup content", (artifacts / "ci-smoke-diagnostic.txt").read_text())
+            self.assertEqual(json.loads((artifacts / "launch.json").read_text())["exitCode"], -5)
 
 
 if __name__ == "__main__":

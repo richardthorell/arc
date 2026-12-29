@@ -86,6 +86,8 @@ Evidence under `native/` includes:
   resources, entity/visibility and draw counters. Warmup rows are excluded from
   measured percentiles. Delayed GPU samples retain their source profile frame.
 - `stdout.txt`/`stderr.txt`: actual fixture and engine lifecycle diagnostics.
+- `ci-smoke-diagnostic.txt`, when present: native startup or host failure details;
+  the launcher enables file diagnostics to avoid unattended modal error dialogs.
 - `result.json`: p50/p95/p99/max, counter ranges, lifecycle checks and budgets.
 
 The analyzer rejects incomplete sample sets, nonfinite metrics, missing or
@@ -96,6 +98,13 @@ counts remain measured separately because live particle bursts can change them. 
 actual lifecycle callback logs; there is no invented public
 subscription count. Queue/resource metrics and per-cycle snapshots remain
 available for trend inspection.
+
+Every installed world must emit clean audio shutdown evidence, with its audio
+event count equal to that world's routed P events. The prepared
+`--features-render` fixture disables automatic first-tick audio playback. The
+quiet/dense world's variable event count is checked against its own report.
+Animation starts and clean stops must match worlds that executed fixed ticks;
+a world stopped before its first tick has no initialized animation resources.
 
 First collect the measurements and record the GPU/driver, machine power mode,
 resolution and workload. Then establish a budget file for that machine and rerun

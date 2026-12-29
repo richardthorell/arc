@@ -208,6 +208,42 @@ def fixture_reports(stdout: str) -> list[dict]:
     return reports
 
 
+def validate_effect_cleanup(stdout: str, stopped: list[dict], installed: int) -> dict:
+    for value in stopped:
+        if any(type(value.get(name)) is not int or value[name] < 0 for name in ("fixedTicks", "routedP")):
+            raise SmokeFailure("Fixture effects evidence needs nonnegative fixedTicks and routedP counts")
+        if not value["fixedTicks"] and value["routedP"]:
+            raise SmokeFailure("Fixture reported routed effects without executing a fixed tick")
+    # An immediately stopped world never initializes rendered animation resources.
+    initialized = sum(value["fixedTicks"] > 0 for value in stopped)
+    lines = stdout.splitlines()
+    animation_starts = [line for line in lines if line.startswith("ARC offline animation GPU instances:")]
+    animation_stops = [line for line in lines if line.startswith("ARC offline animation stopped:")]
+    if (len(animation_starts) != initialized or len(animation_stops) != initialized or
+            any(line != "ARC offline animation GPU instances: sharedMesh=1 palettes=2 clips=3" for line in animation_starts) or
+            any(line != "ARC offline animation stopped: instances=0 assets=0 released=1" for line in animation_stops)):
+        raise SmokeFailure(f"Animation cleanup evidence mismatch: initialized worlds={initialized}, "
+                           f"starts={len(animation_starts)}, stops={len(animation_stops)}; all stops must be clean")
+    audio_lines = [line for line in lines if line.startswith("ARC offline audio stopped")]
+    if len(audio_lines) != installed:
+        raise SmokeFailure(f"Audio cleanup evidence mismatch: installed worlds={installed}, stops={len(audio_lines)}")
+    audio = []
+    # The host replaces one world at a time, so callback logs share fixture stop order.
+    # The required --features-render fixture has no automatic first-tick audio event.
+    for value, line in zip(stopped, audio_lines):
+        match = re.fullmatch(r"ARC offline audio stopped events=(\d+) device=([01]) "
+                             r"deviceSamples=(\d+) samples=(\d+) clean=([01])", line)
+        if not match or match[5] != "1":
+            raise SmokeFailure(f"Malformed or unclean audio stop evidence: {line}")
+        events, device, device_samples, samples, clean = map(int, match.groups())
+        if events != value["routedP"]:
+            raise SmokeFailure(f"Audio event delivery mismatch for world {value.get('world')}: "
+                               f"routedP={value['routedP']}, audio events={events}")
+        audio.append({"world": value.get("world"), "events": events, "device": device,
+                      "deviceSamples": device_samples, "samples": samples, "clean": clean})
+    return {"animationInitializedWorlds": initialized, "animationStops": len(animation_stops), "audioStops": audio}
+
+
 def validate_native_report(report: dict, config: dict, summary: dict, stdout: str) -> dict:
     if (report.get("format") != "arc.offline-qa-report" or report.get("version") != 1 or
             report.get("completed") is not True):
@@ -259,11 +295,12 @@ def validate_native_report(report: dict, config: dict, summary: dict, stdout: st
                         ("ARC offline services installed ", "ARC offline services stopped ")):
         if stdout.count(start) != installed or stdout.count(stop) != installed:
             raise SmokeFailure(f"Missing or duplicate runtime cleanup evidence: {start}")
+    effects = validate_effect_cleanup(stdout, stopped, installed)
     if stdout.count("ARC interaction pause 1") < config["sceneCycles"] * 2 or stdout.count("ARC interaction pause 0") < config["sceneCycles"] * 2:
         raise SmokeFailure("Session script did not exercise both HUD and keyboard pause/resume")
     return {"sessions": len(sessions), "soakElapsedSeconds": elapsed,
             "fixtureInstallations": installed, "fixtureStops": stopped,
-            "completedBoundaryResources": boundary_resources}
+            "completedBoundaryResources": boundary_resources, "effects": effects}
 
 
 def run_native_acceptance(distribution: Path, artifacts: Path, *, scene_cycles: int = 10,
@@ -298,6 +335,7 @@ def run_native_acceptance(distribution: Path, artifacts: Path, *, scene_cycles: 
     environment = {key: value for key, value in os.environ.items() if not key.startswith("ARC_")}
     environment.pop("ELECTRON_RUN_AS_NODE", None)
     environment.update(ARC_OFFLINE_QA_CONFIG=str(config_path), ARC_OFFLINE_QA_DENSE_ENTITIES=str(dense_entities),
+                       ARC_CI_SMOKE_LOG=str(artifacts / "ci-smoke-diagnostic.txt"),
                        LOCALAPPDATA=str(data), APPDATA=str(data))
     entry = stage.joinpath(*PurePosixPath(manifest["entrypoint"]["value"]).parts)
     hardware = host_metadata()
@@ -310,7 +348,7 @@ def run_native_acceptance(distribution: Path, artifacts: Path, *, scene_cycles: 
               "host": hardware}
     (artifacts / "launch.json").write_text(json.dumps(launch, indent=2) + "\n", encoding="utf-8")
     if process.returncode:
-        raise SmokeFailure(f"Native QA client exited {process.returncode}; retained stdout/stderr")
+        raise SmokeFailure(f"Native QA client exited {process.returncode}; retained stdout/stderr and any ci-smoke-diagnostic.txt")
     native = json.loads((artifacts / "native-report.json").read_text(encoding="utf-8"))
     summary = summarize_frames(artifacts / "frames.csv", sample_frames)
     lifecycle = validate_native_report(native, config, summary, (artifacts / "stdout.txt").read_text(encoding="utf-8"))
