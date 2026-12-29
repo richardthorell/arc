@@ -45,6 +45,19 @@ std::string windows_scene_smoke::start(windows_vulkan_presenter& presenter, proj
     if (error) return "Cannot create scene smoke capture directory";
     features_ = std::filesystem::exists(directory_ / "features.txt");
     material_iteration_ = first_frame_only_ && std::filesystem::exists(directory_ / "material-iteration.txt");
+    if (material_iteration_)
+    {
+        // Compare saved material colors with stable sampling/exposure. Temporal
+        // convergence and dynamic resolution belong to the separate graphics run.
+        presenter.configure_graphics_smoke();
+        auto* world = session.runtime()->worlds().find(session.scenes().front().world);
+        if (!world) return "Material smoke lost its startup world";
+        auto& entities = world->entities();
+        auto* camera = entities.try_get<scene::camera_component>(scene::find_active_camera(entities));
+        if (!camera) return "Material smoke requires an active camera";
+        camera->anti_aliasing = render::camera_anti_aliasing_override::disabled;
+        camera->exposure.mode = render::exposure_mode::manual;
+    }
     if (!first_frame_only_ && std::filesystem::exists(directory_ / "graphics.txt"))
     {
         graphics_ = true;
@@ -174,7 +187,8 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
         const auto state = session.material_iteration_status();
         std::ofstream report(directory_ / ("material-frame-" + std::to_string(capture_id_) + ".json"));
         report << "{\"activeGeneration\":" << state.active_generation
-               << ",\"rejectedGenerations\":" << state.rejected_generations << "}\n";
+               << ",\"rejectedGenerations\":" << state.rejected_generations
+               << ",\"antiAliasing\":" << static_cast<unsigned>(presenter.profile().temporal.effective_method) << "}\n";
         first_frame_written_ = true;
         return report ? std::string{} : "Cannot write material capture status";
     }

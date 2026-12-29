@@ -48,6 +48,8 @@ export type LivePlayPreparedRelease = Omit<LivePlayRemoteRelease, 'variants'> &
 
 const sha256Pattern = /^[a-f0-9]{64}$/u;
 const guidPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
+// Native artifact schemas use compact stable IDs; asset GUIDs remain hyphenated.
+const schemaPattern = /^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/u;
 const familyPattern = /^[a-z0-9_-]{1,32}$/u;
 const buildPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const maxManifestBytes = 8 * 1024 * 1024;
@@ -58,7 +60,7 @@ const maxChunks = 100_000;
 const artifactSchema = z.object({
   asset: z.string().regex(guidPattern),
   type: z.string().regex(guidPattern),
-  schema: z.string().regex(guidPattern),
+  schema: z.string().regex(schemaPattern),
   name: z.string().min(1),
   hash: z.string().regex(sha256Pattern),
   chunk: z.string(),

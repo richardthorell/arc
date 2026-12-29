@@ -1322,6 +1322,10 @@ bool vulkan_render_backend::gpu_bindless_draw_compatible(const draw_mesh_event& 
     if (resolved_config_.features.gpu_binding_model != gpu_resource_binding_model::bindless ||
         draw.mode == render_mode::wireframe || !draw.mesh.valid() || !draw.material.valid())
         return false;
+    // Skinned draws use per-instance vertex buffers, not the shared bindless
+    // geometry buffer. Match pack_gpu_scene_instance's eligibility so color
+    // passes retain their individual draws after the bindless batch is submitted.
+    if (draw.skin_palette.valid()) return false;
     if (water_simulation_for(draw.object_id)) return false;
     const auto material = materials_.find(resource_key(draw.material));
     if (material == materials_.end() || material->second.data.domain != material_domain::surface ||
