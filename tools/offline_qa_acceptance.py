@@ -9,6 +9,7 @@ import math
 import os
 from pathlib import Path, PurePosixPath
 import platform
+import re
 import shutil
 import statistics
 import subprocess
@@ -51,6 +52,43 @@ TIMINGS = ("frameMs", "advanceMs", "fixedPhaseMs", "presentMs")
 COUNTERS = ("activeEntities", "visibleMeshes", "trackedBytes", "allocations", "deallocations", "workingSetBytes",
             "privateBytes", "queuedJobs", "uiDrawCalls", "cpuDrawSubmissions", "indirectCommands",
             "gpuInstances", "materials", "textures", "geometry", "skinPalettes")
+
+
+def windows_cpu_model() -> dict:
+    source = r"HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor\0\ProcessorNameString"
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+            value, _ = winreg.QueryValueEx(key, "ProcessorNameString")
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("ProcessorNameString is empty or not text")
+        return {"status": "available", "value": value.strip(), "source": source}
+    except (ImportError, OSError, ValueError) as error:
+        return {"status": "unavailable", "value": None, "source": source, "reason": str(error)}
+
+
+def windows_power_scheme() -> dict:
+    source = "powercfg.exe /getactivescheme"
+    try:
+        executable = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "powercfg.exe"
+        output = subprocess.run([str(executable), "/getactivescheme"], capture_output=True,
+                                text=True, errors="replace", check=True, timeout=5,
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        # The label before the GUID is localized; custom scheme names may contain parentheses.
+        match = re.search(r"\b([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\b(?:[ \t]+\((.*)\))?",
+                          output, re.IGNORECASE)
+        if not match:
+            raise ValueError("Active power scheme GUID missing from powercfg output")
+        return {"status": "available", "guid": match[1].lower(),
+                "name": match[2].strip() if match[2] else None, "source": source}
+    except (OSError, subprocess.SubprocessError, ValueError) as error:
+        return {"status": "unavailable", "guid": None, "name": None, "source": source, "reason": str(error)}
+
+
+def host_metadata() -> dict:
+    return {"platform": platform.platform(), "processor": platform.processor(), "logicalCpus": os.cpu_count(),
+            "cpuModel": windows_cpu_model(), "activePowerScheme": windows_power_scheme()}
 
 
 def finite_number(value: object, field: str, minimum: float = 0) -> float:
@@ -262,13 +300,14 @@ def run_native_acceptance(distribution: Path, artifacts: Path, *, scene_cycles: 
     environment.update(ARC_OFFLINE_QA_CONFIG=str(config_path), ARC_OFFLINE_QA_DENSE_ENTITIES=str(dense_entities),
                        LOCALAPPDATA=str(data), APPDATA=str(data))
     entry = stage.joinpath(*PurePosixPath(manifest["entrypoint"]["value"]).parts)
+    hardware = host_metadata()
     started = time.monotonic()
     with (artifacts / "stdout.txt").open("w", encoding="utf-8") as stdout, (artifacts / "stderr.txt").open("w", encoding="utf-8") as stderr:
         process = subprocess.run([str(entry)], cwd=cwd, env=environment, stdout=stdout, stderr=stderr,
                                  check=False, timeout=timeout)
     launch = {"exitCode": process.returncode, "elapsedSeconds": time.monotonic() - started,
               "distributionBuildId": manifest["buildId"], "target": manifest["target"],
-              "host": {"platform": platform.platform(), "processor": platform.processor(), "logicalCpus": os.cpu_count()}}
+              "host": hardware}
     (artifacts / "launch.json").write_text(json.dumps(launch, indent=2) + "\n", encoding="utf-8")
     if process.returncode:
         raise SmokeFailure(f"Native QA client exited {process.returncode}; retained stdout/stderr")

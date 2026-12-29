@@ -74,7 +74,11 @@ not expected to grow between those passes.
 Evidence under `native/` includes:
 
 - `config.json` and `input.txt`: requested workload and input sequence.
-- `launch.json`: distribution build identity, target, OS/CPU and process exit.
+- `launch.json`: distribution build identity, target, OS, registry CPU model,
+  logical CPU count, active Windows power scheme GUID/name and process exit.
+  CPU model and power scheme queries run before launch; unavailable metadata
+  retains an explicit status and reason without failing acceptance. The power
+  scheme does not identify the separate Windows power-mode overlay or AC/battery state.
 - `native-report.json`: completion, GPU/driver identity, stage boundaries, cycles
   and limitations.
 - `frames.csv`: native frame, advance, fixed-phase and present times; GPU pass

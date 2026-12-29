@@ -5,10 +5,52 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from offline_qa_acceptance import COUNTERS, TIMINGS, evaluate_budgets, summarize_frames, validate_native_report
+from offline_qa_acceptance import (COUNTERS, TIMINGS, evaluate_budgets, summarize_frames,
+                                   validate_native_report, windows_cpu_model, windows_power_scheme)
 from verify_relocated_package import SmokeFailure
+
+
+class HardwareMetadataTests(unittest.TestCase):
+    def test_cpu_model_uses_registry_brand_name_and_reports_missing_value(self):
+        registry = MagicMock()
+        registry.QueryValueEx.return_value = ("  Example CPU 9000  ", 1)
+        with patch.dict(sys.modules, {"winreg": registry}):
+            self.assertEqual(windows_cpu_model()["value"], "Example CPU 9000")
+            registry.QueryValueEx.side_effect = OSError("registry unavailable")
+            missing = windows_cpu_model()
+        self.assertEqual(missing["status"], "unavailable")
+        self.assertIsNone(missing["value"])
+        self.assertIn("registry unavailable", missing["reason"])
+
+    def test_power_scheme_parses_localized_prefix_and_parenthesized_custom_name(self):
+        with patch("offline_qa_acceptance.subprocess.run") as run:
+            run.return_value.stdout = "Energieschema-GUID: 381B4222-F694-41F0-9685-FF5BB260DF2E  (Custom (QA))\r\n"
+            result = windows_power_scheme()
+        self.assertEqual(result["status"], "available")
+        self.assertEqual(result["guid"], "381b4222-f694-41f0-9685-ff5bb260df2e")
+        self.assertEqual(result["name"], "Custom (QA)")
+        self.assertEqual(run.call_args.args[0][-1], "/getactivescheme")
+        self.assertEqual(run.call_args.kwargs["timeout"], 5)
+
+    def test_power_scheme_query_failure_or_unrecognized_output_is_unavailable(self):
+        import subprocess
+
+        failures = (OSError("not installed"), subprocess.TimeoutExpired("powercfg", 5),
+                    subprocess.CalledProcessError(1, "powercfg"))
+        with patch("offline_qa_acceptance.subprocess.run") as run:
+            for error in failures:
+                with self.subTest(error=type(error).__name__):
+                    run.side_effect = error
+                    result = windows_power_scheme()
+                    self.assertEqual(result["status"], "unavailable")
+                    self.assertIsNone(result["guid"])
+                    self.assertTrue(result["reason"])
+            run.side_effect = None
+            run.return_value.stdout = "unexpected output"
+            self.assertEqual(windows_power_scheme()["status"], "unavailable")
 
 
 class NativeQaEvidenceTests(unittest.TestCase):
