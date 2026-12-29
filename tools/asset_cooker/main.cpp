@@ -308,7 +308,7 @@ public:
         descriptor_.id = cook_processor_ids::mesh;
         descriptor_.name = "ARC Mesh";
         descriptor_.schema = artifact_schemas::mesh;
-        descriptor_.version = 6;
+        descriptor_.version = 7;
         descriptor_.schema_version = 4;
         descriptor_.input_types = {asset_types::imported_scene, asset_types::static_mesh};
     }
@@ -318,7 +318,7 @@ public:
     }
     std::string toolchain_fingerprint() const override
     {
-        return "arc.mesh-cooker/6;meshoptimizer-1.2;arc-virtual-geometry-3;arc-lighting-geometry-1;animation-1";
+        return "arc.mesh-cooker/7;meshoptimizer-1.2;arc-virtual-geometry-3;arc-lighting-geometry-1;animation-1";
     }
     asset_cook_result cook(const asset_cook_context& context) override
     {

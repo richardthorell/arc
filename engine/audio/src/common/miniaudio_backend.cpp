@@ -1,6 +1,4 @@
-#include "audio_backend.h"
-
-#include <miniaudio.h>
+#include "miniaudio_device_api.h"
 
 #include <algorithm>
 #include <array>
@@ -61,6 +59,8 @@ struct voice
 class miniaudio_backend final : public audio_backend
 {
 public:
+    explicit miniaudio_backend(miniaudio_device_api device_api) noexcept : device_api_(device_api) {}
+
     ~miniaudio_backend() override
     {
         shutdown();
@@ -85,8 +85,8 @@ public:
 
         const ma_backend null_backend = ma_backend_null;
         const auto result = config.device == device_mode::null_output
-                                ? ma_context_init(&null_backend, 1, nullptr, &context_)
-                                : ma_context_init(nullptr, 0, nullptr, &context_);
+                                ? device_api_.context_init(&null_backend, 1, nullptr, &context_)
+                                : device_api_.context_init(nullptr, 0, nullptr, &context_);
         if (result != MA_SUCCESS)
         {
             shutdown();
@@ -106,13 +106,13 @@ public:
         device_config.sampleRate = config.output.sample_rate;
         device_config.dataCallback = &callback;
         device_config.pUserData = this;
-        if (ma_device_init(&context_, &device_config, &device_) != MA_SUCCESS)
+        if (device_api_.device_init(&context_, &device_config, &device_) != MA_SUCCESS)
         {
             shutdown();
             return runtime_error::device_initialization_failed;
         }
         device_initialized_ = true;
-        if (ma_device_start(&device_) != MA_SUCCESS)
+        if (device_api_.device_start(&device_) != MA_SUCCESS)
         {
             shutdown();
             return runtime_error::device_start_failed;
@@ -358,6 +358,7 @@ private:
         return found == voices_.end() ? nullptr : found->get();
     }
 
+    const miniaudio_device_api device_api_;
     runtime_config config_{};
     ma_engine engine_{};
     ma_context context_{};
@@ -373,12 +374,18 @@ private:
 
 } // namespace
 
+std::unique_ptr<audio_backend> create_miniaudio_backend(miniaudio_device_api device_api)
+{
+    if (!device_api.context_init || !device_api.device_init || !device_api.device_start) return {};
+    return std::make_unique<miniaudio_backend>(device_api);
+}
+
 std::unique_ptr<audio_backend> create_audio_backend(backend_type backend)
 {
     switch (backend)
     {
         case backend_type::miniaudio:
-            return std::make_unique<miniaudio_backend>();
+            return create_miniaudio_backend();
     }
     return {};
 }

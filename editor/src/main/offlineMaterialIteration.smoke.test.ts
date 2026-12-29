@@ -71,10 +71,11 @@ it.skipIf(process.platform !== 'win32' || !projectRoot || !distributionRoot || !
   async () => {
     const descriptorPath = path.join(projectRoot!, 'OfflineFixture.arcproject');
     const descriptor = JSON.parse(fs.readFileSync(descriptorPath, 'utf8')) as ArcProjectDescriptor;
-    const distribution = JSON.parse(fs.readFileSync(path.join(distributionRoot!, 'arc-distribution.json'), 'utf8')) as {
+    const distributionBytes = fs.readFileSync(path.join(distributionRoot!, 'arc-distribution.json'));
+    const buildId = createHash('sha256').update(distributionBytes).digest('hex');
+    const distribution = JSON.parse(distributionBytes.toString('utf8')) as {
       projectGuid: string;
       engineVersion: string;
-      buildId: string;
       entrypoint: { kind: string; value: string };
       target: { cookProfile: string; configuration: string };
     };
@@ -106,7 +107,7 @@ it.skipIf(process.platform !== 'win32' || !projectRoot || !distributionRoot || !
     fs.writeFileSync(path.join(captures, 'material-iteration.txt'), 'TOOLS-1\n');
     const authority = {
       projectGuid: descriptor.guid,
-      buildId: distribution.buildId,
+      buildId,
       targetProfile: profile.id,
       sessionId: randomUUID(),
       instanceId: randomUUID(),
@@ -156,6 +157,9 @@ it.skipIf(process.platform !== 'win32' || !projectRoot || !distributionRoot || !
           { timeout: 30_000, interval: 100 },
         )
         .toBe(generation);
+      expect(
+        readJson<{ antiAliasing: number }>(path.join(captures, `material-frame-${index}.json`))?.antiAliasing,
+      ).toBe(0);
       return readImage(path.join(captures, `frame-${index}.ppm`));
     };
     const saveTint = (tint: number[]) => {
@@ -298,7 +302,7 @@ it.skipIf(process.platform !== 'win32' || !projectRoot || !distributionRoot || !
           {
             status: 'passed',
             task: 'TOOLS-1',
-            buildId: distribution.buildId,
+            buildId,
             projectGuid: descriptor.guid,
             processId: pid,
             captures: 6,

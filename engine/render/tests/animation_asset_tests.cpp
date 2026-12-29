@@ -111,8 +111,14 @@ TEST_CASE("ANIM-1 GLB import reads real rig channels and rejects unsupported int
     append(times);
     const std::array<float, 6> translations{0, 0, 0, 1, 0, 0};
     append(translations);
-    std::string json = R"({"asset":{"version":"2.0"},"nodes":[{"mesh":0,"skin":0},{"name":"root"}],
-      "skins":[{"joints":[1],"skeleton":1}],"meshes":[{"primitives":[{"attributes":{"POSITION":0,"JOINTS_0":1,"WEIGHTS_0":2},"indices":3}]}],
+    // Real exporters commonly put scenes before nodes. Its node indices, and
+    // similarly named extension metadata, are not the document's definitions.
+    std::string json = R"({"asset":{"version":"2.0"},
+      "extras":{"nodes":[{"name":"shadow"}],"meshes":[],"skins":[],"accessors":[],"bufferViews":[]},
+      "scene":0,"scenes":[{"nodes":[0,1]}],
+      "nodes":[{"mesh":0,"skin":0},{"name":"root ] }","children":[2],"extras":{"note":"escaped \" ] }"}},
+      {"name":"hand","translation":[0,1,0]}],
+      "skins":[{"joints":[2,1],"skeleton":1}],"meshes":[{"primitives":[{"attributes":{"POSITION":0,"JOINTS_0":1,"WEIGHTS_0":2},"indices":3}]}],
       "buffers":[{"byteLength":148}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},
       {"buffer":0,"byteOffset":36,"byteLength":24},{"buffer":0,"byteOffset":60,"byteLength":48},
       {"buffer":0,"byteOffset":108,"byteLength":8},{"buffer":0,"byteOffset":116,"byteLength":8},{"buffer":0,"byteOffset":124,"byteLength":24}],
@@ -120,7 +126,7 @@ TEST_CASE("ANIM-1 GLB import reads real rig channels and rejects unsupported int
       {"bufferView":2,"componentType":5126,"count":3,"type":"VEC4"},{"bufferView":3,"componentType":5123,"count":3,"type":"SCALAR"},
       {"bufferView":4,"componentType":5126,"count":2,"type":"SCALAR"},{"bufferView":5,"componentType":5126,"count":2,"type":"VEC3"}],
       "animations":[{"name":"move","samplers":[{"input":4,"output":5,"interpolation":"LINEAR"}],
-      "channels":[{"sampler":0,"target":{"node":1,"path":"translation"}}],"extras":{"arcLooping":true,"arcEvents":[{"time":0.5,"name":"step"}]}}]})";
+      "channels":[{"sampler":0,"target":{"node":2,"path":"translation"}}],"extras":{"arcLooping":true,"arcEvents":[{"time":0.5,"name":"step"}]}}]})";
     const auto path = std::filesystem::temp_directory_path() / "arc-animation-import-test.glb";
     struct cleanup
     {
@@ -145,12 +151,37 @@ TEST_CASE("ANIM-1 GLB import reads real rig channels and rejects unsupported int
         output.write(reinterpret_cast<const char*>(binary.data()), static_cast<std::streamsize>(binary.size()));
     };
     write(json);
+    const auto mesh = render::load_gltf_mesh(path);
+    REQUIRE(mesh.succeeded());
+    REQUIRE(mesh.skeletons.size() == 1);
+    REQUIRE(mesh.skeletons[0].joints.size() == 2);
+    CHECK(mesh.skin_index == 0);
+    CHECK(mesh.skeletons[0].root_joint == 1);
+    CHECK(mesh.skeletons[0].joints[0].name == "hand");
+    CHECK(mesh.skeletons[0].joints[0].parent == 1);
+    CHECK(mesh.skeletons[0].joints[0].bind_position[1] == 1);
+    CHECK(mesh.skeletons[0].joints[1].name == "root ] }");
+    CHECK(mesh.skeletons[0].joints[1].parent == -1);
     const auto imported = render::import_animated_glb(path);
     REQUIRE(imported);
     REQUIRE(imported.value());
     CHECK(imported.value()->clips[0].tracks[0].translations[1].value[0] == 1);
+    REQUIRE(imported.value()->skeleton.joints.size() == 2);
+    CHECK(imported.value()->skeleton.joints[0].name == "root ] }");
+    CHECK(imported.value()->skeleton.joints[1].name == "hand");
+    CHECK(imported.value()->skeleton.joints[1].parent == 0);
+    CHECK(imported.value()->skeleton.joints[1].bind_pose.translation[1] == 1);
+    CHECK(imported.value()->clips[0].tracks[0].joint == 1);
     CHECK(imported.value()->clips[0].events[0].name == "step");
     CHECK(imported.value()->mesh.skin_vertices.size() == 3);
+    CHECK(imported.value()->mesh.skin_vertices[0].joint_indices[0] == 1);
+    const auto cooked = render::encode_animation_asset(*imported.value());
+    REQUIRE(cooked);
+    const auto decoded = render::decode_animation_asset(cooked.value());
+    REQUIRE(decoded);
+    CHECK(decoded.value().skeleton.joints[1].parent == 0);
+    CHECK(decoded.value().skeleton.joints[1].bind_pose.translation[1] == 1);
+    CHECK(decoded.value().clips[0].tracks[0].joint == 1);
     json.replace(json.find("LINEAR"), 6, "STEP");
     write(json);
     const auto rejected = render::import_animated_glb(path);

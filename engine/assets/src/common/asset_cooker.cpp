@@ -1,4 +1,5 @@
 #include <arc/assets/cook.h>
+#include <arc/assets/audio.h>
 #include <arc/assets/content_bundle.h>
 
 #include <nlohmann/json.hpp>
@@ -17,6 +18,36 @@ namespace
 {
 
 using json = nlohmann::json;
+
+asset_error load_cook_source(asset_manager& assets, const asset_snapshot& asset, jobs::cancellation_token cancellation,
+                             source_asset_data* source = nullptr)
+{
+    const asset_load_request request{.reference = {asset.guid, asset.type, normalize_asset_path(asset.source_path)},
+                                     .priority = asset_streaming_priority::high,
+                                     .residency = asset_residency::cpu,
+                                     .cancellation = cancellation,
+                                     .allow_fallback = false};
+    // WAV imports expose their parsed metadata and bytes through a typed payload.
+    // Dependency discovery only needs the import, without copying source bytes.
+    if (asset.type == asset_types::audio_clip && asset.importer == importer_ids::audio)
+    {
+        const auto loaded = assets.load<wav_source_data>(request).get();
+        if (!loaded) return loaded.error;
+        if (source)
+        {
+            source->source_path = asset.source_path;
+            source->source_hash = asset.source_hash;
+            source->bytes = loaded.asset->bytes;
+        }
+    }
+    else
+    {
+        const auto loaded = assets.load<source_asset_data>(request).get();
+        if (!loaded) return loaded.error;
+        if (source) *source = *loaded.asset;
+    }
+    return {};
+}
 
 constexpr std::array<std::pair<std::string_view, cook_platform>, 4> cook_platforms{{
     {"windows", cook_platform::windows},
@@ -348,17 +379,9 @@ cook_result asset_cooker::cook(const cook_request& request)
         }
         if (asset->state != asset_state::ready)
         {
-            const auto imported = implementation_->assets
-                                      ->load<source_asset_data>(
-                                          {.reference = {guid, asset->type, normalize_asset_path(asset->source_path)},
-                                           .priority = asset_streaming_priority::high,
-                                           .residency = asset_residency::cpu,
-                                           .cancellation = request.cancellation,
-                                           .allow_fallback = false})
-                                      .get();
-            if (!imported)
+            if (const auto error = load_cook_source(*implementation_->assets, *asset, request.cancellation))
             {
-                result.error = imported.error;
+                result.error = error;
                 return false;
             }
             asset = implementation_->assets->find(guid);
@@ -493,21 +516,11 @@ cook_result asset_cooker::cook(const cook_request& request)
         }
         else
         {
-            const auto loaded =
-                implementation_->assets
-                    ->load<source_asset_data>(
-                        {.reference = {guid, snapshot->type, normalize_asset_path(snapshot->source_path)},
-                         .priority = asset_streaming_priority::high,
-                         .residency = asset_residency::cpu,
-                         .cancellation = request.cancellation,
-                         .allow_fallback = false})
-                    .get();
-            if (!loaded)
+            if (const auto error = load_cook_source(*implementation_->assets, *snapshot, request.cancellation, &source))
             {
-                result.error = loaded.error;
+                result.error = error;
                 return result;
             }
-            source = *loaded.asset;
         }
         asset_cook_context context{.asset = *snapshot,
                                    .source = std::move(source),

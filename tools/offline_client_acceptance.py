@@ -74,19 +74,17 @@ extern "C" ARC_PROJECT_MODULE_EXPORT unsigned arc_offline_fixture_data_version()
     source = runtime.read_text(encoding="utf-8")
     source = '#include "RuntimeSystem.h"\n' + source.replace(
         "        return arc::project::project_status::success();",
-        "        if (!offline_fixture::install(world))\n"
+        f"        if (!offline_fixture::install(world, {'true' if graphics else 'false'}, {'true' if features else 'false'}))\n"
         '            throw std::runtime_error("Cannot install offline fixture system");\n'
         "        return arc::project::project_status::success();")
     runtime.write_text(source, encoding="utf-8")
     source = source.replace("    registrations.materialize_scene =", "    registrations.activate_scene = [](arc::framework::runtime& host, arc::framework::runtime_world& world) {\n"
                             "        offline_fixture::verify_data_acceptance(host, world);\n"
-                            f"        if (!offline_fixture::install_audio_acceptance(host, world, {'true' if features else 'false'})) throw std::runtime_error(\"Cannot install audio events\");\n"
                             "        offline_fixture::activate_interaction(host, world);\n"
                             "        offline_fixture::verify_distribution_settings(host);\n"
                             "        return arc::project::project_status::success();\n    };\n    registrations.materialize_scene =")
     runtime.write_text(source, encoding="utf-8")
     if graphics:
-        source = source.replace("offline_fixture::install(world)", "offline_fixture::install(world, true)")
         source = source.replace("offline_fixture::activate_interaction(host, world);", "(void)host; (void)world;")
         runtime.write_text(source, encoding="utf-8")
     game = project / "Source" / "OfflineFixtureRuntime" / "Game.cpp"
@@ -156,7 +154,7 @@ def run(args: argparse.Namespace) -> None:
                      f"-DARC_WORKFLOW_PROFILE={profile}", f"-DARC_WORKFLOW_PROJECT_GUID={project_guid}",
                      f"-DARC_WORKFLOW_ENGINE_VERSION={identity['engineVersion']}",
                      "-DARC_WORKFLOW_RENDERER=vulkan", "-DARC_WORKFLOW_ROLE=client",
-                     f"-DARC_ENABLE_LIVE_PLAY_DEV={'ON' if args.live_materials else 'OFF'}"]
+                     "-DARC_ENABLE_LIVE_PLAY_DEV=OFF"]
         if args.generator.startswith("Visual Studio"):
             configure += ["-A", "x64"]
         command("offline-configure", configure, root, artifacts)
@@ -234,9 +232,26 @@ def run(args: argparse.Namespace) -> None:
             feature_stdout = (artifacts / "features" / "stdout.txt").read_text(encoding="utf-8")
             verify_feature_captures(artifacts / "features" / "captures", feature_stdout)
         if args.live_materials:
+            # The paired Development entrypoint intentionally requires its
+            # protected launch handoff. Build it separately so the ordinary
+            # package above proves it boots without any editor/C9 dependency.
+            live_build = project / "Build" / "live-materials"
+            live_release = root / "live-material-distribution"
+            live_configure = [str(live_build) if item == str(build) else
+                              "-DARC_ENABLE_LIVE_PLAY_DEV=ON" if item == "-DARC_ENABLE_LIVE_PLAY_DEV=OFF" else item
+                              for item in configure]
+            command("offline-live-configure", live_configure, root, artifacts)
+            command("offline-live-build", [args.cmake, "--build", str(live_build), "--config", args.configuration,
+                                           "--target", "arc-runtime-output", "--parallel", "2"], root, artifacts)
+            command("offline-live-package", [str(tool), "package", "--project", str(descriptor), "--profile", profile,
+                                              "--build-manifest", str(live_build / f"arc-runtime-{args.configuration}.json"),
+                                              "--runtime-config", str(project / "Config" / "Renderer.json"),
+                                              "--cook-manifest", packaged["manifest"], "--output", str(live_release)],
+                    root, artifacts)
+            verify_distribution(live_release, args.configuration)
             environment = {
                 "ARC_OFFLINE_MATERIAL_PROJECT": str(project), "ARC_OFFLINE_MATERIAL_COOKER": str(cooker),
-                "ARC_OFFLINE_MATERIAL_DISTRIBUTION": str(release),
+                "ARC_OFFLINE_MATERIAL_DISTRIBUTION": str(live_release),
                 "ARC_OFFLINE_MATERIAL_ARTIFACTS": str(artifacts / "materials"),
             }
             previous = {key: os.environ.get(key) for key in environment}

@@ -85,6 +85,18 @@ inline bool install_particles(arc::framework::runtime_world& world)
     definition.size = 0.16F;
     definition.seed = 418;
     if (!value->emitter.configure(definition) || !value->emitter.set_origin({-2.5F, 1.4F, 0})) return false;
+    ecs::entity prototype_entity;
+    world.entities().view<scene::name_component>().each(
+        [&](ecs::entity entity, const auto& name)
+        {
+            if (name.value == "Offline Particle Prototype") prototype_entity = entity;
+        });
+    if (!world.entities().alive(prototype_entity)) throw std::runtime_error("Particle mesh prototype missing");
+    // Bounds are runtime data. Add them before scheduling; hydration only supplies
+    // renderer handles. The generated Box.glb vertices occupy [-1, 1] on each axis.
+    if (!world.entities().has<scene::bounds_component>(prototype_entity))
+        world.entities().emplace<scene::bounds_component>(
+            prototype_entity, scene::bounds_component{.local_bounds = {{-1, -1, -1}, {1, 1, 1}}});
     if (!value->pool.allocate(world.entities(), definition.emitter.capacity.max_particles)) return false;
     unsigned particle_index{};
     for (const auto particle : value->pool.entities())

@@ -21,11 +21,12 @@
 
 namespace offline_fixture
 {
-inline bool install(arc::framework::runtime_world& world, bool graphics = false)
+inline bool install(arc::framework::runtime_world& world, bool graphics = false, bool audio_device_output = false)
 {
     verify_prefabs(world.entities());
     verify_spatial_acceptance();
     if (!install_runtime_services(world)) return false;
+    if (!install_audio_acceptance(world, audio_device_output)) return false;
     verify_camera(world.entities());
     verify_pointer_input(world.entities());
     if (!graphics && (!install_animation(world) || !install_particles(world))) return false;

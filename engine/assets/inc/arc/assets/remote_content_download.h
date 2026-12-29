@@ -57,6 +57,7 @@ struct remote_download_metrics
 {
     std::uint64_t calls{};
     std::uint64_t cache_hits{};
+    /** Followers joined, including those still waiting for their leader. */
     std::uint64_t coalesced_calls{};
     std::uint64_t network_attempts{};
     std::uint64_t retry_attempts{};

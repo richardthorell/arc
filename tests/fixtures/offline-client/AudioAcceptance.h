@@ -2,7 +2,7 @@
 
 #include "AudioFixtureAsset.h"
 #include <arc/audio/audio.h>
-#include <arc/framework/runtime.h>
+#include <arc/framework/runtime_world.h>
 #include <arc/project/runtime_content_service.h>
 
 #include <array>
@@ -56,16 +56,9 @@ inline void verify_audio_mix(std::span<const std::byte> bytes)
 
 // The game owns this session; world stop releases all sources before the scene
 // is replaced. P is the same routed project event used by the particle fixture.
-inline bool install_audio_acceptance(arc::framework::runtime& host, arc::framework::runtime_world& world,
-                                     bool device_output = false)
+inline bool install_audio_acceptance(arc::framework::runtime_world& world, bool device_output = false)
 {
     using namespace arc;
-    auto* content = host.services().find<project::runtime_content_service>(project::runtime_content_service_id);
-    if (!content) throw std::runtime_error("Audio fixture cannot access packaged content");
-    const auto bytes = content->read_active_artifact(audio_clip_guid, assets::asset_types::audio_clip,
-                                                     assets::artifact_schemas::audio_clip, "audio");
-    if (!bytes) throw std::runtime_error(bytes.error().message);
-    verify_audio_mix(bytes.value());
     struct session
     {
         audio::audio_runtime audio;
@@ -75,21 +68,6 @@ inline bool install_audio_acceptance(arc::framework::runtime& host, arc::framewo
         std::array<float, 800 * 2> scratch{};
     };
     auto value = std::make_shared<session>();
-    value->output = device_output;
-    auto error = value->audio.initialize(
-        {.device = device_output ? audio::device_mode::default_output : audio::device_mode::offline});
-    if (error != audio::runtime_error::none && device_output)
-    {
-        std::cout << "ARC offline audio device unavailable error=" << static_cast<unsigned>(error)
-                  << " fallback=offline\n";
-        value->output = false;
-        error = value->audio.initialize({.device = audio::device_mode::offline});
-    }
-    if (error != audio::runtime_error::none || !value->audio.set_listener({}))
-        throw std::runtime_error("Audio fallback failed to initialize");
-    const auto loaded = value->audio.load_wav(bytes.value());
-    if (loaded.error != audio::runtime_error::none) throw std::runtime_error("Audio event clip failed to decode");
-    value->clip = loaded.clip;
     world.on_stop(
         [value]
         {
@@ -108,6 +86,33 @@ inline bool install_audio_acceptance(arc::framework::runtime& host, arc::framewo
          .exclusive_world_access = true,
          .execute = [value, device_output](ecs::system_context& context)
          {
+             if (value->first_tick)
+             {
+                 // Register before world.start() freezes systems; content services
+                 // become available when the initialized world first executes.
+                 auto* content = context.service<project::runtime_content_service>(project::runtime_content_service_id);
+                 if (!content) throw std::runtime_error("Audio fixture cannot access packaged content");
+                 const auto bytes = content->read_active_artifact(audio_clip_guid, assets::asset_types::audio_clip,
+                                                                  assets::artifact_schemas::audio_clip, "audio");
+                 if (!bytes) throw std::runtime_error(bytes.error().message);
+                 verify_audio_mix(bytes.value());
+                 value->output = device_output;
+                 auto error = value->audio.initialize(
+                     {.device = device_output ? audio::device_mode::default_output : audio::device_mode::offline});
+                 if (error != audio::runtime_error::none && device_output)
+                 {
+                     std::cout << "ARC offline audio device unavailable error=" << static_cast<unsigned>(error)
+                               << " fallback=offline\n";
+                     value->output = false;
+                     error = value->audio.initialize({.device = audio::device_mode::offline});
+                 }
+                 if (error != audio::runtime_error::none || !value->audio.set_listener({}))
+                     throw std::runtime_error("Audio fallback failed to initialize");
+                 const auto loaded = value->audio.load_wav(bytes.value());
+                 if (loaded.error != audio::runtime_error::none)
+                     throw std::runtime_error("Audio event clip failed to decode");
+                 value->clip = loaded.clip;
+             }
              unsigned triggers = value->first_tick && !device_output ? 1 : 0;
              value->first_tick = false;
              for (const auto& command : context.input().commands)

@@ -51,3 +51,9 @@ output from speakers. `arc-audio-playback-tests` exercises deterministic mixer
 behavior and bounded/stale-handle cleanup; packaged acceptance additionally
 plays a short original tone from the P-key project event and reports callback
 delivery when a physical output device is available.
+
+`arc-audio-device-failure-tests` injects context, device-open and device-start
+failures through a private, per-backend startup function table. It also checks
+rejection of an implicit null-backend fallback, resource cleanup and explicit
+offline recovery with the real decoder/mixer. These tests use only the null
+backend; they do not disable host devices or establish physical hot-plug behavior.

@@ -10,6 +10,10 @@
 #include <iostream>
 #include <memory>
 #include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 namespace offline_fixture
 {
@@ -18,40 +22,59 @@ inline constexpr arc::assets::asset_guid animation_rig_guid{0xce12000000004000ul
 inline void verify_animation_core(const arc::render::animated_mesh_asset& asset)
 {
     using namespace arc;
-    const auto require = [](bool condition)
+    const auto require = [](bool condition, std::string_view invariant)
     {
-        if (!condition) throw std::runtime_error("Packaged animation evaluation failed");
+        if (!condition) throw std::runtime_error("Packaged animation evaluation failed: " + std::string(invariant));
     };
-    require(asset.skeleton.joints.size() == 2 && asset.skeleton.joints[0].name == "root" &&
-            asset.skeleton.joints[1].name == "hand" && asset.clips.size() == 3 &&
-            asset.mesh.skin_vertices.size() == asset.mesh.vertices.size());
+    require(asset.skeleton.joints.size() == 2, "imported rig must contain two joints");
+    require(asset.skeleton.joints[0].name == "root", "joint 0 must be the named root after topological remapping");
+    require(asset.skeleton.joints[1].name == "hand", "joint 1 must be the named hand after topological remapping");
+    require(asset.skeleton.joints[0].parent == animation::invalid_joint_index && asset.skeleton.joints[1].parent == 0,
+            "hand hierarchy must reference root");
+    require(std::abs(asset.skeleton.joints[1].bind_pose.translation[1] - 1.0F) < 0.0001F,
+            "hand bind translation must survive import and cook");
+    require(asset.clips.size() == 3 && asset.clips[0].name == "idle" && asset.clips[1].name == "move" &&
+                asset.clips[2].name == "action",
+            "imported clips must be idle, move and action");
+    require(asset.mesh.skin_vertices.size() == asset.mesh.vertices.size(), "mesh must retain every skin influence");
     animation::animation_runtime runtime;
     const auto skeleton = runtime.add_skeleton(asset.skeleton);
+    require(static_cast<bool>(skeleton), "register imported skeleton");
     std::array<animation::animation_clip_id, 3> clips;
     for (std::size_t index = 0; index < clips.size(); ++index)
+    {
         clips[index] = runtime.add_clip(skeleton, asset.clips[index]);
+        require(static_cast<bool>(clips[index]), "register imported clip " + asset.clips[index].name);
+    }
     for (unsigned cycle = 0; cycle < 64; ++cycle)
     {
         const auto first = runtime.create_instance(skeleton, clips[0]),
                    second = runtime.create_instance(skeleton, clips[0]);
-        require(first && second && runtime.transition_to(first, clips[1], 0.25F));
-        require(runtime.update_instance(first, 0.5F) && runtime.update_instance(second, 0.25F));
-        require(runtime.events(first).size() == 1 && runtime.events(first)[0].name == "move-contact");
+        require(first && second, "create independent instances");
+        require(runtime.transition_to(first, clips[1], 0.25F), "transition first instance to move");
+        require(runtime.update_instance(first, 0.5F) && runtime.update_instance(second, 0.25F),
+                "advance independent instance times");
+        require(runtime.events(first).size() == 1 && runtime.events(first)[0].name == "move-contact" &&
+                    runtime.events(first)[0].occurrences == 1,
+                "move contact must fire exactly once");
         const auto& a = runtime.pose(first)->model_transforms[1];
         const auto& b = runtime.pose(second)->model_transforms[1];
-        require(std::abs(a.rotation[2] - b.rotation[2]) > 0.1F);
+        require(std::abs(a.rotation[2] - b.rotation[2]) > 0.1F, "independent hand rotations must differ");
         std::array<math::matrix4f, 2> palette;
-        require(animation::build_skinning_matrices(runtime.skinning_pose(first), palette));
+        require(animation::build_skinning_matrices(runtime.skinning_pose(first), palette), "build hand skin palette");
         std::vector<render::mesh_vertex> deformed(asset.mesh.vertices.size());
-        require(render::skin_mesh_vertices(asset.mesh.vertices, asset.mesh.skin_vertices, palette, deformed));
+        require(render::skin_mesh_vertices(asset.mesh.vertices, asset.mesh.skin_vertices, palette, deformed),
+                "skin imported mesh vertices");
         bool changed = false;
         for (std::size_t index = 0; index < deformed.size(); ++index)
             changed |= std::abs(deformed[index].position[0] - asset.mesh.vertices[index].position[0]) > 0.1F;
-        require(changed && runtime.destroy_instance(first) && runtime.destroy_instance(second) && !runtime.pose(first));
+        require(changed, "hand palette must visibly deform the mesh");
+        require(runtime.destroy_instance(first) && runtime.destroy_instance(second), "destroy both instances");
+        require(!runtime.pose(first) && !runtime.pose(second), "destroyed instance handles must be stale");
     }
     for (auto clip : clips)
-        require(runtime.remove_clip(clip));
-    require(runtime.remove_skeleton(skeleton));
+        require(runtime.remove_clip(clip), "release imported clip after all instances");
+    require(runtime.remove_skeleton(skeleton), "release skeleton after all clips");
     std::cout << "ARC offline animation core verified: clips=3 instances=128 cycles=64 events=64\n";
 }
 
