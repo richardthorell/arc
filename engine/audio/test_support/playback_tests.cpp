@@ -115,6 +115,9 @@ int main()
         require(right_energy[1] > right_energy[0] * 1.5 && right_energy[1] > 0.01,
                 "Right source did not produce right-biased decoded output");
         require(runtime.set_source(right.source, {.position = {19, 0, 0}}), "Source movement failed");
+        // Spatial gain changes are smoothed over a mixing block. Measure the
+        // settled distance response after consuming that transition.
+        require(runtime.mix(samples), "Attenuation transition mix failed");
         require(runtime.mix(samples), "Attenuated mix failed");
         const auto far_energy = energy(samples);
         require(far_energy[0] + far_energy[1] < (right_energy[0] + right_energy[1]) * 0.15,
@@ -124,8 +127,9 @@ int main()
         require(!runtime.playing(right.source), "One-shot remained playing after its duration");
         runtime.collect_finished();
         require(runtime.statistics().sources == 0, "Finished source was not collected");
-        require(runtime.mix(samples) && energy(samples)[0] == 0 && energy(samples)[1] == 0,
-                "Ended source kept emitting output");
+        require(runtime.mix(samples), "Ended source mix failed");
+        const auto tail_energy = energy(samples);
+        require(tail_energy[0] == 0 && tail_energy[1] == 0, "Ended source kept emitting output");
 
         definition.looping = true;
         const auto first = runtime.play(clip.clip, definition);
