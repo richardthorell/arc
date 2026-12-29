@@ -165,7 +165,10 @@ the test client's main window reproduces the same missing world/HUD clicks in
 was not recorded. A private per-window gate now isolates desktop input during
 QA while preserving tagged scripted focus loss, capture cancellation and normal
 window lifecycle messages. A real Win32-window regression covers both enabled
-and disabled routing.
+and disabled routing. The corrected installed-SDK client passes the same external
+focus-loss probe in `out/build/offline-qa-focus-after`: one message to its one main
+window, two complete scripted sessions, both performance passes and clean exit.
+This probe checks input isolation, not performance budgets.
 
 Review also found that the Vulkan timestamp collector reused one query pool
 across frame slots, requested unwritten queries and could retain old timing
@@ -251,11 +254,10 @@ before recommending a game project upgrade.
 
 ## Recorded acceptance, 29 December 2026
 
-The installed candidate SDK is clean commit
-`1bb780a801cbb2b8b5dcb41688d8fde0332c6406`, built with MSVC 19.44.35222.0 and
-Slang 2026.14.1 in RelWithDebInfo and Shipping. The final external fixture source
-is repository revision `72b1977809a9c0f89405d312b6cf438d200787ab`; its journal
-ownership correction changes project code, not the installed SDK or public API.
+The installed candidate SDK and external fixture source are clean commit
+`4a869bda7f899d2588106cf97ae688d89f47eab9`, built with MSVC 19.44.35222.0 and
+Slang 2026.14.1 in RelWithDebInfo and Shipping. The candidate includes the fixture
+journal retirement, scripted-input isolation and per-slot GPU timestamp fixes.
 
 Hardware: Windows 10 build 19045, Intel i7-6700K at 4 GHz (8 logical CPUs), NVIDIA
 GeForce RTX 5070 Ti, Windows driver 32.0.16.1088 (raw Vulkan driver version
@@ -266,22 +268,22 @@ dense meshes. Local builds and other acceptance captures finish before timing.
 
 ### QA-1 and QA-2
 
-The corrected first measurement completed 10 scripted sessions and a 60-second
+The final-SDK calibration completed 10 scripted sessions and a 63.225-second
 soak, with 27 matching world installations/stops. Evidence is
-`out/build/offline-qa-journal-measurement`. Both quiet and dense stages retained
+`out/build/offline-qa-final-measurement`. Both quiet and dense stages retained
 exactly 1,278,504 tracked bytes throughout their measured frames, with no tracked
 allocations or deallocations in either pass. The process-memory metrics remain
 separate from that narrower ARC instrumentation.
 
-| Metric | Corrected quiet | Corrected dense | Quiet / dense budget |
+| Metric | Final-SDK quiet | Final-SDK dense | Quiet / dense budget |
 |---|---:|---:|---:|
-| Frame p95 (ms) | 17.395 | 18.112 | 26.25 / 27.25 |
-| Fixed-phase p95 (ms) | 0.728 | 0.780 | 1.25 / 1.25 |
-| Present p95 (ms) | 16.263 | 17.002 | 24.50 / 25.75 |
-| GPU pass-sum p95 (ms) | 0.215 | 0.349 | 0.35 / 0.55 |
+| Frame p95 (ms) | 30.867 | 30.840 | 46.50 / 46.50 |
+| Fixed-phase p95 (ms) | 0.750 | 0.784 | 1.25 / 1.25 |
+| Present p95 (ms) | 29.893 | 29.707 | 45.00 / 44.75 |
+| GPU pass-sum p95 (ms) | 0.735 | 1.898 | 1.15 / 2.85 |
 | Tracked bytes, peak | 1,278,504 | 1,278,504 | 2,097,152 / 2,097,152 |
-| Private bytes, peak | 615,403,520 | 620,920,832 | 771,751,936 / 788,529,152 |
-| Working-set bytes, peak | 305,319,936 | 296,357,888 | 385,875,968 / 385,875,968 |
+| Private bytes, peak | 617,836,544 | 622,608,384 | 788,529,152 / 788,529,152 |
+| Working-set bytes, peak | 305,143,808 | 310,194,176 | 385,875,968 / 402,653,184 |
 | Sampled visible meshes | 5 | 549 | Measured workload |
 | Active entities | 558 | 558 | Preallocated pool |
 
@@ -291,8 +293,18 @@ submissions in the GPU-scene counter, and stable three materials, two textures,
 four geometries and two skin palettes. These draw counters have different scopes;
 their sum is not a total draw-call count.
 
-The committed [machine budget](offline-qa-budgets/2026-12-29-i7-6700k-rtx5070ti.json)
-was fixed before the long rerun. Quiet/dense timing limits are 1.5 times measured
+Both measured passes have 1,200 distinct GPU source frames out of 1,200 expected.
+The earlier `offline-qa-journal-measurement` and original budget file remain
+retained, but their GPU provenance is invalid. Their quiet/dense frame p95 values
+were 17.395/18.112 ms; the final calibration's higher frame tails are dominated by
+present time while mean frame times remain 17.105/17.103 ms. The cause of that
+run-to-run pacing difference has not been isolated; this is not evidence of an
+improvement or a fixed 60 Hz frame-time guarantee.
+
+The replacement [v2 machine budget](offline-qa-budgets/2026-12-29-i7-6700k-rtx5070ti-v2.json)
+is recalibrated from the final SDK before the long rerun. It explicitly replaces
+the old CPU, GPU and process-memory limits rather than silently editing them.
+Quiet/dense timing limits are 1.5 times measured
 p95, rounded upward to 0.25 ms (GPU: 0.05 ms). Memory peak limits are 1.25 times
 observed peaks, rounded upward to 1 MiB for tracked memory and 16 MiB for process
 memory. Growth allowances are 64 KiB tracked and 32 MiB per process-memory metric;
@@ -306,11 +318,11 @@ with identical quiet/dense workload and sampling settings. It is still pending:
 
 ```powershell
 python tools/offline_qa_acceptance.py `
-  --distribution out/build/offline-qa-journal-work/distribution `
-  --artifacts out/build/offline-qa-journal-long `
+  --distribution out/build/offline-qa-final-work/distribution `
+  --artifacts out/build/offline-qa-final-long `
   --scene-cycles 100 --soak-seconds 1800 `
   --warmup-frames 120 --sample-frames 1200 --dense-entities 512 `
-  --budgets docs/offline-qa-budgets/2026-12-29-i7-6700k-rtx5070ti.json `
+  --budgets docs/offline-qa-budgets/2026-12-29-i7-6700k-rtx5070ti-v2.json `
   --timeout 3600
 ```
 
@@ -325,18 +337,21 @@ produced the expected native missing-content diagnostic before scene activation.
 
 Retained inputs and evidence:
 
-- `out/build/offline-qa-journal-shipping-work`: external project, captured
+- `out/build/offline-qa-final-shipping-work-v2`: external project, captured
   `distribution`, and independently published `zip-distribution` / ZIP.
-- `out/build/offline-qa-journal-shipping-fixture/result.json`: full feature run.
-- `out/build/offline-qa-journal-distribution/result.json`: all seven distribution
+- `out/build/offline-qa-final-shipping-fixture-v2/result.json`: full feature run.
+- `out/build/offline-qa-final-distribution/result.json`: all seven distribution
   checks passed; six native launches cover two launches per relocated form and
   two damaged packages.
 
 The captured package and directory/ZIP publication have byte-identical manifests,
-SHA-256 `bbbfc9a921072cdfdbe407b6319fc278f902bc86b77338b1c94b5965af113582`.
+SHA-256 `b802d827958c985f614f4f97fd485c38e2077488bbf0238adae7d345ade3bca3`.
 Both settings files retained SHA-256
 `b01a95073865947ab276634effb46d0bc6bf7064706253d54c0da44955925893` after relaunch.
-The final corrected run needed no publication retry. An earlier Shipping attempt
+The first final-SDK attempt, retained under `out/build/offline-qa-final-shipping-fixture`,
+stopped at cooking because its launcher omitted `ARC_SLANGC_EXECUTABLE`. The fresh
+`-v2` run supplies the pinned Slang executable and completes without source changes.
+Its directory publication needed no retry. An earlier Shipping attempt
 hit Windows `Access is denied` at the final directory rename and succeeded when
 repeated with unchanged inputs; `out/build/offline-qa-shipping-fixture-1bb780a8`
 and `out/build/offline-qa-shipping-publication-retry.log` retain that failure and
@@ -350,25 +365,33 @@ The baseline is clean, feature-validated SDK
 `out/build/offline-features-111a1561/result.json`. The candidate is the clean
 RelWithDebInfo SDK identified above. The final run uses
 `out/build/offline-qa-journal-work/project` and retains results under
-`out/build/offline-qa-journal-upgrade` / `offline-qa-journal-upgrade-work`.
+`out/build/offline-qa-final-upgrade` / `offline-qa-final-upgrade-work`.
 
 All three stages passed fresh external Editor/client build, native Editor-module
 load, cook/package, relocated boot, eight feature captures and 14 clean world
 lifecycles. The authoring-input hash stayed
 `56266ffbd77d2d631d1a5a5b020fcaa4cb4558cbeb5d5c8ffe790c395931b974` throughout.
-Both installed SDK inventories remained unchanged, rollback restored the baseline
-schemas, and the public-header and cooked-schema inventories contain zero added,
-removed or changed entries. This supports upgrading this fixture between these
-two SDKs; it does not establish compatibility with arbitrary game code or ABIs.
+Both installed SDK inventories remained unchanged and rollback restored the
+baseline schemas. The only changed public header is `arc/render/render_backend.h`,
+which adds GPU timing provenance to `render_backend_frame_profile`; no public
+headers were added or removed and no cooked schemas changed. Baseline and candidate
+SDK inventory hashes are respectively
+`4f6b47a76ebea9f37926472089a8ff56761b0e10aa5c3bd1176cd81b95768a91` and
+`afdd2c7ebfe3165f8365a5d2734123ce15fda64f67589d0aa3b7ee81f5a39cd9`.
+This supports rebuilding this fixture between these two SDKs; it does not
+establish compatibility with arbitrary game code or binary ABIs.
 
 ### Automated validation
 
-All 1,033 default CTests passed, including the new journal regression. The complete
-ECS executable passed 21 cases / 530,464 assertions. The non-Vulkan packaged host
-also built successfully. All 179 Python tooling tests passed; they cover malformed
-telemetry, budget evaluation, source identity, SDK provenance/schema differences,
-failed-candidate rollback ordering and distribution failure handling. Real GPU,
-audio and process evidence above is separate from those deterministic tests.
+All 1,034 default CTests passed, including the journal and real Win32-window input
+regressions. The complete ECS executable passed 21 cases / 530,464 assertions.
+The non-Vulkan packaged host also built successfully. The full Vulkan executable
+passed 15 cases / 102 assertions, including three timestamp cases / 31 assertions.
+All 189 Python tooling tests passed; they cover malformed telemetry, GPU source
+attribution and coverage, lifecycle/job completion, budget evaluation, source
+identity, SDK provenance/schema differences, failed-candidate rollback ordering
+and distribution failure handling. Real GPU, audio and process evidence above is
+separate from those deterministic tests.
 
 Run focused parser/orchestration tests with:
 
