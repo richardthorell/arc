@@ -1,5 +1,6 @@
 """Validate native QA evidence, without treating fabricated rows as graphics acceptance."""
 import csv
+import copy
 import hashlib
 import json
 from pathlib import Path
@@ -10,8 +11,44 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from offline_qa_acceptance import (COUNTERS, TIMINGS, evaluate_budgets, run_native_acceptance, summarize_frames,
-                                   validate_effect_cleanup, validate_native_report, windows_cpu_model, windows_power_scheme)
+                                   validate_cycle_actions, validate_effect_cleanup, validate_native_report,
+                                   windows_cpu_model, windows_power_scheme)
 from verify_relocated_package import SmokeFailure
+
+
+def cycle_evidence(soak_seconds=10):
+    config = {"sceneCycles": 1, "soakSeconds": soak_seconds, "warmupFrames": 2, "sampleFrames": 3,
+              "eventIntervalFrames": 2, "denseEntities": 16}
+    counts = {name: 1 for name in ("activeEntities", "materials", "textures", "geometry", "skinPalettes", "gpuInstances")}
+    counts.update(queuedJobs=0, jobsSubmitted=100, jobsCompleted=100, jobsFailed=0)
+    cycles = [{"kind": "session", "start": {"world": 1}, "end": {**counts, "world": 1}}]
+    if soak_seconds:
+        cycles.append({"kind": "soak", "start": {"world": 3}, "end": {**counts, "world": 3}})
+    report = {"format": "arc.offline-qa-report", "version": 1, "completed": True, "config": config,
+              "cycles": cycles, "soakElapsedSeconds": soak_seconds,
+              "stages": {name: {"start": {"world": 2}, "end": {**counts, "world": 2}} for name in ("quiet", "dense")}}
+    scripted = {"world": 1, "fixedTicks": 240, "activeSpawned": 0, "spawned": 16, "destroyed": 16,
+                "spawnCommands": 2, "routedP": 1, "worldActions": 1, "value": 64, "paused": False, "denseVisible": 0}
+    performance = {**scripted, "world": 2, "fixedTicks": 10, "spawned": 0, "destroyed": 0, "spawnCommands": 0,
+                   "routedP": 2, "worldActions": 0, "value": 63, "denseVisible": 16}
+    final = {**scripted, "world": 3} if soak_seconds else {
+        **performance, "world": 3, "fixedTicks": 0, "routedP": 0, "denseVisible": 0}
+    return report, config, [scripted, performance, final]
+
+
+def cycle_stdout(stopped):
+    lines = []
+    for value in stopped:
+        lines.extend(("ARC offline QA fixture installed", "ARC offline QA fixture stopped " + json.dumps(value),
+                      "ARC offline particles installed", "ARC offline particles stopped live=0 pool=0 clean=1",
+                      "ARC offline services installed 1", "ARC offline services stopped 1",
+                      f"ARC offline audio stopped events={value['routedP']} device=1 deviceSamples=100 samples=100 clean=1"))
+        if value["fixedTicks"]:
+            lines.extend(("ARC offline animation GPU instances: sharedMesh=1 palettes=2 clips=3",
+                          "ARC offline animation stopped: instances=0 assets=0 released=1"))
+        if value["spawnCommands"]:
+            lines.extend(["ARC interaction pause 1", "ARC interaction pause 0"] * 2)
+    return "\n".join(lines) + "\n"
 
 
 class HardwareMetadataTests(unittest.TestCase):
@@ -63,6 +100,7 @@ class NativeQaEvidenceTests(unittest.TestCase):
                              "warmup": 1 if stage == "warmup" else 0,
                              "elapsedSeconds": len(rows) / 60, "renderWidth": 960, "renderHeight": 540,
                              "gpuTimingsAvailable": 0, "gpuPassMs": 0,
+                             "profileFrame": len(rows) + 1, "gpuTimingSourceFrame": 0,
                              **{name: 1000 if stage == "warmup" else 10 + index for name in TIMINGS},
                              **{name: 1 for name in COUNTERS},
                              "activeEntities": 530, "visibleMeshes": 512 if stage == "dense" else 18})
@@ -98,23 +136,63 @@ class NativeQaEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(SmokeFailure, "measured dense"):
                 summarize_frames(self.write(root, rows), 3)
 
+    def test_gpu_sources_are_unique_and_attributed_across_stage_and_warmup_boundaries(self):
+        rows = self.rows()
+        rows.insert(6, {**rows[6], "warmup": 1})
+        for frame, row in enumerate(rows, 1):
+            row.update(frame=frame, profileFrame=frame)
+        # Delayed arrivals are deliberately out of order; the source, not arrival row,
+        # decides which stage owns the sample. Exclude warmup-source frame 2; receive
+        # quiet frame 6 during dense warmup and dense frames 9/10 during soak.
+        for receive, source, duration in ((4, 2, 999), (5, 4, 1), (7, 6, 3), (9, 5, 2),
+                                           (10, 8, 4), (11, 10, 6), (12, 9, 5)):
+            rows[receive - 1].update(gpuTimingsAvailable=1, gpuTimingSourceFrame=source, gpuPassMs=duration)
+        with tempfile.TemporaryDirectory() as temporary:
+            summary = summarize_frames(self.write(Path(temporary), rows), 3)
+        self.assertEqual(summary["quiet"]["timingsMs"]["gpuPassMs"]["samples"], 3)
+        self.assertEqual(summary["quiet"]["timingsMs"]["gpuPassMs"]["max"], 3)
+        self.assertEqual(summary["dense"]["timingsMs"]["gpuPassMs"]["samples"], 3)
+        self.assertEqual(summary["dense"]["timingsMs"]["gpuPassMs"]["mean"], 5)
+        self.assertEqual(summary["dense"]["gpuTimingCoverage"]["missingSourceFrames"], 0)
+        self.assertEqual(evaluate_budgets(summary, {"quiet": {"gpuPassP95Ms": 3}, "dense": {"gpuPassP95Ms": 6}}), [])
+
+    def test_stale_duplicate_future_and_unknown_gpu_provenance_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            for source in (0, 999, 5):
+                rows = self.rows()
+                rows[4].update(gpuTimingsAvailable=1, gpuTimingSourceFrame=source, gpuPassMs=1)
+                with self.subTest(source=source), self.assertRaisesRegex(SmokeFailure, "future, current, or unknown"):
+                    summarize_frames(self.write(Path(temporary), rows), 3)
+            rows = self.rows()
+            for row in rows:
+                row["profileFrame"] += 100
+            rows[4].update(gpuTimingsAvailable=1, gpuTimingSourceFrame=50, gpuPassMs=1)
+            with self.assertRaisesRegex(SmokeFailure, "unknown"):
+                summarize_frames(self.write(Path(temporary), rows), 3)
+            rows = self.rows()
+            for receive in (4, 5):
+                rows[receive].update(gpuTimingsAvailable=1, gpuTimingSourceFrame=4, gpuPassMs=1)
+            with self.assertRaisesRegex(SmokeFailure, "Duplicate GPU"):
+                summarize_frames(self.write(Path(temporary), rows), 3)
+            rows = self.rows()
+            rows[4].update(gpuTimingSourceFrame=4, gpuPassMs=1)
+            with self.assertRaisesRegex(SmokeFailure, "Unavailable GPU"):
+                summarize_frames(self.write(Path(temporary), rows), 3)
+
+    def test_a_single_fresh_gpu_sample_cannot_satisfy_a_stage_budget(self):
+        rows = self.rows()
+        rows[4].update(gpuTimingsAvailable=1, gpuTimingSourceFrame=4, gpuPassMs=1)
+        with tempfile.TemporaryDirectory() as temporary:
+            summary = summarize_frames(self.write(Path(temporary), rows), 3)
+        self.assertEqual(summary["quiet"]["gpuTimingCoverage"]["distinctSourceFrames"], 1)
+        self.assertTrue(evaluate_budgets(summary, {"quiet": {"gpuPassP95Ms": 100}}))
+
     def test_completed_flag_alone_does_not_prove_soak_or_cleanup(self):
         with tempfile.TemporaryDirectory() as temporary:
             summary = summarize_frames(self.write(Path(temporary), self.rows()), 3)
-            config = {"sceneCycles": 1, "soakSeconds": 10}
-            end = {name: 1 for name in ("activeEntities", "materials", "textures", "geometry", "skinPalettes", "gpuInstances")}
-            end["queuedJobs"] = 0
-            report = {"format": "arc.offline-qa-report", "version": 1, "completed": True,
-                      "config": config, "cycles": [{"kind": "session", "end": end}], "soakElapsedSeconds": 10}
-            stopped = {"world": 1, "fixedTicks": 240, "activeSpawned": 0, "spawned": 16, "destroyed": 16, "spawnCommands": 2,
-                       "routedP": 1, "worldActions": 1, "value": 64, "paused": False}
-            stdout = ("ARC offline QA fixture installed\nARC offline QA fixture stopped " + json.dumps(stopped) + "\n"
-                      "ARC offline particles installed\nARC offline particles stopped live=0 pool=0 clean=1\n"
-                      "ARC offline services installed 1\nARC offline services stopped 1\n"
-                      "ARC offline animation GPU instances: sharedMesh=1 palettes=2 clips=3\n"
-                      "ARC offline animation stopped: instances=0 assets=0 released=1\n"
-                      "ARC offline audio stopped events=1 device=1 deviceSamples=100 samples=100 clean=1\n"
-                      + "ARC interaction pause 1\nARC interaction pause 0\n" * 2)
+            report, config, stopped = cycle_evidence()
+            end = report["cycles"][0]["end"]
+            stdout = cycle_stdout(stopped)
             self.assertEqual(validate_native_report(report, config, summary, stdout)["sessions"], 1)
             with self.assertRaisesRegex(SmokeFailure, "cleanup"):
                 validate_native_report(report, config, summary, stdout + "ARC offline QA fixture installed\n")
@@ -125,9 +203,73 @@ class NativeQaEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(SmokeFailure, "bounded state"):
                 validate_native_report({**report, "cycles": [*report["cycles"], {"kind": "soak", "end": {**end, "materials": 2}}]}, config, summary, stdout)
             for field in ("routedP", "worldActions"):
-                duplicate = stdout.replace(json.dumps(stopped), json.dumps({**stopped, field: 2}))
+                duplicate = cycle_stdout([{**stopped[0], field: 2}, *stopped[1:]])
                 with self.subTest(field=field), self.assertRaisesRegex(SmokeFailure, "duplicated"):
                     validate_native_report(report, config, summary, duplicate)
+
+    def test_completed_boundaries_reject_unfinished_or_failed_jobs_even_with_empty_queues(self):
+        report, config, stopped = cycle_evidence()
+        summary = {name: {"counters": {"activeEntities": {"min": 530}, "visibleMeshes": {"max": visible}}}
+                   for name, visible in (("quiet", 5), ("dense", 21))}
+        stdout = cycle_stdout(stopped)
+        for boundary in ("cycle", "quiet", "dense"):
+            for field, value in (("jobsSubmitted", 101), ("jobsCompleted", 99), ("jobsFailed", 1)):
+                changed = copy.deepcopy(report)
+                end = changed["cycles"][0]["end"] if boundary == "cycle" else changed["stages"][boundary]["end"]
+                end[field] = value
+                self.assertEqual(end["queuedJobs"], 0)
+                with self.subTest(boundary=boundary, field=field), self.assertRaisesRegex(SmokeFailure, "Unfinished or failed jobs"):
+                    validate_native_report(changed, config, summary, stdout)
+
+
+class CycleActionTests(unittest.TestCase):
+    def test_scripted_soak_and_separate_performance_worlds_are_matched(self):
+        report, config, stopped = cycle_evidence()
+        result = validate_cycle_actions(report, config, stopped)
+        self.assertEqual(result, {"scriptedWorlds": [1, 3], "soakWorlds": [3],
+                                  "performanceWorld": 2, "zeroTickFinalWorld": None})
+
+    def test_soak_world_with_all_input_delivery_missing_cannot_pass(self):
+        report, config, stopped = cycle_evidence()
+        stopped[-1].update(spawnCommands=0, spawned=0, destroyed=0, routedP=0, worldActions=0, value=63)
+        with self.assertRaisesRegex(SmokeFailure, "soak world 3"):
+            validate_cycle_actions(report, config, stopped)
+
+    def test_missing_duplicate_or_unexplained_world_stops_are_rejected(self):
+        report, config, stopped = cycle_evidence()
+        cases = (stopped[:-1], [*stopped, stopped[-1]], [*stopped, {**stopped[1], "world": 4}])
+        for values in cases:
+            with self.subTest(worlds=[value["world"] for value in values]), self.assertRaises(SmokeFailure):
+                validate_cycle_actions(report, config, values)
+
+    def test_cycles_cannot_reuse_worlds_or_change_identity(self):
+        report, config, stopped = cycle_evidence()
+        for start, end in ((1, 1), (3, 1), (1, 3)):
+            changed = copy.deepcopy(report)
+            changed["cycles"][1]["start"]["world"] = start
+            changed["cycles"][1]["end"]["world"] = end
+            with self.subTest(start=start, end=end), self.assertRaisesRegex(SmokeFailure, "identity|reuse"):
+                validate_cycle_actions(changed, config, stopped)
+
+    def test_performance_world_requires_expected_dense_population_and_events(self):
+        report, config, stopped = cycle_evidence()
+        for field, value in (("denseVisible", 1), ("routedP", 1), ("worldActions", 1), ("fixedTicks", 0)):
+            changed = [stopped[0], {**stopped[1], field: value}, stopped[2]]
+            with self.subTest(field=field), self.assertRaisesRegex(SmokeFailure, "performance world 2"):
+                validate_cycle_actions(report, config, changed)
+        report["stages"]["dense"]["end"]["world"] = 3
+        with self.assertRaisesRegex(SmokeFailure, "separate performance world"):
+            validate_cycle_actions(report, config, stopped)
+
+    def test_zero_duration_soak_requires_only_one_unticked_final_world(self):
+        report, config, stopped = cycle_evidence(0)
+        self.assertEqual(validate_cycle_actions(report, config, stopped)["zeroTickFinalWorld"], 3)
+        with self.assertRaisesRegex(SmokeFailure, "zero-tick final world"):
+            validate_cycle_actions(report, config, stopped[:-1])
+        for field in ("fixedTicks", "routedP", "worldActions", "spawnCommands"):
+            changed = [*stopped[:-1], {**stopped[-1], field: 1}]
+            with self.subTest(field=field), self.assertRaisesRegex(SmokeFailure, "zero-tick final world"):
+                validate_cycle_actions(report, config, changed)
 
 
 class EffectCleanupTests(unittest.TestCase):

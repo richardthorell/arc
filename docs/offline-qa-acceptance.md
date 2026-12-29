@@ -4,10 +4,11 @@ This is the separate QA follow-up to ANIM-1, FX-1 and TOOLS-1. It provides
 repeatable evidence collection for QA-1 through QA-4. The harness implementation
 and its unit tests do **not** mean those acceptance tasks have passed.
 
-Native runs, a longer soak, measured hardware budgets, Shipping relocation and
-SDK upgrade/rollback evidence are still pending. Retain the generated reports
-and update this document with the exact SDK commits, hardware, commands and
-results after running them. Do not replace unavailable measurements with zero.
+Recorded runs below cover Shipping relocation and SDK upgrade/rollback. Final
+acceptance remains pending while the corrected input isolation and GPU timing
+provenance receive a fresh installed-SDK run and longer soak. Retain failed and
+superseded reports alongside the final evidence; unavailable measurements are
+never replaced with zero.
 
 ## Inputs
 
@@ -63,7 +64,10 @@ during the real wall-clock soak. The opt-in QA host advances simulation by a fix
 1/60 second per presented frame, making action waits deterministic across GPUs;
 paused frame waits assert that the fixed tick does not advance. Timing samples
 and soak duration still use measured wall time. This is a controlled fixed-work
-performance workload, not a claim about ordinary wall-time frame pacing.
+performance workload, not a claim about ordinary wall-time frame pacing. Only
+tagged scripted focus, keyboard, mouse and capture messages reach the QA window's
+ordinary input handlers. Desktop input is isolated for this opt-in run; normal
+clients and the separate scene-smoke focus tests keep their existing behavior.
 
 The quiet and dense passes share a preallocated pool. The dense pass enables
 512 additional mesh entities and periodically triggers particles; the quiet pass
@@ -84,7 +88,10 @@ Evidence under `native/` includes:
 - `frames.csv`: native frame, advance, fixed-phase and present times; GPU pass
   sums where supported; tracked allocations, process memory, queue depth, live
   resources, entity/visibility and draw counters. Warmup rows are excluded from
-  measured percentiles. Delayed GPU samples retain their source profile frame.
+  measured percentiles. `profileFrame` identifies the current submission;
+  `gpuTimingSourceFrame` identifies the earlier submission whose completed query
+  results were collected. The analyzer attributes GPU samples to that source's
+  stage and warmup state, even when results arrive in a later stage.
 - `stdout.txt`/`stderr.txt`: actual fixture and engine lifecycle diagnostics.
 - `ci-smoke-diagnostic.txt`, when present: native startup or host failure details;
   the launcher enables file diagnostics to avoid unattended modal error dialogs.
@@ -92,7 +99,11 @@ Evidence under `native/` includes:
 
 The analyzer rejects incomplete sample sets, nonfinite metrics, missing or
 duplicate cleanup, unbalanced spawn/despawn, missing project events and an early
-soak exit. Completed scripted session boundaries must have no queued jobs and
+soak exit. Every completed session/soak world must match exactly one stop report
+with its full scripted actions; the separate performance and unticked final
+worlds have explicit roles. Completed cycle and performance boundaries require
+submitted jobs to equal completed jobs, zero failed jobs and zero queued jobs.
+Completed scripted session boundaries must have
 the same live entity/material/texture/geometry/palette counts. Visible GPU instance
 counts remain measured separately because live particle bursts can change them. It checks
 actual lifecycle callback logs; there is no invented public
@@ -115,7 +126,10 @@ with `Max` or `Growth`, for example `queuedJobsMax`, `privateBytesGrowth` or
 `skinPalettesGrowth`. Growth means last minus first observed value for that stage;
 peak limits inspect the maximum. Specify both when that distinction matters.
 Unsupported GPU timings fail a requested GPU budget rather than pretending to
-meet it. No budget file means measurement only, recorded as `not-set`.
+meet it. GPU budgets also require distinct source timings for at least 95% of
+measured frames, with a minimum of two samples. Duplicate, unknown or future
+sources and stale values marked unavailable are rejected. No budget file means
+measurement only, recorded as `not-set`.
 
 Timing scope is explicit: fixed-phase time includes input preparation, fixed
 systems and arena resets; GPU pass sums are not the GPU critical path. ARC tracked
@@ -140,6 +154,35 @@ by all of them, as described in `engine/ecs/README.md`. Engine defaults and publ
 cursor semantics are unchanged. A regression updates 512 entities over 256 frames
 with independent fast and slow readers and verifies event delivery, current
 revisions and bounded retained allocations after acknowledgement.
+
+### Input and timing failures found during final review
+
+The first long run, retained under `out/build/offline-qa-journal-long`, failed a
+pause-state assertion after 100 initial sessions and 35 completed soak cycles.
+It is not successful soak evidence. Sending an external `WM_KILLFOCUS` to only
+the test client's main window reproduces the same missing world/HUD clicks in
+`out/build/offline-qa-focus-before-v3`. The original spontaneous event's source
+was not recorded. A private per-window gate now isolates desktop input during
+QA while preserving tagged scripted focus loss, capture cancellation and normal
+window lifecycle messages. A real Win32-window regression covers both enabled
+and disabled routing.
+
+Review also found that the Vulkan timestamp collector reused one query pool
+across frame slots, requested unwritten queries and could retain old timing
+values. The earlier GPU values and GPU budget calibration are superseded, even
+though their CPU and memory observations remain retained. Each command-buffer /
+fence slot now owns its query pool, written-query count, scope list and source
+submission. Collection requires fence completion and consumes each result once;
+unavailable results clear timing data. This follows the synchronization guidance
+in the [Vulkan query-result reference](https://docs.vulkan.org/refpages/latest/refpages/source/vkGetQueryPoolResults.html).
+Three deterministic native tests cover slot ownership, completion, one-time
+consumption, unavailable results, written-query bounds and timestamp-width wrap.
+
+`render_backend_frame_profile` adds `gpu_timing_frame_index` and
+`gpu_timings_available`; `frame_index` keeps its current-submission meaning.
+Consumers of the C++ SDK must rebuild against the matching headers/libraries.
+The upgrade run records this header change rather than claiming binary ABI
+compatibility.
 
 ## QA-3: Shipping distribution
 

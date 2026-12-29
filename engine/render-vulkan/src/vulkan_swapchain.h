@@ -1,5 +1,7 @@
 #pragma once
 
+#include "vulkan_timestamp_queries.h"
+
 #include <volk.h>
 
 #include <cstdint>
@@ -16,6 +18,7 @@ struct vulkan_swapchain_frame
     VkCommandPool command_pool{};
     VkCommandBuffer command_buffer{};
     VkFence fence{};
+    vulkan_timestamp_queries timestamps;
 };
 
 struct vulkan_swapchain_semaphores

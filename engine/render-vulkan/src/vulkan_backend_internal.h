@@ -324,13 +324,6 @@ struct alignas(16) forward_scene_uniform_data
 };
 static_assert(sizeof(forward_scene_uniform_data) == 48);
 
-struct gpu_scope_record
-{
-    std::string name;
-    std::uint32_t begin_query{};
-    std::uint32_t end_query{};
-};
-
 struct graph_image
 {
     VkImage image{};
@@ -422,6 +415,7 @@ class vulkan_render_backend final : public render_backend
         VkCommandPool command_pool{};
         VkCommandBuffer command_buffer{};
         VkFence fence{};
+        detail::vulkan_timestamp_queries timestamps;
         shared_viewport_frame_state state{shared_viewport_frame_state::available};
         std::uint64_t frame_id{};
         bool initialized{};
@@ -973,13 +967,13 @@ private:
 
     void end_debug_label(VkCommandBuffer command_buffer) const;
 
-    void reset_timestamp_queries(VkCommandBuffer command_buffer);
+    void reset_timestamp_queries(VkCommandBuffer command_buffer, detail::vulkan_timestamp_queries& queries);
 
     std::uint32_t begin_gpu_scope(VkCommandBuffer command_buffer, std::string_view name);
 
     void end_gpu_scope(VkCommandBuffer command_buffer, std::uint32_t end_query);
 
-    void collect_timestamp_results();
+    void collect_timestamp_results(detail::vulkan_timestamp_queries& queries, bool fence_complete);
 
     void collect_object_pick_result();
 
@@ -1551,14 +1545,12 @@ private:
     bool upload_batch_active_{};
     bool upload_batch_has_work_{};
     bool upload_batch_failed_{};
-    static constexpr std::uint32_t max_timestamp_queries_{64};
-    VkQueryPool timestamp_query_pool_{};
     float timestamp_period_{1.0f};
+    std::uint32_t timestamp_valid_bits_{};
     std::uint32_t max_push_constant_bytes_{};
     bool push_constant_limit_warning_reported_{};
     bool timestamps_supported_{};
-    std::uint32_t next_timestamp_query_{};
-    std::vector<gpu_scope_record> timestamp_scopes_;
+    detail::vulkan_timestamp_queries* recording_timestamps_{};
     render_backend_frame_profile last_profile_;
     std::uint64_t last_completed_frame_{};
     std::optional<render_object_pick_request> pending_pick_request_;

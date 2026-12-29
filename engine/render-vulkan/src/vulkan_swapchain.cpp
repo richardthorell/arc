@@ -61,6 +61,7 @@ void destroy_frame_resources(VkDevice device, std::vector<vulkan_swapchain_frame
 {
     for (auto& frame : frames)
     {
+        if (frame.timestamps.pool != VK_NULL_HANDLE) vkDestroyQueryPool(device, frame.timestamps.pool, nullptr);
         if (frame.fence != VK_NULL_HANDLE) vkDestroyFence(device, frame.fence, nullptr);
         if (frame.command_pool != VK_NULL_HANDLE) vkDestroyCommandPool(device, frame.command_pool, nullptr);
     }

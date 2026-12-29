@@ -9,6 +9,7 @@ render_submit_result vulkan_render_backend::submit(const render_frame_packet& pa
     // changing CPU-visible table storage or retiring published physical tiles.
     if (resolved_config_.features.virtual_shadow_maps) wait_for_in_flight_frames();
     last_profile_.frame_index = packet.frame_index;
+    detail::clear_timestamp_profile(last_profile_);
     last_profile_.gpu_scene = {};
     apply_gpu_visibility_statistics(completed_gpu_visibility_statistics_);
     last_profile_.temporal = {};

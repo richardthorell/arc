@@ -30,6 +30,7 @@ add_library(arc-render-vulkan SHARED
     src/vulkan_sky_constants.h
     src/vulkan_swapchain.cpp
     src/vulkan_swapchain.h
+    src/vulkan_timestamp_queries.h
 )
 arc_configure_first_party_target(arc-render-vulkan)
 

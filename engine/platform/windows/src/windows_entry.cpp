@@ -14,6 +14,7 @@
 #include "windows_vulkan_presenter.h"
 #include "windows_scene_smoke.h"
 #include "windows_offline_qa.h"
+#include "windows_offline_qa_input.h"
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -55,6 +56,7 @@ struct window_state
     arc::project::packaged_runtime_session* session{};
     std::string failure;
     bool pause_on_focus_loss{true};
+    arc::platform::windows::offline_qa_input_gate qa_input;
 #endif
 };
 
@@ -128,10 +130,19 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
     {
         const auto* create = reinterpret_cast<const CREATESTRUCTW*>(lparam);
         SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(create->lpCreateParams));
+#if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
+        auto* created = static_cast<window_state*>(create->lpCreateParams);
+        if (created && !created->qa_input.attach(window)) return FALSE;
+#endif
     }
 
     window_state* state = state_from_window(window);
 #if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
+    if (state && !state->qa_input.route(message, wparam, lparam))
+        // Foreground raw input still needs Win32's handle cleanup, but must
+        // never reach either physical input backend or framework dispatch.
+        return message == WM_INPUT ? DefWindowProcW(window, message, wparam, lparam) : 0;
+    if (state && message == WM_NCDESTROY) state->qa_input.detach(window);
     if (state && state->session && !state->session->runtime())
     {
         state->runtime = nullptr;
@@ -240,6 +251,15 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             return 0;
 
         case WM_CANCELMODE:
+#if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
+            if (runtime && state->qa_input.enabled() && state->captured_buttons != 0)
+            {
+                // Scripted cancellation must not depend on desktop capture:
+                // its resulting untagged WM_CAPTURECHANGED is isolated too.
+                state->captured_buttons = 0;
+                forward_event(state, {.type = arc::framework::event_type::pointer_capture_lost});
+            }
+#endif
             if (GetCapture() == window) ReleaseCapture();
             return 0;
 
@@ -760,7 +780,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
 #if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
                        ,
                        .session = session.get(),
-                       .pause_on_focus_loss = !(scene_smoke || first_frame_smoke || offline_qa)
+                       .pause_on_focus_loss = !(scene_smoke || first_frame_smoke || offline_qa),
+                       .qa_input = arc::platform::windows::offline_qa_input_gate{offline_qa}
 #endif
     };
     const arc::framework::application_config& config = runtime.config();

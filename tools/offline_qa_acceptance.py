@@ -121,10 +121,23 @@ def summarize_frames(file: Path, sample_frames: int) -> dict:
     timings: dict[str, dict[str, list[float]]] = {}
     counters: dict[str, dict[str, dict]] = {}
     resolutions: dict[str, set[tuple[int, int]]] = {}
+    source_frames: dict[int, tuple[str, bool]] = {}
+    consumed_gpu_frames: set[int] = set()
+
+    def frame_identity(value: str, field: str, minimum: int = 1) -> int:
+        try:
+            identity = int(value)
+        except (TypeError, ValueError) as error:
+            raise SmokeFailure(f"Invalid frame identity {field}: {value}") from error
+        if identity < minimum:
+            raise SmokeFailure(f"Invalid frame identity {field}: {value}")
+        return identity
+
     rows = 0
     with file.open(encoding="utf-8", newline="") as source:
         reader = csv.DictReader(source)
         required = {"stage", "cycle", "frame", "warmup", "elapsedSeconds", "gpuTimingsAvailable", "gpuPassMs",
+                    "profileFrame", "gpuTimingSourceFrame",
                     "renderWidth", "renderHeight", *TIMINGS, *COUNTERS}
         if not required.issubset(reader.fieldnames or []):
             raise SmokeFailure("Native QA frame CSV is missing required metrics")
@@ -143,16 +156,33 @@ def summarize_frames(file: Path, sample_frames: int) -> dict:
             finite_number(row["elapsedSeconds"], "elapsedSeconds")
             if row["warmup"] not in {"0", "1"}:
                 raise SmokeFailure("Invalid warmup flag")
+            profile_frame = frame_identity(row["profileFrame"], "profileFrame")
+            if profile_frame in source_frames:
+                raise SmokeFailure("Native QA submitted profile frame identities are not unique")
+            source_frames[profile_frame] = (stage, row["warmup"] == "1")
+            gpu = row["gpuTimingsAvailable"]
+            if gpu not in {"0", "1", "false", "true"}:
+                raise SmokeFailure("Invalid GPU timing availability flag")
+            source = frame_identity(row["gpuTimingSourceFrame"], "gpuTimingSourceFrame", 0)
+            gpu_ms = finite_number(row["gpuPassMs"], "gpuPassMs")
+            if gpu in {"1", "true"}:
+                if source >= profile_frame or source not in source_frames:
+                    raise SmokeFailure("GPU timing source is future, current, or unknown")
+                if source in consumed_gpu_frames:
+                    raise SmokeFailure("Duplicate GPU timing source would reuse a stale sample")
+                consumed_gpu_frames.add(source)
+                source_stage, source_warmup = source_frames[source]
+                if not source_warmup:
+                    timings[source_stage]["gpuPassMs"].append(gpu_ms)
+            elif source != 0 or gpu_ms != 0:
+                raise SmokeFailure("Unavailable GPU timing retains stale sample data")
+            # Delayed results may belong to a preceding measured stage, including when
+            # this receiving row is warmup. Attribute them before skipping this row.
             if row["warmup"] == "1":
                 continue
             metrics = timings.setdefault(stage, {name: [] for name in (*TIMINGS, "gpuPassMs")})
             for name in TIMINGS:
                 metrics[name].append(finite_number(row[name], name))
-            gpu = row["gpuTimingsAvailable"]
-            if gpu not in {"0", "1", "false", "true"}:
-                raise SmokeFailure("Invalid GPU timing availability flag")
-            if gpu in {"1", "true"}:
-                metrics["gpuPassMs"].append(finite_number(row["gpuPassMs"], "gpuPassMs"))
             stage_counters = counters.setdefault(stage, {})
             for name in COUNTERS:
                 value = finite_number(row[name], name)
@@ -165,6 +195,9 @@ def summarize_frames(file: Path, sample_frames: int) -> dict:
         if len(timings.get(name, {}).get("frameMs", [])) != sample_frames:
             raise SmokeFailure(f"Native QA must contain exactly {sample_frames} measured {name} frames")
     return {stage: {"timingsMs": {name: summarize(values) if values else None for name, values in metrics.items()},
+                    "gpuTimingCoverage": {"expectedFrames": len(metrics["frameMs"]),
+                                          "distinctSourceFrames": len(metrics["gpuPassMs"]),
+                                          "missingSourceFrames": len(metrics["frameMs"]) - len(metrics["gpuPassMs"])},
                     "counters": counters[stage], "resolutions": sorted(resolutions[stage])}
             for stage, metrics in timings.items()}
 
@@ -184,6 +217,15 @@ def evaluate_budgets(summary: dict, budgets: dict) -> list[str]:
                           "presentP95Ms": "presentMs", "gpuPassP95Ms": "gpuPassMs"}[name]
                 values = summary.get(stage, {}).get("timingsMs", {}).get(metric)
                 actual = values["p95"] if values else None
+                if metric == "gpuPassMs":
+                    coverage = summary.get(stage, {}).get("gpuTimingCoverage", {})
+                    expected = coverage.get("expectedFrames", 0)
+                    observed = coverage.get("distinctSourceFrames", 0)
+                    required = max(2, math.ceil(expected * .95))
+                    if not expected or observed < required:
+                        failures.append(f"{stage}.{name}: GPU source coverage {observed}/{expected}, "
+                                        f"requires at least {required} distinct source frames (95%, minimum 2)")
+                        continue
             elif name.endswith("Growth") and name[:-6] in COUNTERS:
                 values = summary.get(stage, {}).get("counters", {}).get(name[:-6])
                 actual = values["last"] - values["first"] if values else None
@@ -245,6 +287,77 @@ def validate_effect_cleanup(stdout: str, stopped: list[dict], installed: int) ->
     return {"animationInitializedWorlds": initialized, "animationStops": len(animation_stops), "audioStops": audio}
 
 
+def validate_cycle_actions(report: dict, config: dict, stopped: list[dict]) -> dict:
+    def world_id(value: object) -> int:
+        if type(value) is not int or value <= 0:
+            raise SmokeFailure("Native QA evidence has an invalid world identity")
+        return value
+
+    def require_actions(world: int, expected: dict, role: str) -> None:
+        value = stops.get(world)
+        if value is None:
+            raise SmokeFailure(f"Missing fixture stop for {role} world {world}")
+        if "fixedTicks" not in expected and (type(value.get("fixedTicks")) is not int or value["fixedTicks"] <= 0):
+            raise SmokeFailure(f"Completed {role} world {world} did not execute fixed ticks")
+        differences = {name: {"expected": count, "observed": value.get(name)}
+                       for name, count in expected.items() if value.get(name) != count}
+        if differences:
+            raise SmokeFailure(f"Missing or duplicated actions in {role} world {world}: {differences}")
+
+    stops = {}
+    for value in stopped:
+        world = world_id(value.get("world"))
+        if world in stops:
+            raise SmokeFailure(f"Duplicate fixture stop for world {world}")
+        stops[world] = value
+    scripted = set()
+    soak_worlds = []
+    for cycle in report["cycles"]:
+        if cycle.get("kind") not in {"session", "soak"}:
+            raise SmokeFailure("Native QA has an unknown completed cycle kind")
+        world = world_id(cycle.get("end", {}).get("world"))
+        if world_id(cycle.get("start", {}).get("world")) != world or world in scripted:
+            raise SmokeFailure("Native QA cycles reuse a world or change identity before completing")
+        scripted.add(world)
+        if cycle["kind"] == "soak":
+            soak_worlds.append(world)
+        require_actions(world, {"spawnCommands": 2, "spawned": 16, "destroyed": 16, "routedP": 1,
+                                "worldActions": 1, "value": 64, "denseVisible": 0}, cycle["kind"])
+    if bool(soak_worlds) != (config["soakSeconds"] > 0):
+        raise SmokeFailure("Completed soak cycles do not match the requested soak duration")
+
+    stages = report.get("stages", {})
+    performance_worlds = {world_id(stages.get(stage, {}).get(boundary, {}).get("world"))
+                          for stage in ("quiet", "dense") for boundary in ("start", "end")}
+    if len(performance_worlds) != 1 or performance_worlds & scripted:
+        raise SmokeFailure("Quiet/dense stages must share one separate performance world")
+    performance = performance_worlds.pop()
+    # Dense events are sent after each interval except the final frame, before restart.
+    dense_events = (config["warmupFrames"] + config["sampleFrames"] - 1) // config["eventIntervalFrames"]
+    require_actions(performance, {"spawnCommands": 0, "spawned": 0, "destroyed": 0, "routedP": dense_events,
+                                  "worldActions": 0, "value": 63, "denseVisible": config["denseEntities"]}, "performance")
+    extra = stops.keys() - scripted - {performance}
+    zero_tick = None
+    if config["soakSeconds"] == 0 and len(extra) == 1:
+        zero_tick = extra.pop()
+        require_actions(zero_tick, {"fixedTicks": 0, "routedP": 0, "spawnCommands": 0, "spawned": 0,
+                                    "destroyed": 0, "worldActions": 0, "value": 63, "denseVisible": 0}, "zero-tick final")
+    elif extra or config["soakSeconds"] == 0:
+        raise SmokeFailure(f"Unexplained fixture worlds or missing zero-tick final world: {sorted(extra)}")
+    return {"scriptedWorlds": sorted(scripted), "soakWorlds": soak_worlds,
+            "performanceWorld": performance, "zeroTickFinalWorld": zero_tick}
+
+
+def validate_completed_jobs(boundary: dict, name: str) -> None:
+    counts = {field: boundary.get(field) for field in ("jobsSubmitted", "jobsCompleted", "jobsFailed")}
+    if any(type(value) is not int or value < 0 for value in counts.values()):
+        raise SmokeFailure(f"Missing or invalid job completion counters at {name}: {counts}")
+    if counts["jobsSubmitted"] != counts["jobsCompleted"] or counts["jobsFailed"]:
+        raise SmokeFailure(f"Unfinished or failed jobs at {name}: {counts}")
+    if finite_number(boundary.get("queuedJobs"), f"{name}.queuedJobs") != 0:
+        raise SmokeFailure(f"Native QA retained queued work at {name}")
+
+
 def validate_native_report(report: dict, config: dict, summary: dict, stdout: str) -> dict:
     if (report.get("format") != "arc.offline-qa-report" or report.get("version") != 1 or
             report.get("completed") is not True):
@@ -261,8 +374,7 @@ def validate_native_report(report: dict, config: dict, summary: dict, stdout: st
     boundary_resources = []
     for cycle in cycles:
         end = cycle.get("end", {})
-        if finite_number(end.get("queuedJobs"), "cycle.queuedJobs") != 0:
-            raise SmokeFailure("Native QA retained queued work at a completed session boundary")
+        validate_completed_jobs(end, f"completed {cycle.get('kind')} world {end.get('world')}")
         counts = {name: finite_number(end.get(name), f"cycle.{name}") for name in stable_fields}
         if boundary_resources and counts != boundary_resources[0]:
             raise SmokeFailure("Native QA session resource counts did not return to the same bounded state")
@@ -271,6 +383,7 @@ def validate_native_report(report: dict, config: dict, summary: dict, stdout: st
     if elapsed < config["soakSeconds"]:
         raise SmokeFailure("Native QA soak ended before the requested wall-clock duration")
     for name in ("quiet", "dense"):
+        validate_completed_jobs(report.get("stages", {}).get(name, {}).get("end", {}), f"completed {name} stage")
         stage = summary[name]
         if stage["counters"]["activeEntities"]["min"] <= 0:
             raise SmokeFailure("QA measured an empty world")
@@ -280,17 +393,10 @@ def validate_native_report(report: dict, config: dict, summary: dict, stdout: st
     installed = stdout.count("ARC offline QA fixture installed")
     if installed < config["sceneCycles"] or installed != len(stopped):
         raise SmokeFailure("Fixture installations and completed cleanup reports do not match")
-    scripted = []
     for value in stopped:
         if value.get("activeSpawned") != 0 or value.get("spawned") != value.get("destroyed") or value.get("paused") is not False:
             raise SmokeFailure("Fixture stopped with live spawned objects, unmatched destruction or paused state")
-        if value.get("spawnCommands", 0):
-            if (value["spawnCommands"] != 2 or value.get("spawned") != 16 or value.get("destroyed") != 16 or
-                    value.get("routedP") != 1 or value.get("worldActions") != 1 or value.get("value") != 64):
-                raise SmokeFailure("Fixture events were missing, duplicated or not delivered to project systems")
-            scripted.append(value)
-    if len(scripted) < config["sceneCycles"]:
-        raise SmokeFailure("Requested sessions did not complete the project event/spawn actions")
+    world_roles = validate_cycle_actions(report, config, stopped)
     # These existing runtime logs count actual lifecycle callbacks, not inferred subscriptions.
     for start, stop in (("ARC offline particles installed", "ARC offline particles stopped live=0 pool=0 clean=1"),
                         ("ARC offline services installed ", "ARC offline services stopped ")):
@@ -301,7 +407,7 @@ def validate_native_report(report: dict, config: dict, summary: dict, stdout: st
         raise SmokeFailure("Session script did not exercise both HUD and keyboard pause/resume")
     return {"sessions": len(sessions), "soakElapsedSeconds": elapsed,
             "fixtureInstallations": installed, "fixtureStops": stopped,
-            "completedBoundaryResources": boundary_resources, "effects": effects}
+            "completedBoundaryResources": boundary_resources, "effects": effects, "worldRoles": world_roles}
 
 
 def run_native_acceptance(distribution: Path, artifacts: Path, *, scene_cycles: int = 10,

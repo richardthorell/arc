@@ -1,4 +1,5 @@
 #include "windows_offline_qa.h"
+#include "windows_offline_qa_input.h"
 
 #include <arc/framework/runtime.h>
 #include <arc/scene/components.h>
@@ -115,10 +116,16 @@ json counters(windows_vulkan_presenter& presenter, project::packaged_runtime_ses
             {"skinPalettes", resources.skin_palette_table_entries}};
 }
 
+void scripted_input(HWND window, UINT message, WPARAM wparam = 0, LPARAM lparam = 0)
+{
+    if (!offline_qa_input_gate::send(window, message, wparam, lparam))
+        throw std::runtime_error("QA window did not route scripted input");
+}
+
 void key(HWND window, int code)
 {
-    SendMessageW(window, WM_KEYDOWN, static_cast<WPARAM>(code), 0);
-    SendMessageW(window, WM_KEYUP, static_cast<WPARAM>(code), 0);
+    scripted_input(window, WM_KEYDOWN, static_cast<WPARAM>(code));
+    scripted_input(window, WM_KEYUP, static_cast<WPARAM>(code));
 }
 } // namespace
 
@@ -186,7 +193,7 @@ struct windows_offline_qa::implementation
             if (operation.empty() || operation.front() == '#') continue;
             int x{}, y{};
             const auto pointer = [&](UINT message)
-            { SendMessageW(window, message, message == WM_LBUTTONDOWN ? MK_LBUTTON : 0, MAKELPARAM(x, y)); };
+            { scripted_input(window, message, message == WM_LBUTTONDOWN ? MK_LBUTTON : 0, MAKELPARAM(x, y)); };
             if (operation == "wait")
             {
                 if (!(input >> x) || x < 1 || x > 360000) return "Invalid QA frame wait";
@@ -233,12 +240,12 @@ struct windows_offline_qa::implementation
             else if (operation == "key_down" || operation == "key_up")
             {
                 if (!(input >> x) || x < 0 || x > 255) return "Invalid QA key";
-                SendMessageW(window, operation == "key_down" ? WM_KEYDOWN : WM_KEYUP, static_cast<WPARAM>(x), 0);
+                scripted_input(window, operation == "key_down" ? WM_KEYDOWN : WM_KEYUP, static_cast<WPARAM>(x));
             }
             else if (operation == "focus")
             {
                 if (!(input >> x) || (x != 0 && x != 1)) return "Invalid QA focus";
-                SendMessageW(window, x ? WM_SETFOCUS : WM_KILLFOCUS, 0, 0);
+                scripted_input(window, x ? WM_SETFOCUS : WM_KILLFOCUS);
             }
             else if (operation == "check_pause")
             {
@@ -305,11 +312,12 @@ std::string windows_offline_qa::start(windows_vulkan_presenter& presenter, proje
         std::filesystem::create_directories(state.output.parent_path());
         state.frames.open(state.output.parent_path() / "frames.csv");
         state.cycle_evidence.open(state.output.parent_path() / "cycles.jsonl");
-        state.frames << "stage,cycle,frame,stageFrame,warmup,elapsedSeconds,frameMs,advanceMs,fixedPhaseMs,"
-                        "completedTicks,presentMs,profileFrame,gpuPassMs,gpuTimingsAvailable,countersFrame,"
-                        "activeEntities,visibleMeshes,trackedBytes,allocations,deallocations,workingSetBytes,"
-                        "privateBytes,queuedJobs,uiDrawCalls,cpuDrawSubmissions,indirectCommands,gpuInstances,"
-                        "materials,textures,geometry,skinPalettes,renderWidth,renderHeight\n";
+        state.frames
+            << "stage,cycle,frame,stageFrame,warmup,elapsedSeconds,frameMs,advanceMs,fixedPhaseMs,"
+               "completedTicks,presentMs,profileFrame,gpuPassMs,gpuTimingsAvailable,gpuTimingSourceFrame,countersFrame,"
+               "activeEntities,visibleMeshes,trackedBytes,allocations,deallocations,workingSetBytes,"
+               "privateBytes,queuedJobs,uiDrawCalls,cpuDrawSubmissions,indirectCommands,gpuInstances,"
+               "materials,textures,geometry,skinPalettes,renderWidth,renderHeight\n";
         if (!state.frames || !state.cycle_evidence) return "Cannot open QA metrics/evidence";
         const auto& capabilities = presenter.capabilities();
         state.gpu_timestamps = capabilities.gpu_timestamps;
@@ -329,8 +337,8 @@ std::string windows_offline_qa::start(windows_vulkan_presenter& presenter, proje
             {"limitations",
              {"fixedPhaseMs includes routed-input preparation, fixed systems and tick arena resets; it is not an "
               "isolated single-system timer.",
-              "GPU pass sums are delayed backend timestamps, not GPU critical-path duration; profileFrame records "
-              "their source.",
+              "GPU pass sums are newly completed backend timestamps, not GPU critical-path duration; "
+              "gpuTimingSourceFrame identifies the originating submitted profileFrame.",
               "Allocation totals cover ARC tracked memory domains, not all process allocations; process memory is "
               "reported separately.",
               "Resource and job counters are sampled every 60 frames and at boundaries; countersFrame identifies their "
@@ -339,7 +347,9 @@ std::string windows_offline_qa::start(windows_vulkan_presenter& presenter, proje
               "frustum culling. Dense entities use a preallocated pool.",
               "Frame wall time includes QA reporting and input injection; advance/present timers exclude reporting.",
               "Input routing subscription counts are not publicly exposed; repeated actions and lifecycle logs test "
-              "observable cleanup."}}};
+              "observable cleanup.",
+              "QA isolates desktop focus, keyboard, mouse and raw-input messages; only tagged scripted input is "
+              "delivered, so this run does not validate ordinary desktop focus ownership."}}};
         presenter.configure_graphics_smoke();
         const auto timing = state.timing;
         session.runtime()->set_before_presentation_hook(
@@ -387,8 +397,8 @@ std::string windows_offline_qa::after_present(void* native_window, windows_vulka
                      << state.stage_frame << ',' << warmup << ',' << seconds(clock::now() - state.began) << ','
                      << wall_seconds * 1000.0 << ',' << advance_milliseconds << ',' << state.timing->fixed_phase_ms
                      << ',' << completed_ticks << ',' << presenter.present_milliseconds() << ',' << profile.frame_index
-                     << ',' << gpu_ms << ',' << (state.gpu_timestamps && !profile.pass_timings.empty()) << ','
-                     << state.sampled_frame;
+                     << ',' << gpu_ms << ',' << (state.gpu_timestamps && profile.gpu_timings_available) << ','
+                     << profile.gpu_timing_frame_index << ',' << state.sampled_frame;
         for (const auto* field : {"activeEntities", "visibleMeshes", "trackedBytes", "allocations", "deallocations",
                                   "workingSetBytes", "privateBytes", "queuedJobs"})
             state.frames << ',' << state.sampled_counters.at(field).get<std::uint64_t>();
