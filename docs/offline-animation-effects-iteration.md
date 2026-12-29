@@ -95,16 +95,47 @@ required protected launch handoff from the editor.
 
 ## Validation record
 
-Implementation checks and installed-SDK rendering acceptance are in progress.
-Do not count these milestones as validated until the final record below is
-replaced with measured results and artifact locations.
+Validated on Windows 10 x64, Intel Core i7-6700K and NVIDIA GeForce RTX 5070 Ti
+(driver 32.0.16.1088), using MSVC 19.44 and Slang 2026.14.1. The clean installed
+RelWithDebInfo SDK records commit `111a1561d0c991799f5fe2691b07db239bc70d8d`.
+The external project uses installed public headers/libraries and generated assets.
 
-- Native build and deterministic unit tests: pending final run.
-- Editor publication and rejection tests: pending final run.
-- Installed-SDK package with imported rig/clips and audio: pending final run.
-- Vulkan animation, particle and lifecycle captures: pending final run.
-- Saved material override visible in the running Play client, with rejection and
-  interrupted-transfer recovery: pending final run.
+- The standard native build and all 1,031 CTests passed. The subsequently added
+  particle-bounds regression and both existing particle adapter tests also passed.
+  The full native editor suite passed 189 cases / 29,700 assertions. The missing
+  Slang case now skips explicitly instead of dereferencing an absent program.
+- Editor publication/schema regression tests passed 22 cases; TypeScript and
+  targeted ESLint/format checks passed. The existing tooling and capture-verifier
+  tests cover malformed inputs and frozen-animation false positives.
+- A fresh external Editor module and client built, Inspector save/reopen and two
+  Play sessions passed, and cooked rig/clips/audio booted from a relocated package.
+- Eight feature captures prove two independent skinned actors and the attachment
+  move: 184 / 734 actor pixels and 23 attachment pixels change outside other moving
+  features, with at least an eight-level RGB channel difference. Particle coverage
+  is nonzero after bursts and zero after each expiry. All 14 worlds report clean
+  particle, animation and audio teardown; both active worlds complete transition
+  checks. Actual device callbacks report 38,280 non-silent samples.
+- Six material captures in one process verify saved red/blue/recovered colors,
+  malformed-source retention, unsupported texture-change rejection and interrupted
+  transfer recovery. All 441 sampled pixels change for each accepted color update;
+  rejected updates change zero sampled pixels. This comparison uses manual
+  exposure, disabled AA and fixed render scale; temporal rendering remains covered
+  by the separate GFX-4 acceptance.
+
+Evidence: `out/build/offline-features-111a1561/result.json`, its `features/captures`
+and `materials` directories, `out/build/offline-features-85a28a21-ctest.log`,
+`out/build/offline-particle-bounds-tests.log`, and
+`out/build/offline-editor-guard-suite.log`. The installed baseline is archived at
+`out/build/sdk-baselines/111a1561/RelWithDebInfo` for the separate QA upgrade run.
+One paired-package publication encountered a Windows access-denied directory
+rename. Repeating publication with unchanged build/cook inputs succeeded; the
+retained report records that resumed orchestration and its original failure log.
+
+The runs found and fixed typed WAV cooking, GLB hierarchy parsing, pre-start
+audio registration, particle prototype bounds, and a Vulkan bindless eligibility
+mismatch that skipped skinned color draws after their depth draws. Missing-device
+tests inject context/open/start failures and exercise real offline decode/mixing;
+physical speaker output and device unplug/replug are not claimed.
 
 The generated fixture lives in `tests/fixtures/offline-client`; the orchestration
 uses `tools/offline_client_acceptance.py`. No external binary art is vendored.

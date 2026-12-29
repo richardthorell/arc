@@ -159,7 +159,7 @@ it.skipIf(process.platform !== 'win32' || !projectRoot || !distributionRoot || !
         .toBe(generation);
       expect(
         readJson<{ antiAliasing: number }>(path.join(captures, `material-frame-${index}.json`))?.antiAliasing,
-      ).toBe(0);
+      ).toBe(1); // render::anti_aliasing_method::disabled
       return readImage(path.join(captures, `frame-${index}.ppm`));
     };
     const saveTint = (tint: number[]) => {
