@@ -1,4 +1,5 @@
 #include <arc/project/runtime_session.h>
+#include "runtime_content_iteration.h"
 #include <arc/assets/remote_content_discovery.h>
 
 #include <exception>
@@ -88,6 +89,11 @@ const std::vector<packaged_scene_payload>& packaged_runtime_session::scenes() co
 std::uint64_t packaged_runtime_session::active_remote_generation() const noexcept
 {
     return active_remote_generation_;
+}
+
+runtime_material_iteration_status packaged_runtime_session::material_iteration_status() const
+{
+    return content_iteration_ ? content_iteration_->status() : runtime_material_iteration_status{};
 }
 
 bool packaged_runtime_session::attach_presenter(packaged_scene_presenter& presenter) noexcept
@@ -256,17 +262,21 @@ packaged_frame_result packaged_runtime_session::advance(double delta_seconds)
     auto active = check_active();
     if (!active) return packaged_frame_result::failure(std::move(active).error());
     process_scene_request();
-    if (host_paused_ || surface_unavailable_)
-    {
-        auto skipped = last_frame_;
-        skipped.delta_seconds = 0.0;
-        skipped.completed_ticks = 0;
-        return packaged_frame_result::success(skipped);
-    }
-
     try
     {
         callback_scope scope(in_callback_);
+        if (content_iteration_ && presenter_ && !surface_unavailable_)
+        {
+            content_iteration_->tick([this] { return presenter_->refresh_materials(); });
+            active_remote_generation_ = content_iteration_->status().active_generation;
+        }
+        if (host_paused_ || surface_unavailable_)
+        {
+            auto skipped = last_frame_;
+            skipped.delta_seconds = 0.0;
+            skipped.completed_ticks = 0;
+            return packaged_frame_result::success(skipped);
+        }
         last_frame_ = runtime_->advance(delta_seconds);
         for (const auto id : runtime_->worlds().ordered_worlds())
         {
@@ -425,6 +435,7 @@ project_status packaged_runtime_session::shutdown() noexcept
     // the catalog must outlive both so scene/module shutdown can access assets.
     runtime_.reset();
     application_.reset();
+    content_iteration_.reset();
     catalog_.reset();
     remote_cache_.reset();
     active_remote_generation_ = 0;
@@ -510,8 +521,14 @@ packaged_runtime_result start_packaged_runtime(packaged_runtime_request request)
                 return packaged_runtime_result::failure(
                     failure(project_error_code::io_failed, "content.objects",
                             "The complete SHA-verified remote cooked generation could not be acquired"));
-            const auto mounted = session->catalog_->catalog().mount_remote_generation(
-                *descriptor.release, *session->remote_cache_, *request.native_files, 100);
+            auto provider = assets::remote_content_artifact_provider::create(
+                *descriptor.release, *session->remote_cache_, *request.native_files);
+            if (!provider)
+                return packaged_runtime_result::failure(failure(project_error_code::invalid_scene, "content.catalog",
+                                                                "Verified remote provider could not be prepared"));
+            std::string provider_id;
+            const auto mounted =
+                session->catalog_->catalog().mount_remote_provider(provider.value(), 100, &provider_id);
             if (!mounted)
                 return packaged_runtime_result::failure(
                     failure(project_error_code::invalid_scene, "content.catalog",
@@ -528,6 +545,9 @@ packaged_runtime_result start_packaged_runtime(packaged_runtime_request request)
                             "Verified remote generation does not own the selected authored scene"));
             verified_scene_guid = scene_guid;
             verified_generation = descriptor.release->generation;
+            session->content_iteration_ = std::make_unique<runtime_content_iteration>(
+                *request.content_jobs, *request.native_files, *session->remote_cache_, session->catalog_->catalog(),
+                origin, limits, expected, *descriptor.release, provider.value()->manifest(), std::move(provider_id));
         }
 
         auto application = prepare_packaged_application({.boot = session->boot_,

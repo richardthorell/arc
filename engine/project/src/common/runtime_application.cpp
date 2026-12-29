@@ -2,6 +2,7 @@
 #include <arc/project/runtime_scene_control.h>
 #include <arc/project/runtime_content_service.h>
 #include <arc/project/runtime_render_control.h>
+#include <arc/project/runtime_animation_service.h>
 
 #include <arc/assets/assets.h>
 #include <arc/assets/package_artifact_reader.h>
@@ -114,6 +115,7 @@ void packaged_runtime_application::register_services(framework::runtime_service_
     services.emplace<runtime_scene_control>();
     services.emplace<runtime_content_service>(*catalog_);
     services.emplace<runtime_render_control>();
+    services.emplace<runtime_animation_service>();
     if (registrations_.services) registrations_.services(services);
 }
 

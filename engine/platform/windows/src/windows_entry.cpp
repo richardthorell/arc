@@ -858,7 +858,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
         if (!session->runtime()) break;
         const auto now = clock::now();
         const double wall_delta = std::chrono::duration<double>(now - last_frame).count();
-        const double delta = scene_check.graphics() ? 1.0 / 60.0 : wall_delta;
+        const double delta = scene_check.fixed_timestep() ? 1.0 / 60.0 : wall_delta;
         last_frame = now;
 #if defined(ARC_WINDOWS_LIVE_PLAY_DEV)
         // Socket loss and baseline rejection revoke any transform holds

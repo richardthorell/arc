@@ -9,6 +9,9 @@
 #include "SpatialAcceptance.h"
 #include "RuntimeServicesAcceptance.h"
 #include "DataAcceptance.h"
+#include "AudioAcceptance.h"
+#include "AnimationAcceptance.h"
+#include "ParticleAcceptance.h"
 #include "OfflineFixtureRuntime.reflection.h"
 #include <arc/framework/runtime_world.h>
 #include <iostream>
@@ -23,6 +26,7 @@ inline bool install(arc::framework::runtime_world& world, bool graphics = false)
     if (!install_runtime_services(world)) return false;
     verify_camera(world.entities());
     verify_pointer_input(world.entities());
+    if (!graphics && (!install_animation(world) || !install_particles(world))) return false;
     if (!graphics && !install_interaction(world, install_ui(world.entities()))) return false;
     if (graphics)
         for (const auto entity : world.entities().entities())

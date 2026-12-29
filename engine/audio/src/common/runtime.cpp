@@ -33,7 +33,10 @@ runtime_error audio_runtime::initialize(const runtime_config& config) noexcept
     }
 
     shutdown();
-    if (validate(config.output) != validation_error::none)
+    if (validate(config.output) != validation_error::none || config.maximum_clips == 0 || config.maximum_sources == 0 ||
+        config.maximum_clips > 4096 || config.maximum_sources > 4096 || config.maximum_decoded_bytes == 0 ||
+        (config.device != device_mode::default_output && config.device != device_mode::null_output &&
+         config.device != device_mode::offline))
     {
         return runtime_error::invalid_configuration;
     }
@@ -73,6 +76,68 @@ backend_type audio_runtime::backend() const noexcept
 device_id audio_runtime::playback_device() const noexcept
 {
     return implementation_ ? implementation_->playback_device : invalid_device_id;
+}
+
+clip_load_result audio_runtime::load_wav(std::span<const std::byte> encoded)
+{
+    return initialized() ? implementation_->backend->load_wav(encoded)
+                         : clip_load_result{.error = runtime_error::not_initialized};
+}
+
+clip_info audio_runtime::describe(clip_id clip) const noexcept
+{
+    return initialized() ? implementation_->backend->describe(clip) : clip_info{};
+}
+
+bool audio_runtime::unload(clip_id clip) noexcept
+{
+    return initialized() && implementation_->backend->unload(clip);
+}
+
+playback_result audio_runtime::play(clip_id clip, const source_definition& definition, const source_state& state)
+{
+    return initialized() ? implementation_->backend->play(clip, definition, state)
+                         : playback_result{.error = runtime_error::not_initialized};
+}
+
+bool audio_runtime::stop(source_id source) noexcept
+{
+    return initialized() && implementation_->backend->stop(source);
+}
+
+void audio_runtime::stop_all() noexcept
+{
+    if (initialized()) implementation_->backend->stop_all();
+}
+
+bool audio_runtime::playing(source_id source) const noexcept
+{
+    return initialized() && implementation_->backend->playing(source);
+}
+
+void audio_runtime::collect_finished() noexcept
+{
+    if (initialized()) implementation_->backend->collect_finished();
+}
+
+bool audio_runtime::set_listener(const listener_state& listener) noexcept
+{
+    return initialized() && implementation_->backend->set_listener(listener);
+}
+
+bool audio_runtime::set_source(source_id source, const source_state& state) noexcept
+{
+    return initialized() && implementation_->backend->set_source(source, state);
+}
+
+bool audio_runtime::mix(std::span<float> samples) noexcept
+{
+    return initialized() && implementation_->backend->mix(samples);
+}
+
+runtime_statistics audio_runtime::statistics() const noexcept
+{
+    return initialized() ? implementation_->backend->statistics() : runtime_statistics{};
 }
 
 } // namespace arc::audio

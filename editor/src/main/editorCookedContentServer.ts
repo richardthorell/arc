@@ -360,7 +360,9 @@ export class EditorCookedContentServer {
     cookProfile: string,
     family?: string,
     changes?: PublishedGuidChanges,
+    assertCurrent?: () => void,
   ): Promise<void> {
+    assertCurrent?.();
     const originalServer = this.server;
     if (!originalServer) throw new Error('C9 listener is not active');
     if (this.publishing) throw new Error('C9 publication is already being verified');
@@ -468,6 +470,7 @@ export class EditorCookedContentServer {
         events,
       };
       if (this.server !== originalServer) throw new Error('C9 listener changed during release verification');
+      assertCurrent?.();
       const nextPublications = new Map(this.publications);
       nextPublications.set(cookProfile, { descriptor, hash, generation: release.generation, family: variant.family });
       // No await after this point: a request can observe either old complete

@@ -3,8 +3,10 @@
 #include <arc/math/vector.h>
 
 #include <cstdint>
+#include <cstddef>
 #include <limits>
 #include <memory>
+#include <span>
 #include <string_view>
 
 namespace arc::audio
@@ -86,7 +88,9 @@ enum class backend_type : std::uint8_t
 enum class device_mode : std::uint8_t
 {
     default_output,
-    null_output
+    null_output,
+    // Pull the same mixer explicitly, without a device or a callback thread.
+    offline
 };
 
 enum class runtime_error : std::uint8_t
@@ -96,13 +100,52 @@ enum class runtime_error : std::uint8_t
     backend_unavailable,
     backend_initialization_failed,
     device_initialization_failed,
-    device_start_failed
+    device_start_failed,
+    not_initialized,
+    invalid_clip,
+    invalid_source,
+    decode_failed,
+    resource_limit,
+    backend_operation_failed
 };
 
 struct runtime_config
 {
     stream_format output{};
     device_mode device = device_mode::default_output;
+    std::uint32_t maximum_clips = 32;
+    std::uint32_t maximum_sources = 64;
+    std::uint64_t maximum_decoded_bytes = 64 * 1024 * 1024;
+};
+
+struct clip_load_result
+{
+    clip_id clip{};
+    runtime_error error{runtime_error::none};
+};
+
+struct playback_result
+{
+    source_id source{};
+    runtime_error error{runtime_error::none};
+};
+
+struct clip_info
+{
+    std::uint64_t frames{};
+    std::uint32_t sample_rate{};
+    std::uint32_t channels{};
+};
+
+struct runtime_statistics
+{
+    std::size_t clips{};
+    std::size_t sources{};
+    std::uint64_t decoded_bytes{};
+    std::uint64_t mixed_frames{};
+    std::uint64_t non_silent_samples{};
+    // A nonzero value proves samples reached the device callback, not speakers.
+    std::uint64_t device_non_silent_samples{};
 };
 
 // Gameplay and editor code cross this ARC-owned boundary rather than touching
@@ -125,6 +168,24 @@ public:
     [[nodiscard]] bool initialized() const noexcept;
     [[nodiscard]] backend_type backend() const noexcept;
     [[nodiscard]] device_id playback_device() const noexcept;
+
+    // Control operations belong to one owner thread. Decode happens here, never
+    // in the device callback. Clips own PCM; each source owns an independent cursor.
+    [[nodiscard]] clip_load_result load_wav(std::span<const std::byte> encoded);
+    [[nodiscard]] clip_info describe(clip_id clip) const noexcept;
+    [[nodiscard]] bool unload(clip_id clip) noexcept; // Fails while any source retains it.
+    [[nodiscard]] playback_result play(clip_id clip, const source_definition& definition = {},
+                                       const source_state& state = {});
+    [[nodiscard]] bool stop(source_id source) noexcept;
+    void stop_all() noexcept;
+    [[nodiscard]] bool playing(source_id source) const noexcept;
+    void collect_finished() noexcept;
+    [[nodiscard]] bool set_listener(const listener_state& listener) noexcept;
+    [[nodiscard]] bool set_source(source_id source, const source_state& state) noexcept;
+    // Only offline mode may pull audio. Samples are interleaved float32, and the
+    // span must contain whole frames in the configured output channel count.
+    [[nodiscard]] bool mix(std::span<float> samples) noexcept;
+    [[nodiscard]] runtime_statistics statistics() const noexcept;
 
 private:
     struct implementation;

@@ -66,6 +66,8 @@ inline constexpr cook_processor_id data_asset{0xa7ca55e700000003ull, 0x000000000
 
 namespace artifact_schemas
 {
+inline constexpr artifact_schema_id animation{0xa7ca55e700000004ull, 0x0000000000000010ull};
+inline constexpr artifact_schema_id audio_clip{0xa7ca55e700000004ull, 0x0000000000000012ull};
 inline constexpr artifact_schema_id source{0xa7ca55e700000004ull, 0x0000000000000001ull};
 inline constexpr artifact_schema_id mesh{0xa7ca55e700000004ull, 0x0000000000000002ull};
 inline constexpr artifact_schema_id texture{0xa7ca55e700000004ull, 0x0000000000000003ull};

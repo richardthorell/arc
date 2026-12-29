@@ -12,6 +12,7 @@
 #include <cstring>
 #include <fstream>
 #include <sstream>
+#include <iomanip>
 
 namespace arc::platform::windows
 {
@@ -42,6 +43,8 @@ std::string windows_scene_smoke::start(windows_vulkan_presenter& presenter, proj
     std::error_code error;
     std::filesystem::create_directories(directory_, error);
     if (error) return "Cannot create scene smoke capture directory";
+    features_ = std::filesystem::exists(directory_ / "features.txt");
+    material_iteration_ = first_frame_only_ && std::filesystem::exists(directory_ / "material-iteration.txt");
     if (!first_frame_only_ && std::filesystem::exists(directory_ / "graphics.txt"))
     {
         graphics_ = true;
@@ -60,7 +63,44 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
                                                project::packaged_runtime_session& session, double wall_seconds)
 {
     if (graphics_) return graphics_check_.after_present(presenter, session, wall_seconds);
-    if (first_frame_only_ && first_frame_written_) return {};
+    if (material_iteration_)
+    {
+        const auto state = session.material_iteration_status();
+        if (state.active_generation != material_status_generation_ ||
+            state.attempted_generation != material_status_attempt_ ||
+            state.rejected_generations != material_status_rejected_)
+        {
+            std::ofstream status(directory_ / "material-status.json");
+            status << "{\"activeGeneration\":" << state.active_generation
+                   << ",\"attemptedGeneration\":" << state.attempted_generation
+                   << ",\"rejectedGenerations\":" << state.rejected_generations
+                   << ",\"message\":" << std::quoted(state.message) << "}\n";
+            if (!status) return "Cannot write material iteration status";
+            material_status_generation_ = state.active_generation;
+            material_status_attempt_ = state.attempted_generation;
+            material_status_rejected_ = state.rejected_generations;
+        }
+        if (first_frame_written_)
+        {
+            std::ifstream request(directory_ / "material-capture.txt");
+            std::uint64_t requested{};
+            if (request >> requested && requested > capture_id_ && requested <= 64)
+            {
+                capture_id_ = requested;
+                first_frame_written_ = false;
+                frames_ = 0;
+                presenter.request_capture(capture_id_);
+            }
+            return {};
+        }
+    }
+    else if (first_frame_only_ && first_frame_written_)
+        return {};
+    if (wait_frames_ > 0)
+    {
+        if (--wait_frames_ == 0) presenter.request_capture(capture_id_);
+        return {};
+    }
     if (++frames_ > 240) return "Timed out waiting for packaged GPU frame capture";
     const auto captured = presenter.capture();
     if (!captured.available || captured.capture_id != capture_id_) return {};
@@ -107,10 +147,41 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
     }
     image.close();
     if (!image) return "Cannot write packaged frame capture";
+    if (features_)
+    {
+        std::ofstream ids(directory_ / ("objects-" + std::to_string(capture_id_) + ".bin"), std::ios::binary);
+        ids.write(reinterpret_cast<const char*>(objects->data.data()),
+                  static_cast<std::streamsize>(objects->data.size()));
+        std::ofstream names(directory_ / ("objects-" + std::to_string(capture_id_) + ".json"));
+        names << "[";
+        bool first = true;
+        const auto* captured_world = session.runtime()->worlds().find(session.scenes().front().world);
+        for (const auto& mapping : captured.objects)
+        {
+            const ecs::entity entity{mapping.object.index, mapping.object.generation};
+            const auto* name =
+                captured_world ? captured_world->entities().try_get<scene::name_component>(entity) : nullptr;
+            if (!name) continue;
+            if (!first) names << ',';
+            first = false;
+            names << "{\"id\":" << mapping.encoded_id << ",\"name\":" << std::quoted(name->value) << "}";
+        }
+        names << "]\n";
+        if (!ids || !names) return "Cannot write feature object evidence";
+    }
+    if (material_iteration_ && capture_id_ > 1)
+    {
+        const auto state = session.material_iteration_status();
+        std::ofstream report(directory_ / ("material-frame-" + std::to_string(capture_id_) + ".json"));
+        report << "{\"activeGeneration\":" << state.active_generation
+               << ",\"rejectedGenerations\":" << state.rejected_generations << "}\n";
+        first_frame_written_ = true;
+        return report ? std::string{} : "Cannot write material capture status";
+    }
     if (geometry_pixels < 32) return "Packaged capture contains no visible scene geometry";
     if (capture_id_ == 1)
         initial_resources_ = resources;
-    else if (initial_resources_.enabled &&
+    else if (!(features_ && capture_id_ > 15) && initial_resources_.enabled &&
              (resources.active_instances != initial_resources_.active_instances ||
               resources.material_table_entries != initial_resources_.material_table_entries ||
               resources.texture_table_entries != initial_resources_.texture_table_entries ||
@@ -286,6 +357,13 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
                 capture_next = true;
                 break;
             }
+            if (operation == "wait")
+            {
+                if (!(command >> x) || x < 1 || x > 600) return "Invalid scripted frame wait";
+                wait_frames_ = static_cast<std::uint32_t>(x);
+                capture_next = true;
+                break;
+            }
             if (operation == "finish")
             {
                 finished_ = true;
@@ -353,14 +431,17 @@ std::string windows_scene_smoke::after_present(void* native_window, windows_vulk
         if (!capture_next) return "Packaged input script requires explicit finish";
         // Guarantee one opportunity for routed fixed input even on a very fast
         // GPU. Paused runtime still performs presentation without a fixed tick.
-        auto advanced = session.advance(1.0 / 60.0);
-        if (!advanced) return advanced.error().message;
+        if (!features_)
+        {
+            auto advanced = session.advance(1.0 / 60.0);
+            if (!advanced) return advanced.error().message;
+        }
         script_paused_ = runtime->paused();
         script_tick_ = runtime->current_tick().id.value;
     }
     ++capture_id_;
     frames_ = 0;
-    presenter.request_capture(capture_id_);
+    if (wait_frames_ == 0) presenter.request_capture(capture_id_);
     return {};
 }
 } // namespace arc::platform::windows

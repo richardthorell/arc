@@ -174,6 +174,9 @@ struct instance_record
     float time_seconds{};
     std::array<animation_pose, 2> poses;
     std::atomic<std::uint32_t> published_index{0};
+    std::vector<joint_transform> transition_source;
+    float transition_duration{}, transition_elapsed{};
+    std::vector<animation_event> events;
 };
 
 const animation_pose* published_pose(const instance_record& instance) noexcept
@@ -255,6 +258,15 @@ validation_error validate(const animation_clip_definition& clip, const skeleton_
                           { return finite_vector(value) && value[0] > 0.0F && value[1] > 0.0F && value[2] > 0.0F; });
         if (error != validation_error::none) return error;
     }
+    float previous_event = -1.0F;
+    for (const auto& event : clip.events)
+    {
+        if (event.name.empty() || !std::isfinite(event.time_seconds) || event.time_seconds < 0.0F ||
+            event.time_seconds > clip.duration_seconds || event.time_seconds < previous_event ||
+            (clip.looping && event.time_seconds == clip.duration_seconds))
+            return validation_error::invalid_event;
+        previous_event = event.time_seconds;
+    }
     return validation_error::none;
 }
 
@@ -288,6 +300,8 @@ std::string_view validation_error_message(validation_error error) noexcept
             return "inverse-bind matrices must be empty or contain exactly one entry per joint";
         case validation_error::invalid_inverse_bind_matrix:
             return "inverse-bind matrix contains a non-finite value";
+        case validation_error::invalid_event:
+            return "events require names and ordered finite times in the clip range (loop end is exclusive)";
     }
     return "unknown animation validation error";
 }
@@ -325,6 +339,39 @@ bool sample_pose(const animation_clip_definition& clip, const skeleton_definitio
 {
     if (validate(clip, skeleton) != validation_error::none || !std::isfinite(time_seconds)) return false;
     return sample_pose_validated(clip, skeleton, time_seconds, output);
+}
+
+math::matrix4f joint_matrix(const joint_transform& transform) noexcept
+{
+    math::matrix4f result = math::identity<float, 4>();
+    for (std::size_t column = 0; column < 3; ++column)
+    {
+        math::vector3f axis{};
+        axis[column] = transform.scale[column];
+        const math::vector3f rotated{math::rotate(transform.rotation, axis)};
+        for (std::size_t row = 0; row < 3; ++row)
+            result(row, column) = rotated[row];
+        result(column, 3) = transform.translation[column];
+    }
+    return result;
+}
+
+bool build_skinning_matrices(skinning_pose_view pose, std::span<math::matrix4f> output) noexcept
+{
+    if (output.size() != pose.model_transforms.size() || output.empty() ||
+        (!pose.inverse_bind_matrices.empty() && pose.inverse_bind_matrices.size() != output.size()))
+        return false;
+    for (std::size_t index = 0; index < output.size(); ++index)
+        if (!valid_transform(pose.model_transforms[index]) ||
+            (!pose.inverse_bind_matrices.empty() && !finite_matrix(pose.inverse_bind_matrices[index])))
+            return false;
+    for (std::size_t index = 0; index < output.size(); ++index)
+    {
+        const auto model = joint_matrix(pose.model_transforms[index]);
+        output[index] =
+            pose.inverse_bind_matrices.empty() ? model : math::matmul(model, pose.inverse_bind_matrices[index]);
+    }
+    return true;
 }
 
 animation_runtime::animation_runtime() : state_(std::make_unique<state>()) {}
@@ -442,6 +489,9 @@ bool animation_runtime::reset_instance(animation_instance_id instance)
     if (instance_iterator == state_->instances.end()) return false;
     auto& record = *instance_iterator->second;
     record.time_seconds = 0.0F;
+    record.transition_source.clear();
+    record.transition_duration = record.transition_elapsed = 0.0F;
+    record.events.clear();
 
     const auto skeleton_iterator = state_->skeletons.find(record.skeleton.value);
     if (skeleton_iterator == state_->skeletons.end()) return false;
@@ -471,6 +521,7 @@ bool animation_runtime::update_instance(animation_instance_id instance, float de
     const auto instance_iterator = state_->instances.find(instance.value);
     if (instance_iterator == state_->instances.end()) return false;
     auto& record = *instance_iterator->second;
+    record.events.clear();
 
     if (!record.clip)
     {
@@ -481,9 +532,66 @@ bool animation_runtime::update_instance(animation_instance_id instance, float de
     const auto clip_iterator = state_->clips.find(record.clip.value);
     if (clip_iterator == state_->clips.end()) return false;
     const auto& definition = clip_iterator->second.definition;
+    const double start = record.time_seconds;
+    const double finish = start + static_cast<double>(delta_seconds);
+    const double duration = definition.duration_seconds;
+    for (const auto& event : definition.events)
+    {
+        double count{};
+        if (definition.looping)
+            count = std::floor((finish - event.time_seconds) / duration) -
+                    std::floor((start - event.time_seconds) / duration);
+        else
+            count = start < event.time_seconds && std::min(finish, duration) >= event.time_seconds ? 1.0 : 0.0;
+        if (count >= static_cast<double>(std::numeric_limits<std::uint64_t>::max()))
+        {
+            record.events.clear();
+            return false;
+        }
+        if (count > 0.0) record.events.push_back({event.name, event.time_seconds, static_cast<std::uint64_t>(count)});
+    }
     const float next_time =
-        resolve_sample_time(record.time_seconds + delta_seconds, definition.duration_seconds, definition.looping);
-    return evaluate_instance(instance, next_time);
+        static_cast<float>(definition.looping ? std::fmod(finish, duration) : std::min(finish, duration));
+    auto& output = writable_pose(record);
+    const auto& skeleton = state_->skeletons.at(record.skeleton.value);
+    if (!sample_pose_validated(definition, skeleton, next_time, output)) return false;
+    if (!record.transition_source.empty())
+    {
+        record.transition_elapsed = std::min(record.transition_duration, record.transition_elapsed + delta_seconds);
+        const float alpha = record.transition_elapsed / record.transition_duration;
+        for (std::size_t index = 0; index < output.local_transforms.size(); ++index)
+        {
+            auto& target = output.local_transforms[index];
+            const auto& source = record.transition_source[index];
+            target.translation = lerp_vector(source.translation, target.translation, alpha);
+            target.rotation = nlerp_quaternion(source.rotation, target.rotation, alpha);
+            target.scale = lerp_vector(source.scale, target.scale, alpha);
+        }
+        build_model_transforms(skeleton, output);
+        if (alpha >= 1.0F) record.transition_source.clear();
+    }
+    record.time_seconds = next_time;
+    publish_pose(record, output);
+    return true;
+}
+
+bool animation_runtime::transition_to(animation_instance_id instance, animation_clip_id clip, float duration_seconds)
+{
+    if (!std::isfinite(duration_seconds) || duration_seconds < 0.0F) return false;
+    if (duration_seconds == 0.0F) return set_clip(instance, clip);
+    const auto found = state_->instances.find(instance.value);
+    const auto target = state_->clips.find(clip.value);
+    if (found == state_->instances.end() || target == state_->clips.end() ||
+        target->second.skeleton != found->second->skeleton)
+        return false;
+    auto& record = *found->second;
+    record.transition_source = published_pose(record)->local_transforms;
+    record.transition_duration = duration_seconds;
+    record.transition_elapsed = 0.0F;
+    record.clip = clip;
+    record.time_seconds = 0.0F;
+    record.events.clear();
+    return true;
 }
 
 bool animation_runtime::evaluate_instance(animation_instance_id instance, float time_seconds)
@@ -513,6 +621,9 @@ bool animation_runtime::evaluate_instance(animation_instance_id instance, float 
         record.time_seconds = resolved;
     }
 
+    record.transition_source.clear();
+    record.transition_duration = record.transition_elapsed = 0.0F;
+    record.events.clear();
     publish_pose(record, output);
     return true;
 }
@@ -554,6 +665,12 @@ animation_clip_id animation_runtime::clip(animation_instance_id instance) const 
 {
     const auto iterator = state_->instances.find(instance.value);
     return iterator == state_->instances.end() ? animation_clip_id{} : iterator->second->clip;
+}
+
+std::span<const animation_event> animation_runtime::events(animation_instance_id instance) const noexcept
+{
+    const auto found = state_->instances.find(instance.value);
+    return found == state_->instances.end() ? std::span<const animation_event>{} : found->second->events;
 }
 
 const skeleton_definition* animation_runtime::skeleton_resource(skeleton_id skeleton) const noexcept

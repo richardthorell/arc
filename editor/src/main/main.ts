@@ -1733,6 +1733,7 @@ void app.whenReady().then(async () => {
     const temporary = `${target}.tmp-${process.pid}`;
     fs.writeFileSync(temporary, text, 'utf8');
     fs.renameSync(temporary, target);
+    livePlayContentPublication?.materialSaved(target);
     return { succeeded: true };
   });
   ipcMain.handle('project:createAsset', async (_event, request: { path?: unknown; text?: unknown; kind?: unknown }) => {

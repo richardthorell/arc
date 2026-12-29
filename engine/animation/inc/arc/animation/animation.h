@@ -106,6 +106,20 @@ struct joint_track
     std::vector<keyframe<math::vector3f>> scales;
 };
 
+/** A named notification crossed by forward playback. Time zero fires on loop wrap, not on seek. */
+struct clip_event
+{
+    float time_seconds{};
+    std::string name;
+};
+
+struct animation_event
+{
+    std::string_view name;
+    float time_seconds{};
+    std::uint64_t occurrences{1};
+};
+
 /**
  * @brief Runtime-facing clip definition for the M1 authored/test representation.
  *
@@ -118,6 +132,7 @@ struct animation_clip_definition
     float duration_seconds = 0.0F;
     bool looping = false;
     std::vector<joint_track> tracks;
+    std::vector<clip_event> events;
 };
 
 /** @brief Complete sampled pose with both hierarchy-local and model-space transforms. */
@@ -155,7 +170,8 @@ enum class validation_error : std::uint8_t
     unordered_keyframes,
     invalid_keyframe_value,
     invalid_inverse_bind_count,
-    invalid_inverse_bind_matrix
+    invalid_inverse_bind_matrix,
+    invalid_event
 };
 
 [[nodiscard]] validation_error validate(const skeleton_definition& skeleton) noexcept;
@@ -181,6 +197,12 @@ enum class validation_error : std::uint8_t
  */
 [[nodiscard]] bool sample_pose(const animation_clip_definition& clip, const skeleton_definition& skeleton,
                                float time_seconds, animation_pose& output) noexcept;
+
+/** Build model * inverse-bind matrices into caller-owned storage. Empty inverse binds mean identity. */
+[[nodiscard]] bool build_skinning_matrices(skinning_pose_view pose, std::span<math::matrix4f> output) noexcept;
+
+/** Model-space joint transform for sockets/attachments, before the entity world transform. */
+[[nodiscard]] math::matrix4f joint_matrix(const joint_transform& transform) noexcept;
 
 /**
  * @brief Engine-owned animation resource and instance runtime.
@@ -226,6 +248,11 @@ public:
     /** @brief Set or clear the active clip. Passing a zero clip clears playback and publishes bind pose. */
     bool set_clip(animation_instance_id instance, animation_clip_id clip);
 
+    /** Crossfade from the currently published pose into a compatible target clip.
+     * The source pose is frozen; the target advances normally. A new transition starts from
+     * the current blended pose. Events come only from the target clip. Zero duration switches immediately. */
+    bool transition_to(animation_instance_id instance, animation_clip_id clip, float duration_seconds);
+
     /** @brief Reset time to zero and republish the active clip or bind pose. */
     bool reset_instance(animation_instance_id instance);
 
@@ -249,6 +276,10 @@ public:
 
     /** @brief Return the active clip associated with an instance, or zero when no clip is active. */
     [[nodiscard]] animation_clip_id clip(animation_instance_id instance) const noexcept;
+
+    /** Notifications from the latest update, aggregated per event across complete loops.
+     * Valid until the next update/seek/reset/switch or instance destruction. Explicit seeks emit none. */
+    [[nodiscard]] std::span<const animation_event> events(animation_instance_id instance) const noexcept;
 
     /** @brief Inspect a registered skeleton definition. Pointer is invalidated when that resource is removed. */
     [[nodiscard]] const skeleton_definition* skeleton_resource(skeleton_id skeleton) const noexcept;
