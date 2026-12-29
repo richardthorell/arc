@@ -1,5 +1,6 @@
 """QA-4 source identity, clean baseline, schema diff and rollback orchestration contracts."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -55,6 +56,47 @@ class SdkUpgradeEvidenceTests(unittest.TestCase):
         self.assertEqual(upgrade.inventory_delta(before, after), {"added": [], "removed": [], "changed": []})
         after = upgrade.asset_schemas({**manifest, "artifacts": [{**artifact, "schemaVersion": 2}]})
         self.assertEqual(upgrade.inventory_delta(before, after)["changed"], ["material/runtime"])
+
+    def test_stage_build_identity_hashes_exact_manifest_bytes_without_build_id(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = self.project(root / "source")
+            (source / "OfflineFixture.arcproject").write_text('{"guid":"fixture-guid"}', encoding="utf-8")
+            inputs = upgrade.source_inventory(source)
+            workspace, artifacts = root / "work", root / "evidence"
+            artifacts.mkdir()
+            manifest = {"format": "arc.distribution", "formatVersion": 1, "role": "client",
+                        "target": {"configuration": "RelWithDebInfo"}}
+            manifest_bytes = (json.dumps(manifest, indent=2).replace("\n", "\r\n") + "\r\n").encode("utf-8")
+            cooked_manifest = root / "fixture.arccookmanifest"
+            cooked_manifest.write_text(json.dumps({"format": "arc.cook-manifest", "version": 1,
+                                                    "artifacts": []}), encoding="utf-8")
+
+            def command(label, argv, *unused):
+                if label == "content":
+                    return json.dumps({"manifest": str(cooked_manifest)})
+                if label == "package":
+                    release = Path(argv[argv.index("--output") + 1])
+                    release.mkdir(parents=True)
+                    (release / "arc-distribution.json").write_bytes(manifest_bytes)
+                return ""
+
+            def smoke(*args, **kwargs):
+                capture = args[4]
+                capture.mkdir(parents=True)
+                (capture / "stdout.txt").write_text("fixture evidence", encoding="utf-8")
+
+            with patch.object(upgrade, "command", side_effect=command), \
+                    patch.object(upgrade, "verify_editor_module", return_value=1), \
+                    patch.object(upgrade, "verify_distribution", return_value=manifest), \
+                    patch.object(upgrade, "smoke", side_effect=smoke), \
+                    patch.object(upgrade, "verify_feature_captures", return_value={}):
+                result = upgrade.run_stage("baseline", root / "sdk", {"engineVersion": "0.1.0"}, source,
+                                           inputs, workspace, artifacts, "RelWithDebInfo", "Ninja", "cmake", 10, 10)
+            self.assertEqual(result["distributionBuildId"], hashlib.sha256(manifest_bytes).hexdigest())
+            self.assertNotEqual(result["distributionBuildId"], hashlib.sha256(json.dumps(manifest).encode()).hexdigest())
+            self.assertEqual(json.loads((artifacts / "baseline/result.json").read_text())["distributionBuildId"],
+                             result["distributionBuildId"])
 
     def test_candidate_failure_still_attempts_and_records_baseline_rollback(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import math
 import os
@@ -316,7 +317,8 @@ def run_native_acceptance(distribution: Path, artifacts: Path, *, scene_cycles: 
         raise SmokeFailure("QA artifacts and the input distribution must be separate directory trees")
     artifacts.mkdir(parents=True, exist_ok=False)
     manifest_path = distribution / "arc-distribution.json"
-    raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest_bytes = manifest_path.read_bytes()
+    raw = json.loads(manifest_bytes)
     manifest = verify_distribution(distribution, raw["target"]["configuration"])
     if manifest["role"] != "client":
         raise SmokeFailure("QA requires a packaged graphical client")
@@ -344,7 +346,7 @@ def run_native_acceptance(distribution: Path, artifacts: Path, *, scene_cycles: 
         process = subprocess.run([str(entry)], cwd=cwd, env=environment, stdout=stdout, stderr=stderr,
                                  check=False, timeout=timeout)
     launch = {"exitCode": process.returncode, "elapsedSeconds": time.monotonic() - started,
-              "distributionBuildId": manifest["buildId"], "target": manifest["target"],
+              "distributionBuildId": hashlib.sha256(manifest_bytes).hexdigest(), "target": manifest["target"],
               "host": hardware}
     (artifacts / "launch.json").write_text(json.dumps(launch, indent=2) + "\n", encoding="utf-8")
     if process.returncode:

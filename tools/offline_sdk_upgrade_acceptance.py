@@ -144,7 +144,8 @@ def run_stage(label: str, sdk: Path, identity: dict, source: Path, inputs: dict[
                         "--runtime-config", str(project / "Config/Renderer.json"),
                         "--cook-manifest", packed["manifest"], "--output", str(release)],
             stage, evidence, build_timeout)
-    distribution = verify_distribution(release, configuration)
+    verify_distribution(release, configuration)
+    distribution_build_id = digest_file(release / "arc-distribution.json")
     smoke(release, None, timeout, ["--ci-smoke-step"], evidence / "bootstrap",
           expected_output="ARC packaged client bootstrap smoke passed", expected_configuration=configuration)
     smoke(release, None, timeout, ["--ci-scene-smoke"], evidence / "features",
@@ -157,7 +158,7 @@ def run_stage(label: str, sdk: Path, identity: dict, source: Path, inputs: dict[
     schemas = asset_schemas(json.loads(Path(packed["manifest"]).read_text(encoding="utf-8")))
     result = {"label": label, "completed": True, "sdk": identity, "sourceSha256": inventory_digest(inputs),
               "fixtureDataVersion": version, "assetSchemas": schemas, "features": features,
-              "distributionBuildId": distribution["buildId"], "evidence": str(evidence)}
+              "distributionBuildId": distribution_build_id, "evidence": str(evidence)}
     (evidence / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return result
 

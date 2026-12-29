@@ -1,5 +1,6 @@
 """Validate native QA evidence, without treating fabricated rows as graphics acceptance."""
 import csv
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -186,9 +187,10 @@ class NativeQaLaunchTests(unittest.TestCase):
             root = Path(temporary)
             distribution, artifacts = root / "distribution", root / "artifacts"
             distribution.mkdir()
-            manifest = {"role": "client", "target": {"configuration": "Shipping"},
-                        "buildId": "fixture", "entrypoint": {"value": "client.exe"}}
-            (distribution / "arc-distribution.json").write_text(json.dumps(manifest), encoding="utf-8")
+            manifest = {"format": "arc.distribution", "formatVersion": 1, "role": "client",
+                        "target": {"configuration": "Shipping"}, "entrypoint": {"value": "client.exe"}}
+            manifest_bytes = (json.dumps(manifest, indent=2).replace("\n", "\r\n") + "\r\n").encode("utf-8")
+            (distribution / "arc-distribution.json").write_bytes(manifest_bytes)
 
             def startup_failure(*args, **kwargs):
                 diagnostic = Path(kwargs["env"]["ARC_CI_SMOKE_LOG"])
@@ -202,7 +204,10 @@ class NativeQaLaunchTests(unittest.TestCase):
                     self.assertRaisesRegex(SmokeFailure, "exited -5"):
                 run_native_acceptance(distribution, artifacts)
             self.assertIn("cannot load startup content", (artifacts / "ci-smoke-diagnostic.txt").read_text())
-            self.assertEqual(json.loads((artifacts / "launch.json").read_text())["exitCode"], -5)
+            launch = json.loads((artifacts / "launch.json").read_text())
+            self.assertEqual(launch["exitCode"], -5)
+            self.assertEqual(launch["distributionBuildId"], hashlib.sha256(manifest_bytes).hexdigest())
+            self.assertNotEqual(launch["distributionBuildId"], hashlib.sha256(json.dumps(manifest).encode()).hexdigest())
 
 
 if __name__ == "__main__":
