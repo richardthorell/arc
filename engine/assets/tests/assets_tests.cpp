@@ -1,4 +1,6 @@
 #include <arc/assets/assets.h>
+#include <arc/assets/audio.h>
+#include <arc/assets/audio_cook.h>
 #include <arc/assets/cook.h>
 #include <arc/assets/water_types.h>
 
@@ -15,6 +17,30 @@
 
 namespace
 {
+
+std::string test_wav_source()
+{
+    std::string bytes;
+    const auto append = [&](std::uint32_t value, unsigned count)
+    {
+        for (unsigned index = 0; index < count; ++index)
+            bytes.push_back(static_cast<char>((value >> (index * 8)) & 0xffu));
+    };
+    bytes += "RIFF";
+    append(40, 4);
+    bytes += "WAVEfmt ";
+    append(16, 4);
+    append(1, 2); // PCM
+    append(2, 2); // stereo
+    append(48000, 4);
+    append(192000, 4);
+    append(4, 2);  // block alignment
+    append(16, 2); // bits per sample
+    bytes += "data";
+    append(4, 4);
+    append(0, 4); // one silent frame
+    return bytes;
+}
 
 class temporary_project
 {
@@ -765,6 +791,117 @@ TEST_CASE("incremental cooker reuses actions and packages mount without source s
     REQUIRE(mount.mount(repaired.manifest_path));
     for (const auto& artifact : mount.manifest().artifacts)
         REQUIRE(mount.read(artifact.asset, artifact.schema));
+}
+
+TEST_CASE("WAV source imports cook through the asset manager and retain typed payloads")
+{
+    using namespace arc::assets;
+    temporary_project project;
+    const auto wav = test_wav_source();
+    project.write("audio/clip.wav", wav);
+    asset_fixture fixture(project);
+    const auto clip = fixture.manager.find("assets/audio/clip.wav");
+    REQUIRE(clip);
+    REQUIRE(clip->importer == importer_ids::audio);
+    const asset_reference reference{clip->guid, asset_types::audio_clip, "assets/audio/clip.wav"};
+
+    SECTION("cold dependency discovery imports the typed WAV payload")
+    {
+        REQUIRE(clip->state != asset_state::ready);
+    }
+    SECTION("a ready WAV payload can cook on a derived data cache miss")
+    {
+        REQUIRE(fixture.manager.load<wav_source_data>({.reference = reference, .allow_fallback = false}).get());
+        REQUIRE(fixture.manager.find(clip->guid)->state == asset_state::ready);
+    }
+
+    derived_data_cache cache({.root = project.root / ".arc" / "cook-cache"});
+    asset_cooker cooker(fixture.manager, cache);
+    REQUIRE(cooker.register_processor(std::make_unique<audio_clip_cook_processor>()));
+    const cook_request request{.roots = {clip->guid}, .output = project.root / "cooked"};
+    const auto first = cooker.cook(request);
+    INFO(first.error.message);
+    REQUIRE(first.succeeded());
+    CHECK(first.cooked == 1);
+    CHECK(first.cache_hits == 0);
+    REQUIRE(first.manifest.artifacts.size() == 1);
+    CHECK(first.manifest.artifacts.front().schema == artifact_schemas::audio_clip);
+    CHECK(first.manifest.artifacts.front().hash == hash_bytes(std::as_bytes(std::span(wav.data(), wav.size()))));
+
+    const auto second = cooker.cook(request);
+    REQUIRE(second.succeeded());
+    CHECK(second.cooked == 0);
+    CHECK(second.cache_hits == 1);
+    const auto package = build_asset_packages(second.manifest, cache, request.output);
+    REQUIRE(package.succeeded());
+    asset_package_mount mount;
+    REQUIRE(mount.mount(package.manifest_path));
+    const auto packaged = mount.read(clip->guid, artifact_schemas::audio_clip);
+    REQUIRE(packaged);
+    const auto loaded = fixture.manager.load<wav_source_data>({.reference = reference, .allow_fallback = false}).get();
+    REQUIRE(loaded);
+    CHECK(loaded.asset->info.frame_count == 1);
+    CHECK(packaged.value() == loaded.asset->bytes);
+    const auto wrong_type =
+        fixture.manager.load<source_asset_data>({.reference = reference, .allow_fallback = false}).get();
+    CHECK(wrong_type.error.code == asset_error_code::type_mismatch);
+}
+
+TEST_CASE("WAV dependencies use the typed source adapter during a scene cook")
+{
+    using namespace arc::assets;
+    temporary_project project;
+    project.write("audio/clip.wav", test_wav_source());
+    project.write("scenes/audio.arcscene", R"({"dependencies":["assets/audio/clip.wav"]})");
+    asset_fixture fixture(project);
+    const auto scene = fixture.manager.find("assets/scenes/audio.arcscene");
+    const auto clip = fixture.manager.find("assets/audio/clip.wav");
+    REQUIRE(scene);
+    REQUIRE(clip);
+    derived_data_cache cache({.root = project.root / ".arc" / "cook-cache"});
+    asset_cooker cooker(fixture.manager, cache);
+    REQUIRE(cooker.register_processor(std::make_unique<audio_clip_cook_processor>()));
+    const auto runs = std::make_shared<std::size_t>();
+    REQUIRE(cooker.register_processor(std::make_unique<test_cook_processor>(
+        asset_types::scene, cook_processor_ids::scene, artifact_schemas::scene, runs)));
+    const auto result = cooker.cook({.roots = {scene->guid}, .output = project.root / "cooked"});
+    INFO(result.error.message);
+    REQUIRE(result.succeeded());
+    CHECK(result.cooked == 2);
+    CHECK(result.manifest.dependency_closure == std::vector<asset_guid>{clip->guid, scene->guid});
+    CHECK(fixture.manager.dependencies(scene->guid) == std::vector<asset_guid>{clip->guid});
+}
+
+TEST_CASE("WAV cooking preserves asset manager validation and cancellation")
+{
+    using namespace arc::assets;
+    temporary_project project;
+    auto wav = test_wav_source();
+    arc::jobs::cancellation_source cancelled;
+    asset_error_code expected{};
+    SECTION("malformed sources fail the WAV importer")
+    {
+        wav.resize(20);
+        expected = asset_error_code::import_failed;
+    }
+    SECTION("cancelled requests do not import or cook")
+    {
+        REQUIRE(cancelled.request_cancel());
+        expected = asset_error_code::cancelled;
+    }
+    project.write("audio/clip.wav", wav);
+    asset_fixture fixture(project);
+    const auto clip = fixture.manager.find("assets/audio/clip.wav");
+    REQUIRE(clip);
+    derived_data_cache cache({.root = project.root / ".arc" / "cook-cache"});
+    asset_cooker cooker(fixture.manager, cache);
+    REQUIRE(cooker.register_processor(std::make_unique<audio_clip_cook_processor>()));
+    const auto result =
+        cooker.cook({.roots = {clip->guid}, .output = project.root / "cooked", .cancellation = cancelled.token()});
+    CHECK_FALSE(result.succeeded());
+    CHECK(result.error.code == expected);
+    CHECK(result.cooked == 0);
+    CHECK(result.manifest.artifacts.empty());
 }
 
 TEST_CASE("Live Play L1.3 ephemeral scene cook preserves authored files and scene identity")
