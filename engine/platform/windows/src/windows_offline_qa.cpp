@@ -402,8 +402,13 @@ std::string windows_offline_qa::after_present(void* native_window, windows_vulka
         const auto window = static_cast<HWND>(native_window);
         if (!performance) return state.commands(window, presenter, session);
         if (!warmup) state.report["stages"][state.stage]["measuredFrames"] = state.stage_frame - state.warmup;
-        if (state.stage == "dense" && state.stage_frame % state.event_interval == 0) key(window, 80);
-        if (state.stage_frame < static_cast<std::uint64_t>(state.warmup) + state.samples) return {};
+        if (state.stage_frame < static_cast<std::uint64_t>(state.warmup) + state.samples)
+        {
+            if (state.stage == "dense" && state.stage_frame % state.event_interval == 0) key(window, 80);
+            return {};
+        }
+        // Input is queued on the runtime, whose lifetime spans scene replacements.
+        // Do not send a final dense event that would execute in the new soak world.
         state.report["stages"][state.stage]["end"] = counters(presenter, session);
         if (state.stage == "quiet")
         {
