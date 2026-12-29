@@ -51,6 +51,18 @@ inline void author_particle_prototype(arc::persistence::archive_document& docume
         if (component.name == "Transform") encode(scene::transform_component{.position = {-2.5F, 1.4F, 0}});
         if (component.name == "MeshRenderer") encode(scene::mesh_renderer_component{.visible = false});
     }
+    // Mesh hydration supplies renderer handles, not ECS bounds. The generated
+    // Box.glb vertices occupy [-1, 1] on each axis, which the particle pool copies.
+    const auto bounds_type = ecs::component_metadata<scene::bounds_component>().id;
+    if (std::none_of(prototype.components.begin(), prototype.components.end(),
+                     [bounds_type](const auto& component) { return component.type == bounds_type; }))
+    {
+        const scene::bounds_component bounds{.local_bounds = {{-1, -1, -1}, {1, 1, 1}}};
+        persistence::archive_component_record record;
+        const auto encoded = components.encode(bounds_type, &bounds, record);
+        if (!encoded) throw std::runtime_error(encoded.error().message);
+        prototype.components.push_back(std::move(record));
+    }
     std::vector<persistence::dependency_manifest_entry> dependencies;
     for (const auto& dependency : document.dependencies)
         if (dependency.owner_entity == source_id)

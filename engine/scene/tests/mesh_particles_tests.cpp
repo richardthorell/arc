@@ -116,3 +116,26 @@ TEST_CASE("mesh particles bind hydrated resources without scheduled structural m
     world.end_scheduled_execution();
     REQUIRE(pool.destroy(world));
 }
+
+TEST_CASE("mesh particles require authored prototype bounds in addition to hydrated handles", "[scene][vfx]")
+{
+    ecs::world world;
+    const auto prototype = make_prototype(world);
+    REQUIRE(world.remove<scene::bounds_component>(prototype));
+    scene::mesh_particle_pool pool;
+    REQUIRE(pool.allocate(world, 2));
+    REQUIRE_FALSE(pool.bind(world, prototype));
+    for (const auto particle : pool.entities())
+        CHECK_FALSE(std::as_const(world).get<scene::mesh_renderer_component>(particle).mesh.valid());
+
+    world.emplace<scene::bounds_component>(prototype,
+                                           scene::bounds_component{.local_bounds = {{-1, -1, -1}, {1, 1, 1}}});
+    world.begin_scheduled_execution();
+    bool bound{};
+    REQUIRE_NOTHROW(bound = pool.bind(world, prototype));
+    REQUIRE(bound);
+    world.end_scheduled_execution();
+    for (const auto particle : pool.entities())
+        CHECK(std::as_const(world).get<scene::mesh_renderer_component>(particle).mesh.valid());
+    REQUIRE(pool.destroy(world));
+}
