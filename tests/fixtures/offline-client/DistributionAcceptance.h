@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -17,16 +18,39 @@ namespace offline_fixture
 // expose the packaged session's writable_storage_root to project callbacks.
 inline void verify_distribution_settings(arc::framework::runtime& host)
 {
+#if defined(_MSC_VER)
+    std::size_t phase_size{};
+    if (::getenv_s(&phase_size, nullptr, 0, "ARC_QA_DISTRIBUTION_PHASE") != 0)
+        throw std::runtime_error("Cannot read distribution settings QA phase");
+    if (phase_size == 0) return;
+    std::string requested(phase_size, '\0');
+    if (::getenv_s(&phase_size, requested.data(), requested.size(), "ARC_QA_DISTRIBUTION_PHASE") != 0 ||
+        phase_size == 0)
+        throw std::runtime_error("Cannot read distribution settings QA phase");
+    requested.resize(phase_size - 1);
+#else
     const auto* requested = std::getenv("ARC_QA_DISTRIBUTION_PHASE");
     if (!requested) return;
+#endif
     const std::string_view phase{requested};
     if (phase != "save" && phase != "load") throw std::runtime_error("Invalid distribution settings QA phase");
+#if defined(_MSC_VER)
+    std::size_t root_size{};
+    if (::_wgetenv_s(&root_size, nullptr, 0, L"ARC_QA_USER_SETTINGS_ROOT") != 0 || root_size == 0)
+        throw std::runtime_error("Distribution settings QA has no user storage root");
+    std::wstring supplied_root(root_size, L'\0');
+    if (::_wgetenv_s(&root_size, supplied_root.data(), supplied_root.size(), L"ARC_QA_USER_SETTINGS_ROOT") != 0 ||
+        root_size == 0)
+        throw std::runtime_error("Cannot read distribution settings QA user storage root");
+    supplied_root.resize(root_size - 1);
+#else
 #if defined(_WIN32)
     const auto* supplied_root = _wgetenv(L"ARC_QA_USER_SETTINGS_ROOT");
 #else
     const auto* supplied_root = std::getenv("ARC_QA_USER_SETTINGS_ROOT");
 #endif
     if (!supplied_root) throw std::runtime_error("Distribution settings QA has no user storage root");
+#endif
     const std::filesystem::path root{supplied_root};
     if (!root.is_absolute()) throw std::runtime_error("Distribution settings root is not absolute");
 
