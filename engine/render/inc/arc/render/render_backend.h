@@ -1269,6 +1269,8 @@ struct render_ui_profile
 struct render_backend_frame_profile
 {
     std::uint64_t frame_index{};
+    bool validation_enabled{};
+    std::uint64_t validation_error_count{};
     render_ui_profile ui;
     std::vector<render_pass_timing> pass_timings;
     /** @brief Submitted frame that produced the newly collected GPU timings, independent of frame_index. */
@@ -1328,7 +1330,8 @@ enum class render_capture_channel : std::uint8_t
     reflections,
     trace_source,
     mesh_distance_field,
-    temporal_confidence
+    temporal_confidence,
+    motion_vectors
 };
 
 enum class render_capture_format : std::uint8_t
@@ -1337,7 +1340,9 @@ enum class render_capture_format : std::uint8_t
     bgra8_unorm,
     rgba16_float,
     r32_float,
-    r32_uint
+    r32_uint,
+    rg16_float,
+    r8_unorm
 };
 
 struct render_frame_capture_request
@@ -1384,6 +1389,11 @@ struct [[nodiscard]] render_frame_capture_result
     bool available{};
     bool succeeded{};
     render_capture_camera_state camera{};
+    render_backend_frame_profile profile{};
+    std::string builtin_shader_bundle;
+    float presentation_delta_seconds{};
+    float exposure_ev100{};
+    bool exposure_valid{};
     std::vector<render_capture_image> images;
     std::vector<render_capture_object> objects;
     std::vector<std::string> diagnostics;

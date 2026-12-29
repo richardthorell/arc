@@ -14,6 +14,8 @@
 #include <arc/render/virtual_geometry.h>
 #include <arc/render/texture_streaming.h>
 
+#include <chrono>
+#include <optional>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -409,7 +411,8 @@ public:
     /**
      * @brief Build and submit one frame.
      */
-    [[nodiscard]] render_submit_result render_frame(std::uint64_t frame_index, const render_graph& graph);
+    [[nodiscard]] render_submit_result render_frame(std::uint64_t frame_index, const render_graph& graph,
+                                                    std::optional<float> presentation_delta_seconds = std::nullopt);
 
 private:
     void configure_backend();
@@ -449,6 +452,7 @@ private:
     std::uint32_t viewport_width_{};
     std::uint32_t viewport_height_{};
     std::uint64_t resource_frame_index_{};
+    std::optional<std::chrono::steady_clock::time_point> previous_presentation_time_;
     frame_budget_controller frame_budget_;
     std::unordered_map<std::uint64_t, std::shared_ptr<const virtual_mesh_data>> virtual_mesh_data_;
     std::unordered_map<std::uint64_t, std::uint32_t> virtual_mesh_content_generations_;

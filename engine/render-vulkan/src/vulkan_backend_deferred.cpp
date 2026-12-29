@@ -32,21 +32,20 @@ bool vulkan_render_backend::ensure_gbuffer_pipeline()
     stages[1].module = frag;
     stages[1].pName = "main";
 
-    VkVertexInputBindingDescription binding{};
-    binding.binding = 0;
-    binding.stride = sizeof(mesh_vertex);
-    binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
-    std::array<VkVertexInputAttributeDescription, 5> attributes{};
+    const std::array bindings{VkVertexInputBindingDescription{0u, sizeof(mesh_vertex), VK_VERTEX_INPUT_RATE_VERTEX},
+                              VkVertexInputBindingDescription{1u, sizeof(mesh_vertex), VK_VERTEX_INPUT_RATE_VERTEX}};
+    std::array<VkVertexInputAttributeDescription, 6> attributes{};
     attributes[0] = {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(mesh_vertex, position)};
     attributes[1] = {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(mesh_vertex, normal)};
     attributes[2] = {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(mesh_vertex, texcoord)};
     attributes[3] = {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(mesh_vertex, color)};
     attributes[4] = {4, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(mesh_vertex, tangent)};
+    attributes[5] = {5, 1, VK_FORMAT_R32G32B32_SFLOAT, offsetof(mesh_vertex, position)};
 
     VkPipelineVertexInputStateCreateInfo vertex_input{};
     vertex_input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    vertex_input.vertexBindingDescriptionCount = 1;
-    vertex_input.pVertexBindingDescriptions = &binding;
+    vertex_input.vertexBindingDescriptionCount = static_cast<std::uint32_t>(bindings.size());
+    vertex_input.pVertexBindingDescriptions = bindings.data();
     vertex_input.vertexAttributeDescriptionCount = static_cast<std::uint32_t>(attributes.size());
     vertex_input.pVertexAttributeDescriptions = attributes.data();
 

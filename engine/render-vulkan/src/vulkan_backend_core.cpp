@@ -1,4 +1,5 @@
 #include "vulkan_backend_internal.h"
+#include "builtin_shaders.h"
 
 namespace arc::render::vulkan::backend_detail
 {
@@ -137,11 +138,39 @@ math::matrix4f perspective_rh_zo(float vertical_fov, float near_plane, float far
 vulkan_render_backend::vulkan_render_backend(VkInstance instance, VkSurfaceKHR surface,
                                              VkPhysicalDevice physical_device, VkDevice device, VkQueue queue,
                                              VmaAllocator allocator, std::uint32_t graphics_queue_family,
-                                             render_capabilities capabilities, viewport_output_type viewport_output)
+                                             render_capabilities capabilities, viewport_output_type viewport_output,
+                                             bool validation, vulkan_frame_fault_fn frame_fault,
+                                             void* frame_fault_user_data)
     : instance_(instance), surface_(surface), physical_device_(physical_device), device_(device), queue_(queue),
       allocator_(allocator), graphics_queue_family_(graphics_queue_family), capabilities_(capabilities),
       configured_viewport_output_(viewport_output)
 {
+    frame_fault_ = frame_fault;
+    frame_fault_user_data_ = frame_fault_user_data;
+    if (validation && vkCreateDebugUtilsMessengerEXT)
+    {
+        VkDebugUtilsMessengerCreateInfoEXT info{VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT};
+        info.messageSeverity =
+            VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
+        info.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT |
+                           VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
+                           VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
+        info.pfnUserCallback = [](VkDebugUtilsMessageSeverityFlagBitsEXT severity, VkDebugUtilsMessageTypeFlagsEXT,
+                                  const VkDebugUtilsMessengerCallbackDataEXT* data, void* user) -> VkBool32
+        {
+            if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT)
+                static_cast<vulkan_render_backend*>(user)->validation_error_count_.fetch_add(1,
+                                                                                             std::memory_order_relaxed);
+            arc::diagnostics::log(severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT
+                                      ? arc::diagnostics::log_level::error
+                                      : arc::diagnostics::log_level::warn,
+                                  "render.vulkan.validation", data->pMessage);
+            return VK_FALSE;
+        };
+        info.pUserData = this;
+        if (vkCreateDebugUtilsMessengerEXT(instance_, &info, nullptr, &validation_messenger_) != VK_SUCCESS)
+            arc::diagnostics::error("render.vulkan.validation", "Failed to create Vulkan validation messenger");
+    }
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(physical_device_, &properties);
     max_indirect_draw_count_ = properties.limits.maxDrawIndirectCount;
@@ -198,6 +227,8 @@ vulkan_render_backend::~vulkan_render_backend()
     if (allocator_ != VK_NULL_HANDLE) vmaDestroyAllocator(allocator_);
     if (device_ != VK_NULL_HANDLE) vkDestroyDevice(device_, nullptr);
     if (surface_ != VK_NULL_HANDLE) vkDestroySurfaceKHR(instance_, surface_, nullptr);
+    if (validation_messenger_ != VK_NULL_HANDLE)
+        vkDestroyDebugUtilsMessengerEXT(instance_, validation_messenger_, nullptr);
     if (instance_ != VK_NULL_HANDLE) vkDestroyInstance(instance_, nullptr);
 }
 
@@ -300,7 +331,10 @@ render_viewport_texture vulkan_render_backend::viewport_texture() const noexcept
 
 render_backend_frame_profile vulkan_render_backend::last_frame_profile() const
 {
-    return last_profile_;
+    auto result = last_profile_;
+    result.validation_enabled = validation_messenger_ != VK_NULL_HANDLE;
+    result.validation_error_count = validation_error_count_.load(std::memory_order_relaxed);
+    return result;
 }
 
 texture_feedback_readback vulkan_render_backend::take_texture_feedback()
@@ -371,6 +405,11 @@ bool vulkan_render_backend::render_native_viewport_frame(std::uint32_t width, st
                                                          std::string& message)
 {
     message.clear();
+    if (frame_submission_failed_)
+    {
+        message = "native viewport submission failed; backend recreation required";
+        return false;
+    }
     if (device_lost_)
     {
         message = "native viewport device is lost; backend recreation required";
@@ -424,13 +463,21 @@ bool vulkan_render_backend::render_native_viewport_frame(std::uint32_t width, st
 
     const auto& sync = swapchain_.semaphores[swapchain_.semaphore_index];
     const VkSemaphore image_acquired_semaphore = sync.image_acquired;
-    const VkSemaphore render_complete_semaphore = sync.render_complete;
-    VkResult result = vkAcquireNextImageKHR(device_, swapchain_.handle, UINT64_MAX, image_acquired_semaphore,
-                                            VK_NULL_HANDLE, &swapchain_.frame_index);
-    if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
+    VkResult result = frame_fault_ ? frame_fault_(vulkan_frame_operation::acquire, frame_fault_user_data_) : VK_SUCCESS;
+    if (result == VK_SUCCESS)
+        result = vkAcquireNextImageKHR(device_, swapchain_.handle, UINT64_MAX, image_acquired_semaphore, VK_NULL_HANDLE,
+                                       &swapchain_.frame_index);
+    if (result == VK_ERROR_OUT_OF_DATE_KHR)
     {
         swapchain_rebuild_ = true;
         return true;
+    }
+    // SUBOPTIMAL still acquired an image and signaled its semaphore. Consume it
+    // through a normal submission before replacing the swapchain.
+    if (result == VK_SUBOPTIMAL_KHR)
+    {
+        swapchain_rebuild_ = true;
+        result = VK_SUCCESS;
     }
     if (result == VK_ERROR_SURFACE_LOST_KHR)
     {
@@ -456,6 +503,10 @@ bool vulkan_render_backend::render_native_viewport_frame(std::uint32_t width, st
         return false;
     }
     active_frame_index_ = swapchain_.frame_index;
+    // Presentation can outlive the rendering fence. Reacquiring the same image,
+    // not advancing a CPU frame slot, proves its present wait has consumed this
+    // semaphore and makes it safe to signal again.
+    const VkSemaphore render_complete_semaphore = swapchain_.semaphores[swapchain_.frame_index].render_complete;
 
     auto* frame = &swapchain_.frames[swapchain_.frame_index];
     result = vkWaitForFences(device_, 1, &frame->fence, VK_TRUE, UINT64_MAX);
@@ -483,7 +534,12 @@ bool vulkan_render_backend::render_native_viewport_frame(std::uint32_t width, st
     VkCommandBufferBeginInfo begin_info{};
     begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    vkBeginCommandBuffer(frame->command_buffer, &begin_info);
+    if (vkBeginCommandBuffer(frame->command_buffer, &begin_info) != VK_SUCCESS)
+    {
+        frame_submission_failed_ = true;
+        message = "failed to begin native viewport commands; backend recreation required";
+        return false;
+    }
 
     begin_debug_label(frame->command_buffer, "ARC native viewport frame", {0.16f, 0.45f, 1.0f, 1.0f});
     reset_timestamp_queries(frame->command_buffer, frame->timestamps);
@@ -504,7 +560,7 @@ bool vulkan_render_backend::render_native_viewport_frame(std::uint32_t width, st
     swapchain_to_transfer.subresourceRange.levelCount = 1;
     swapchain_to_transfer.subresourceRange.layerCount = 1;
     swapchain_to_transfer.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    vkCmdPipelineBarrier(frame->command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
+    vkCmdPipelineBarrier(frame->command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
                          nullptr, 0, nullptr, 1, &swapchain_to_transfer);
 
     VkImageBlit blit{};
@@ -527,7 +583,12 @@ bool vulkan_render_backend::render_native_viewport_frame(std::uint32_t width, st
                          0, nullptr, 0, nullptr, 1, &swapchain_to_present);
 
     end_debug_label(frame->command_buffer);
-    vkEndCommandBuffer(frame->command_buffer);
+    if (vkEndCommandBuffer(frame->command_buffer) != VK_SUCCESS)
+    {
+        frame_submission_failed_ = true;
+        message = "failed to record native viewport commands; backend recreation required";
+        return false;
+    }
 
     VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
     VkSubmitInfo submit{};
@@ -539,11 +600,27 @@ bool vulkan_render_backend::render_native_viewport_frame(std::uint32_t width, st
     submit.pCommandBuffers = &frame->command_buffer;
     submit.signalSemaphoreCount = 1;
     submit.pSignalSemaphores = &render_complete_semaphore;
-    vkResetFences(device_, 1, &frame->fence);
-    result = vkQueueSubmit(queue_, 1, &submit, frame->fence);
+    result = vkResetFences(device_, 1, &frame->fence);
+    if (result == VK_SUCCESS && frame_fault_)
+        result = frame_fault_(vulkan_frame_operation::submit, frame_fault_user_data_);
+    if (result == VK_SUCCESS) result = vkQueueSubmit(queue_, 1, &submit, frame->fence);
     if (result != VK_SUCCESS)
     {
         device_lost_ = result == VK_ERROR_DEVICE_LOST;
+        // No submission owns this reset fence. Retire it rather than leaving
+        // shutdown/resource-rebuild waits blocked forever. Recorded layout
+        // changes did not execute, so require backend recreation before reuse.
+        vkDestroyFence(device_, frame->fence, nullptr);
+        frame->fence = VK_NULL_HANDLE;
+        frame_submission_failed_ = true;
+        temporal_history_valid_ = false;
+        if (in_flight_capture_.active)
+            last_capture_result_ = {.capture_id = in_flight_capture_.request.capture_id,
+                                    .frame_index = in_flight_capture_.frame_index,
+                                    .available = true,
+                                    .succeeded = false,
+                                    .diagnostics = {"capture frame was not submitted; backend recreation required"}};
+        in_flight_capture_ = {};
         message = "failed to submit native viewport frame: " + describe_vk_result(result);
         return false;
     }
@@ -557,7 +634,8 @@ bool vulkan_render_backend::render_native_viewport_frame(std::uint32_t width, st
     present.swapchainCount = 1;
     present.pSwapchains = &swapchain_.handle;
     present.pImageIndices = &swapchain_.frame_index;
-    result = vkQueuePresentKHR(queue_, &present);
+    result = frame_fault_ ? frame_fault_(vulkan_frame_operation::present, frame_fault_user_data_) : VK_SUCCESS;
+    if (result == VK_SUCCESS) result = vkQueuePresentKHR(queue_, &present);
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
     {
         swapchain_rebuild_ = true;
@@ -565,6 +643,8 @@ bool vulkan_render_backend::render_native_viewport_frame(std::uint32_t width, st
     }
     if (result != VK_SUCCESS)
     {
+        swapchain_rebuild_ = true;
+        temporal_history_valid_ = false;
         if (result == VK_ERROR_SURFACE_LOST_KHR)
             message = "native viewport surface lost while presenting (" + describe_vk_result(result) +
                       "); backend recreation required";
@@ -892,6 +972,10 @@ void vulkan_render_backend::wait_for_shared_output(shared_viewport_output& outpu
 surface_frame_result vulkan_render_backend::render_shared_viewport_frame(shared_viewport_output& output,
                                                                          shared_viewport_slot& slot)
 {
+    if (frame_submission_failed_ || device_lost_)
+        return surface_frame_result::failure(
+            {.code = device_lost_ ? surface_frame_error_code::device_lost : surface_frame_error_code::backend_failure,
+             .message = "shared viewport submission failed; backend recreation required"});
     output_viewport_width_ = output.width;
     output_viewport_height_ = output.height;
     const auto slot_index = static_cast<std::uint32_t>(&slot - output.slots.data());
@@ -913,7 +997,6 @@ surface_frame_result vulkan_render_backend::render_shared_viewport_frame(shared_
     collect_frame_capture_result();
     retire_completed_resources();
     prepare_frame_gpu_resources();
-    vkResetFences(device_, 1, &slot.fence);
     vkResetCommandPool(device_, slot.command_pool, 0);
     VkCommandBufferBeginInfo begin{};
     begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -966,12 +1049,29 @@ surface_frame_result vulkan_render_backend::render_shared_viewport_frame(shared_
     submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &slot.command_buffer;
-    const auto result = vkQueueSubmit(queue_, 1, &submit, slot.fence);
+    auto result = vkResetFences(device_, 1, &slot.fence);
+    if (result == VK_SUCCESS && frame_fault_)
+        result = frame_fault_(vulkan_frame_operation::submit, frame_fault_user_data_);
+    if (result == VK_SUCCESS) result = vkQueueSubmit(queue_, 1, &submit, slot.fence);
     if (result != VK_SUCCESS)
+    {
+        vkDestroyFence(device_, slot.fence, nullptr);
+        slot.fence = VK_NULL_HANDLE;
+        device_lost_ = result == VK_ERROR_DEVICE_LOST;
+        frame_submission_failed_ = true;
+        temporal_history_valid_ = false;
+        if (in_flight_capture_.active)
+            last_capture_result_ = {.capture_id = in_flight_capture_.request.capture_id,
+                                    .frame_index = in_flight_capture_.frame_index,
+                                    .available = true,
+                                    .succeeded = false,
+                                    .diagnostics = {"capture frame was not submitted; backend recreation required"}};
+        in_flight_capture_ = {};
         return surface_frame_result::failure(
             {.code = result == VK_ERROR_DEVICE_LOST ? surface_frame_error_code::device_lost
                                                     : surface_frame_error_code::backend_failure,
              .message = "failed to submit shared viewport frame: " + describe_vk_result(result)});
+    }
     slot.timestamps.submitted_frame = last_profile_.frame_index;
     slot.timestamps.pending = slot.timestamps.count != 0;
     slot.frame_id = output.next_frame_id++;
@@ -1261,6 +1361,14 @@ void vulkan_render_backend::collect_frame_capture_result()
         auto& image = in_flight_capture_.images[index];
         std::memcpy(image.data.data(), bytes + in_flight_capture_.offsets[index], image.data.size());
     }
+    float exposure_ev100{};
+    std::uint32_t exposure_valid{};
+    if (in_flight_capture_.exposure_available)
+    {
+        std::memcpy(&exposure_ev100, bytes + in_flight_capture_.exposure_offset, sizeof(exposure_ev100));
+        std::memcpy(&exposure_valid, bytes + in_flight_capture_.exposure_offset + sizeof(float),
+                    sizeof(exposure_valid));
+    }
     vmaUnmapMemory(allocator_, capture_readback_buffer_.allocation);
 
     last_capture_result_ = {.capture_id = in_flight_capture_.request.capture_id,
@@ -1268,6 +1376,11 @@ void vulkan_render_backend::collect_frame_capture_result()
                             .available = true,
                             .succeeded = !in_flight_capture_.images.empty(),
                             .camera = in_flight_capture_.camera,
+                            .profile = std::move(in_flight_capture_.profile),
+                            .builtin_shader_bundle = builtin::shader_bundle_hash,
+                            .presentation_delta_seconds = in_flight_capture_.presentation_delta_seconds,
+                            .exposure_ev100 = exposure_ev100,
+                            .exposure_valid = exposure_valid != 0u,
                             .images = std::move(in_flight_capture_.images),
                             .objects = std::move(in_flight_capture_.objects),
                             .diagnostics = std::move(in_flight_capture_.diagnostics)};
@@ -1486,6 +1599,10 @@ vulkan_render_backend::capture_format_for(VkFormat format)
             return std::pair{render_capture_format::r32_float, 4u};
         case VK_FORMAT_R32_UINT:
             return std::pair{render_capture_format::r32_uint, 4u};
+        case VK_FORMAT_R16G16_SFLOAT:
+            return std::pair{render_capture_format::rg16_float, 4u};
+        case VK_FORMAT_R8_UNORM:
+            return std::pair{render_capture_format::r8_unorm, 1u};
         default:
             return std::nullopt;
     }
@@ -1500,6 +1617,8 @@ void vulkan_render_backend::record_frame_capture(VkCommandBuffer command_buffer)
     pending_capture_request_.reset();
     readback.frame_index = last_profile_.frame_index;
     readback.frame_slot = active_frame_index_;
+    readback.profile = last_frame_profile();
+    readback.presentation_delta_seconds = presentation_delta_seconds_;
     readback.camera = {.view_projection = frame_camera_.view_projection,
                        .inverse_view_projection = frame_camera_.inverse_view_projection,
                        .projection = frame_camera_.projection,
@@ -1567,15 +1686,31 @@ void vulkan_render_backend::record_frame_capture(VkCommandBuffer command_buffer)
     append_deferred_channel(render_capture_channel::base_color, gbuffer_albedo_, "Base-color");
     append_deferred_channel(render_capture_channel::material_properties, gbuffer_material_, "Material-properties");
     append_deferred_channel(render_capture_channel::emissive, gbuffer_emissive_, "Emissive");
+    append_deferred_channel(render_capture_channel::motion_vectors, gbuffer_motion_, "Motion-vector");
+    const auto generation = static_cast<std::uint32_t>(last_profile_.frame_index % 2u);
+    if (capture_channel_requested(readback.request, render_capture_channel::temporal_confidence))
+    {
+        const auto& confidence = temporal_confidence_history_[generation];
+        if (last_profile_.temporal.enabled)
+            append_image(render_capture_channel::temporal_confidence, confidence.format, confidence.width,
+                         confidence.height);
+        else
+            readback.diagnostics.emplace_back("Temporal-confidence capture requires an executed temporal resolve");
+    }
     const std::array unsupported_lighting_channels{
         render_capture_channel::indirect_diffuse, render_capture_channel::reflections,
-        render_capture_channel::trace_source, render_capture_channel::mesh_distance_field,
-        render_capture_channel::temporal_confidence};
+        render_capture_channel::trace_source, render_capture_channel::mesh_distance_field};
     for (const auto channel : unsupported_lighting_channels)
         if (capture_channel_requested(readback.request, channel))
             readback.diagnostics.emplace_back(
                 "The requested dynamic-lighting debug channel is unavailable in the active Vulkan path");
 
+    readback.exposure_available = exposure_buffer_.buffer != VK_NULL_HANDLE && !exposure_needs_reset_;
+    if (readback.exposure_available)
+    {
+        readback.exposure_offset = align_capture_offset(readback.byte_size);
+        readback.byte_size = readback.exposure_offset + 2u * sizeof(std::uint32_t);
+    }
     if (readback.images.empty() || !ensure_capture_readback_buffer(readback.byte_size))
     {
         if (readback.diagnostics.empty())
@@ -1640,11 +1775,19 @@ void vulkan_render_backend::record_frame_capture(VkCommandBuffer command_buffer)
                 transition_graph_image(command_buffer, gbuffer_emissive_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
                 source = gbuffer_emissive_.image;
                 break;
+            case render_capture_channel::motion_vectors:
+                transition_graph_image(command_buffer, gbuffer_motion_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+                source = gbuffer_motion_.image;
+                break;
+            case render_capture_channel::temporal_confidence:
+                transition_graph_image(command_buffer, temporal_confidence_history_[generation],
+                                       VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+                source = temporal_confidence_history_[generation].image;
+                break;
             case render_capture_channel::indirect_diffuse:
             case render_capture_channel::reflections:
             case render_capture_channel::trace_source:
             case render_capture_channel::mesh_distance_field:
-            case render_capture_channel::temporal_confidence:
                 break;
         }
         if (source == VK_NULL_HANDLE) continue;
@@ -1655,6 +1798,15 @@ void vulkan_render_backend::record_frame_capture(VkCommandBuffer command_buffer)
         region.imageExtent = {image.width, image.height, 1};
         vkCmdCopyImageToBuffer(command_buffer, source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                capture_readback_buffer_.buffer, 1, &region);
+    }
+    if (readback.exposure_available)
+    {
+        VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_SHADER_WRITE_BIT,
+                                VK_ACCESS_TRANSFER_READ_BIT};
+        vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1,
+                             &barrier, 0, nullptr, 0, nullptr);
+        const VkBufferCopy region{exposure_histogram_bytes, readback.exposure_offset, 2u * sizeof(std::uint32_t)};
+        vkCmdCopyBuffer(command_buffer, exposure_buffer_.buffer, capture_readback_buffer_.buffer, 1, &region);
     }
     readback.active = true;
     in_flight_capture_ = std::move(readback);

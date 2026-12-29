@@ -2,17 +2,19 @@
 
 namespace arc::render::vulkan::backend_detail
 {
-VkBuffer vulkan_render_backend::mesh_vertex_buffer(const gpu_mesh& mesh,
-                                                   gpu_scene_instance_handle instance) const noexcept
+VkBuffer vulkan_render_backend::mesh_vertex_buffer(const gpu_mesh& mesh, gpu_scene_instance_handle instance,
+                                                   bool previous) const noexcept
 {
     if (instance.valid())
     {
         const auto key = (static_cast<std::uint64_t>(instance.generation) << 32u) | instance.index;
         const auto skinned = gpu_skinned_instances_.find(key);
         const auto slot = current_frame_slot();
-        if (skinned != gpu_skinned_instances_.end() && slot < skinned->second.current_vertices.size() &&
-            skinned->second.current_vertices[slot].buffer != VK_NULL_HANDLE)
-            return skinned->second.current_vertices[slot].buffer;
+        if (skinned != gpu_skinned_instances_.end())
+        {
+            const auto& vertices = previous ? skinned->second.previous_vertices : skinned->second.current_vertices;
+            if (slot < vertices.size() && vertices[slot].buffer != VK_NULL_HANDLE) return vertices[slot].buffer;
+        }
     }
     if (!mesh.dynamic) return mesh.vertices.buffer;
     const auto slot = current_frame_slot();

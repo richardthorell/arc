@@ -1371,7 +1371,8 @@ bool vulkan_render_backend::ensure_local_shadow_resources()
     image.arrayLayers = 1;
     image.samples = VK_SAMPLE_COUNT_1_BIT;
     image.tiling = VK_IMAGE_TILING_OPTIMAL;
-    image.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    image.usage =
+        VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     VmaAllocationCreateInfo allocation{};
     allocation.usage = VMA_MEMORY_USAGE_GPU_ONLY;
     if (vmaCreateImage(allocator_, &image, &allocation, &local_shadow_atlas_.image, &local_shadow_atlas_.allocation,
@@ -1547,7 +1548,8 @@ bool vulkan_render_backend::ensure_shadow_resources(const shadow_settings& setti
     image.arrayLayers = directional_shadow_layer_count;
     image.samples = VK_SAMPLE_COUNT_1_BIT;
     image.tiling = VK_IMAGE_TILING_OPTIMAL;
-    image.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    image.usage =
+        VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 
     VmaAllocationCreateInfo allocation{};
     allocation.usage = VMA_MEMORY_USAGE_GPU_ONLY;
@@ -1619,6 +1621,43 @@ const directional_light_event* vulkan_render_backend::active_directional_shadow_
 
 void vulkan_render_backend::execute_compiled_graph(VkCommandBuffer command_buffer)
 {
+    // Both histories are bound even when occlusion is disabled for this frame.
+    // Initialize every mip before any visibility shader can consume the set.
+    if (resolved_config_.features.hzb_occlusion && ensure_hzb_resources(viewport_width_, viewport_height_))
+    {
+        for (auto& image : hzb_history_)
+        {
+            if (image.layout != VK_IMAGE_LAYOUT_UNDEFINED) continue;
+            transition_graph_image(command_buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+            const VkClearColorValue clear{{1.0f, 1.0f, 0.0f, 0.0f}};
+            const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, hzb_mip_count_, 0, 1};
+            vkCmdClearColorImage(command_buffer, image.image, image.layout, &clear, 1, &range);
+            transition_graph_image(command_buffer, image, VK_IMAGE_LAYOUT_GENERAL);
+        }
+    }
+    // Even inactive shadow descriptors must name initialized, readable images
+    // before lighting starts. A transition after the graph is too late.
+    const auto initialize_shadow = [&](VkImage image, VkImageLayout& layout, std::uint32_t layers)
+    {
+        if (image == VK_NULL_HANDLE || layout != VK_IMAGE_LAYOUT_UNDEFINED) return;
+        VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.image = image;
+        barrier.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, layers};
+        vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
+                             nullptr, 0, nullptr, 1, &barrier);
+        const VkClearDepthStencilValue clear{1.0f, 0};
+        vkCmdClearDepthStencilImage(command_buffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clear, 1,
+                                    &barrier.subresourceRange);
+        layout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    };
+    initialize_shadow(shadow_atlas_.image, shadow_atlas_.layout, directional_shadow_layer_count);
+    initialize_shadow(local_shadow_atlas_.image, local_shadow_atlas_.layout, 1);
+    transition_shadow_atlas(command_buffer, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
+    transition_local_shadow_atlas(command_buffer, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
     bool directional_shadows_executed{};
     bool viewport_executed{};
     bool scene_executed{};
@@ -1893,16 +1932,18 @@ void vulkan_render_backend::transition_shadow_atlas(VkCommandBuffer command_buff
         src_stage = VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
     }
 
+    if (shadow_atlas_.layout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
+    {
+        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        src_stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+    }
     if (new_layout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
     {
         barrier.dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
     }
     else if (new_layout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL)
     {
-        barrier.srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
         barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        src_stage = shadow_atlas_.layout == VK_IMAGE_LAYOUT_UNDEFINED ? VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT
-                                                                      : VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
         dst_stage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
     }
 
@@ -1935,6 +1976,11 @@ void vulkan_render_backend::transition_local_shadow_atlas(VkCommandBuffer comman
     {
         barrier.srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
         source_stage = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+    }
+    if (local_shadow_atlas_.layout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
+    {
+        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        source_stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
     }
     if (new_layout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL)
     {

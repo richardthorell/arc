@@ -5,10 +5,18 @@ namespace arc::render::vulkan::backend_detail
 render_submit_result vulkan_render_backend::submit(const render_frame_packet& packet,
                                                    const compiled_render_graph& graph)
 {
-    // M4 uses shared VSM tables and atlases. Finish their prior consumers before
-    // changing CPU-visible table storage or retiring published physical tiles.
-    if (resolved_config_.features.virtual_shadow_maps) wait_for_in_flight_frames();
+    if (device_lost_ || frame_submission_failed_)
+        return render_submit_result::failure(
+            {device_lost_ ? render_submit_error_code::device_lost : render_submit_error_code::backend_failure,
+             "Vulkan submission failed; backend recreation required"});
+    // Lighting, clustered lists and scene tables are shared by all frame slots.
+    // Finish their readers before rewriting mapped storage or replacing buffers
+    // and descriptors. Overlapping CPU updates requires per-frame generations.
+    wait_for_in_flight_frames();
     last_profile_.frame_index = packet.frame_index;
+    if (packet.frame_index != temporal_history_frame_ + 1u) temporal_history_valid_ = false;
+    presentation_delta_seconds_ =
+        std::isfinite(packet.presentation_delta_seconds) ? std::max(packet.presentation_delta_seconds, 0.0f) : 0.0f;
     detail::clear_timestamp_profile(last_profile_);
     last_profile_.gpu_scene = {};
     apply_gpu_visibility_statistics(completed_gpu_visibility_statistics_);
@@ -358,6 +366,15 @@ void vulkan_render_backend::append_render_world(const render_world_event& event)
     if (!frame_camera_valid_ ||
         math::length_squared(math::sub(packet.camera.position, frame_camera_.position)) > 100.0f)
         exposure_needs_reset_ = true;
+    if (temporal_world_id_ != packet.gpu_scene_world_id || temporal_view_id_ != packet.render_view_id ||
+        temporal_world_epoch_ != packet.world_epoch)
+    {
+        temporal_history_valid_ = false;
+        exposure_needs_reset_ = true;
+    }
+    temporal_world_id_ = packet.gpu_scene_world_id;
+    temporal_view_id_ = packet.render_view_id;
+    temporal_world_epoch_ = packet.world_epoch;
     frame_camera_ = packet.camera;
     frame_camera_valid_ = true;
     frame_environment_ = packet.environment;
