@@ -4,11 +4,11 @@ This is the separate QA follow-up to ANIM-1, FX-1 and TOOLS-1. It provides
 repeatable evidence collection for QA-1 through QA-4. The harness implementation
 and its unit tests do **not** mean those acceptance tasks have passed.
 
-Recorded runs below cover Shipping relocation and SDK upgrade/rollback. Final
-acceptance remains pending while the corrected input isolation and GPU timing
-provenance receive a fresh installed-SDK run and longer soak. Retain failed and
-superseded reports alongside the final evidence; unavailable measurements are
-never replaced with zero.
+QA-1 through QA-4 have passed the recorded Windows/Vulkan acceptance below,
+including 100 initial sessions, a 30-minute soak, frozen hardware budgets,
+Shipping relocation and SDK upgrade/rollback. Failed and superseded reports are
+retained alongside the final evidence; unavailable measurements are never
+replaced with zero. The hardware and environment limitations below still apply.
 
 ## Inputs
 
@@ -313,8 +313,41 @@ The soak uses the same memory/resource rules, derived from the short soak; it ha
 no frame-time budget. These are regression thresholds for this host and fixture,
 not portable performance guarantees.
 
-The final run requests 100 scripted sessions followed by 1,800 seconds of soak,
-with identical quiet/dense workload and sampling settings. It is still pending:
+The final run passed 100 scripted sessions, both measured workloads and
+1,801.535 seconds of soak containing another 453 complete scripted cycles.
+Its 117,111 frames cover 554 world installations with exactly matching clean
+stops: 553 scripted worlds and one performance world. Animation, particles,
+audio and runtime-service lifecycles balance; all completed boundaries have
+submitted jobs equal to completed jobs, zero failed jobs and zero queued jobs.
+Process exit was zero after 2,246.166 seconds including launch/shutdown.
+
+Evidence is `out/build/offline-qa-final-long/result.json` and its `native/`
+directory. `completed` is true, `performanceBudgetStatus` is `evaluated`, and
+`budgetFailures` is empty. The v2 budget was committed at `6f398cb7` before this
+run and was not changed afterward.
+The native analysis report SHA-256 is
+`366c5d61b79590105a991179b72b94b8b71e26a9e740585b211c5133ae7a9fa2`;
+the committed budget SHA-256 is
+`0d91d2ff9b09d85a1d9a812fddf2f4e27df4d9092423a4be8ec670a356d0c638`.
+
+| Final run p95 (ms) | Quiet | Dense | Quiet / dense budget |
+|---|---:|---:|---:|
+| Frame | 30.862 | 30.906 | 46.50 / 46.50 |
+| Fixed phase | 0.975 | 1.029 | 1.25 / 1.25 |
+| Present | 29.647 | 29.865 | 45.00 / 44.75 |
+| GPU pass sum | 0.732 | 1.906 | 1.15 / 2.85 |
+
+Both measured passes have all 1,200 distinct GPU source samples and constant
+1,278,504 tracked bytes, with no tracked allocations/deallocations during either
+pass. During the soak, tracked bytes remain 1,259,328; private bytes peak at
+634,372,096 and grow by 11,898,880, while working-set bytes peak at 312,041,472 and
+grow by 11,124,736. Both process-memory growth values are below their 33,554,432-byte
+limits; this is bounded measured growth, not a claim that all process memory is
+constant. Live renderer resources retain the same counts at every completed
+cycle. The soak has 93,769 fresh GPU timings for 93,771 frames, with the last two
+in-flight results unavailable at exit; no soak GPU timing budget is claimed.
+
+Reproduce the final workload with new artifact paths:
 
 ```powershell
 python tools/offline_qa_acceptance.py `
@@ -392,6 +425,16 @@ attribution and coverage, lifecycle/job completion, budget evaluation, source
 identity, SDK provenance/schema differences, failed-candidate rollback ordering
 and distribution failure handling. Real GPU, audio and process evidence above is
 separate from those deterministic tests.
+
+The selected CI matrix also passed: [quality](https://github.com/richardthorell/arc/actions/runs/52502970949),
+[Windows/MSVC and Electron packaging](https://github.com/richardthorell/arc/actions/runs/52502975105),
+and [Clang with ASan/UBSan, ThreadSanitizer and no-coroutines](https://github.com/richardthorell/arc/actions/runs/52502979053)
+ran on `4a869bda`; [GCC](https://github.com/richardthorell/arc/actions/runs/52507983903),
+[Android APK/ABI acceptance](https://github.com/richardthorell/arc/actions/runs/52507988111),
+and [coverage](https://github.com/richardthorell/arc/actions/runs/52507991875) ran on
+`6f398cb7`, whose only differences are this acceptance document and the v2 budget
+file. No executable code changed between those revisions. The PR is stacked on
+the feature branch; the normal main-branch PR gate runs when its base becomes main.
 
 Run focused parser/orchestration tests with:
 
