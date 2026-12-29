@@ -138,16 +138,53 @@ mesh_load_result read_glb_chunks(const std::vector<std::byte>& bytes, std::strin
 
 std::optional<std::string> extract_array(std::string_view json, std::string_view key)
 {
-    const auto key_pos = json.find('"' + std::string(key) + '"');
-    if (key_pos == std::string_view::npos) return std::nullopt;
-
-    const auto array_begin = json.find('[', key_pos);
+    // Each caller supplies an object (or the objects inside an array). A nested
+    // scene's "nodes" member must never shadow the document's node definitions.
+    std::size_t array_begin = std::string_view::npos;
+    int objects = 0, arrays = 0;
+    for (std::size_t index = 0; index < json.size(); ++index)
+    {
+        const char character = json[index];
+        if (character == '"')
+        {
+            const auto begin = ++index;
+            while (index < json.size() && json[index] != '"')
+            {
+                if (json[index] == '\\') ++index;
+                ++index;
+            }
+            if (index >= json.size()) return std::nullopt;
+            if (objects != 1 || arrays != 0 || json.substr(begin, index - begin) != key) continue;
+            auto value = index + 1;
+            while (value < json.size() && std::isspace(static_cast<unsigned char>(json[value])))
+                ++value;
+            if (value == json.size() || json[value++] != ':') continue;
+            while (value < json.size() && std::isspace(static_cast<unsigned char>(json[value])))
+                ++value;
+            if (value == json.size() || json[value] != '[') return std::nullopt;
+            array_begin = value;
+            break;
+        }
+        if (character == '{')
+            ++objects;
+        else if (character == '}')
+            --objects;
+        else if (character == '[')
+            ++arrays;
+        else if (character == ']')
+            --arrays;
+    }
     if (array_begin == std::string_view::npos) return std::nullopt;
 
     int depth = 0;
     for (std::size_t index = array_begin; index < json.size(); ++index)
     {
-        if (json[index] == '[')
+        if (json[index] == '"')
+        {
+            for (++index; index < json.size() && json[index] != '"'; ++index)
+                if (json[index] == '\\') ++index;
+        }
+        else if (json[index] == '[')
             ++depth;
         else if (json[index] == ']')
         {
@@ -167,7 +204,12 @@ std::vector<std::string> extract_objects(std::string_view array)
 
     for (std::size_t index = 0; index < array.size(); ++index)
     {
-        if (array[index] == '{')
+        if (array[index] == '"')
+        {
+            for (++index; index < array.size() && array[index] != '"'; ++index)
+                if (array[index] == '\\') ++index;
+        }
+        else if (array[index] == '{')
         {
             if (depth == 0) object_begin = index;
             ++depth;

@@ -74,18 +74,16 @@ extern "C" ARC_PROJECT_MODULE_EXPORT unsigned arc_offline_fixture_data_version()
     source = runtime.read_text(encoding="utf-8")
     source = '#include "RuntimeSystem.h"\n' + source.replace(
         "        return arc::project::project_status::success();",
-        "        if (!offline_fixture::install(world))\n"
+        f"        if (!offline_fixture::install(world, {'true' if graphics else 'false'}, {'true' if features else 'false'}))\n"
         '            throw std::runtime_error("Cannot install offline fixture system");\n'
         "        return arc::project::project_status::success();")
     runtime.write_text(source, encoding="utf-8")
     source = source.replace("    registrations.materialize_scene =", "    registrations.activate_scene = [](arc::framework::runtime& host, arc::framework::runtime_world& world) {\n"
                             "        offline_fixture::verify_data_acceptance(host, world);\n"
-                            f"        if (!offline_fixture::install_audio_acceptance(host, world, {'true' if features else 'false'})) throw std::runtime_error(\"Cannot install audio events\");\n"
                             "        offline_fixture::activate_interaction(host, world);\n"
                             "        return arc::project::project_status::success();\n    };\n    registrations.materialize_scene =")
     runtime.write_text(source, encoding="utf-8")
     if graphics:
-        source = source.replace("offline_fixture::install(world)", "offline_fixture::install(world, true)")
         source = source.replace("offline_fixture::activate_interaction(host, world);", "(void)host; (void)world;")
         runtime.write_text(source, encoding="utf-8")
     game = project / "Source" / "OfflineFixtureRuntime" / "Game.cpp"
