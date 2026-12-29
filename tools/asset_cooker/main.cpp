@@ -308,7 +308,7 @@ public:
         descriptor_.id = cook_processor_ids::mesh;
         descriptor_.name = "ARC Mesh";
         descriptor_.schema = artifact_schemas::mesh;
-        descriptor_.version = 5;
+        descriptor_.version = 6;
         descriptor_.schema_version = 4;
         descriptor_.input_types = {asset_types::imported_scene, asset_types::static_mesh};
     }
@@ -318,7 +318,7 @@ public:
     }
     std::string toolchain_fingerprint() const override
     {
-        return "arc.mesh-cooker/5;meshoptimizer-1.2;arc-virtual-geometry-3;arc-lighting-geometry-1;animation-1";
+        return "arc.mesh-cooker/6;meshoptimizer-1.2;arc-virtual-geometry-3;arc-lighting-geometry-1;animation-1";
     }
     asset_cook_result cook(const asset_cook_context& context) override
     {
@@ -435,20 +435,27 @@ public:
                                                 .schema = artifact_schemas::mesh_distance_field,
                                                 .schema_version = 1,
                                                 .bytes = std::move(distance_field_bytes)}}};
-        if (context.source.source_path.extension() == ".glb")
+        // Existing mesh imports may contain unsupported animation data while
+        // still being valid static meshes. Animation cooking is an explicit
+        // metadata choice, so adding the bounded rig path preserves that use.
+        const auto settings = nlohmann::json::parse(context.canonical_settings, nullptr, false);
+        if (!settings.is_object() || (settings.contains("cookAnimation") && !settings.at("cookAnimation").is_boolean()))
+            return {.error = {.code = asset_error_code::import_failed,
+                              .message = "Mesh cookAnimation setting must be a boolean"}};
+        if (settings.value("cookAnimation", false))
         {
             auto animated = render::import_animated_glb(context.source.source_path);
             if (!animated) return {.error = {.code = asset_error_code::import_failed, .message = animated.error()}};
-            if (animated.value())
-            {
-                auto encoded = render::encode_animation_asset(*animated.value());
-                if (!encoded) return {.error = {.code = asset_error_code::import_failed, .message = encoded.error()}};
-                result.artifacts.push_back({.name = "animation",
-                                            .extension = ".arcanimc",
-                                            .schema = artifact_schemas::animation,
-                                            .schema_version = 1,
-                                            .bytes = std::move(encoded).value()});
-            }
+            if (!animated.value())
+                return {.error = {.code = asset_error_code::import_failed,
+                                  .message = "Animation cooking requires an embedded GLB rig with clips"}};
+            auto encoded = render::encode_animation_asset(*animated.value());
+            if (!encoded) return {.error = {.code = asset_error_code::import_failed, .message = encoded.error()}};
+            result.artifacts.push_back({.name = "animation",
+                                        .extension = ".arcanimc",
+                                        .schema = artifact_schemas::animation,
+                                        .schema_version = 1,
+                                        .bytes = std::move(encoded).value()});
         }
         return result;
     }

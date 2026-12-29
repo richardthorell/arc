@@ -118,13 +118,13 @@ struct runtime_config
     std::uint64_t maximum_decoded_bytes = 64 * 1024 * 1024;
 };
 
-struct clip_load_result
+struct [[nodiscard]] clip_load_result
 {
     clip_id clip{};
     runtime_error error{runtime_error::none};
 };
 
-struct playback_result
+struct [[nodiscard]] playback_result
 {
     source_id source{};
     runtime_error error{runtime_error::none};

@@ -8,7 +8,11 @@ soak, performance budget, Shipping relocation or SDK upgrade/rollback acceptance
 ## ANIM-1: imported animation in a packaged client
 
 The existing GLB mesh cooker additionally produces an `animation` artifact for
-supported animated meshes. The version-one artifact contains a weighted mesh,
+supported animated meshes when the asset's `.arcmeta` sets
+`"settings": {"cookAnimation": true}`. Existing static mesh imports keep their
+behavior even if the source contains clips outside this bounded subset. Opted-in
+animation imports fail explicitly on unsupported rigs or missing clips.
+The version-one artifact contains a weighted mesh,
 parent-before-child skeleton, inverse-bind matrices, clips and event metadata.
 Source joint indices and tracks are remapped together. The decoder needs no
 source files, and the runtime consumes the existing engine animation evaluator.

@@ -81,7 +81,7 @@ def prepare_animation_fixture(project: Path, visual: Path) -> None:
     (folder / "Rig.glb").write_bytes(glb)
     (folder / "Rig.glb.arcmeta").write_text(json.dumps({"format": "arc.asset-meta", "formatVersion": 1,
         "guid": RIG_GUID, "type": "a7ca55e7-0000-0001-0000-000000000007",
-        "importer": "a7ca55e7-0000-0002-0000-000000000007", "settings": {}, "settingsVersion": 1, "subassets": []}), encoding="utf-8")
+        "importer": "a7ca55e7-0000-0002-0000-000000000007", "settings": {"cookAnimation": True}, "settingsVersion": 1, "subassets": []}), encoding="utf-8")
     supplement = json.loads(visual.read_text(encoding="utf-8"))
     supplement.setdefault("dependencies", []).append({"guid": RIG_GUID, "expectedType": "a7ca55e7-0000-0001-0000-000000000007",
         "pathHint": "Content/OfflineAnimation/Rig.glb", "required": True})
