@@ -12,6 +12,8 @@
 #include "AudioAcceptance.h"
 #include "AnimationAcceptance.h"
 #include "ParticleAcceptance.h"
+#include "QaAcceptance.h"
+#include "DistributionAcceptance.h"
 #include "OfflineFixtureRuntime.reflection.h"
 #include <arc/framework/runtime_world.h>
 #include <iostream>
@@ -28,6 +30,7 @@ inline bool install(arc::framework::runtime_world& world, bool graphics = false)
     verify_pointer_input(world.entities());
     if (!graphics && (!install_animation(world) || !install_particles(world))) return false;
     if (!graphics && !install_interaction(world, install_ui(world.entities()))) return false;
+    if (!graphics && !install_qa(world)) return false;
     if (graphics)
         for (const auto entity : world.entities().entities())
         {

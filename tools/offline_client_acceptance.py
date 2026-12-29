@@ -82,6 +82,7 @@ extern "C" ARC_PROJECT_MODULE_EXPORT unsigned arc_offline_fixture_data_version()
                             "        offline_fixture::verify_data_acceptance(host, world);\n"
                             f"        if (!offline_fixture::install_audio_acceptance(host, world, {'true' if features else 'false'})) throw std::runtime_error(\"Cannot install audio events\");\n"
                             "        offline_fixture::activate_interaction(host, world);\n"
+                            "        offline_fixture::verify_distribution_settings(host);\n"
                             "        return arc::project::project_status::success();\n    };\n    registrations.materialize_scene =")
     runtime.write_text(source, encoding="utf-8")
     if graphics:

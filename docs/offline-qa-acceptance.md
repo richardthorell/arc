@@ -1,0 +1,197 @@
+# Offline QA acceptance
+
+This is the separate QA follow-up to ANIM-1, FX-1 and TOOLS-1. It provides
+repeatable evidence collection for QA-1 through QA-4. The harness implementation
+and its unit tests do **not** mean those acceptance tasks have passed.
+
+Native runs, a longer soak, measured hardware budgets, Shipping relocation and
+SDK upgrade/rollback evidence are still pending. Retain the generated reports
+and update this document with the exact SDK commits, hardware, commands and
+results after running them. Do not replace unavailable measurements with zero.
+
+## Inputs
+
+- Windows with a working Vulkan device and the native build toolchain.
+- An installed candidate SDK containing the opt-in native QA host, plus the
+  `arc-project` and `arc-cook` tools. QA never builds against engine source paths.
+- A prepared external `OfflineFixture` project and its published distribution.
+  Generate these from this branch's fixture; an older distribution will not
+  contain its QA lifecycle or settings checks.
+- For QA-3, a real Shipping directory and ZIP produced by `arc-project package
+  --zip`, with the same project identity and inventory.
+- For QA-4, a separate archived, clean, known-good SDK with the full animation,
+  audio and particle APIs, plus its successful `offline_client_acceptance.py
+  --features-render` result. The earlier `9fdfeee4` SDK predates those APIs and is
+  not a valid baseline for this full fixture.
+
+All commands below are examples from the repository root. Use new workspace and
+artifact paths on each attempt. The runners retain failures and partial evidence.
+
+## Prepare and validate the external fixture
+
+```powershell
+python tools/offline_client_acceptance.py `
+  --sdk D:/ARC-SDK/candidate --configuration RelWithDebInfo `
+  --workspace D:/ARC-QA/fixture --artifacts D:/ARC-QA/fixture-evidence `
+  --features-render --timeout 120
+```
+
+The retained project is `D:/ARC-QA/fixture/project`, and its package is
+`D:/ARC-QA/fixture/distribution`. This separate capture run verifies actual
+animation deformation, attachment movement, bounded particle rendering and
+non-silent native audio callbacks. The QA timing runs deliberately make no
+captures.
+
+## QA-1: repeated sessions and soak; QA-2: performance
+
+```powershell
+python tools/offline_qa_acceptance.py `
+  --distribution D:/ARC-QA/fixture/distribution `
+  --artifacts D:/ARC-QA/sessions-first-measurement `
+  --scene-cycles 100 --soak-seconds 1800 `
+  --warmup-frames 120 --sample-frames 1200 --dense-entities 512 `
+  --timeout 3600
+```
+
+The opt-in `ARC_OFFLINE_QA_CONFIG` file selects the native harness. Normal
+applications do not enter it by default. The launcher copies the distribution,
+uses an unrelated working directory and isolated writable user storage, and
+retains the exact workload/configuration. A native Win32 input script exercises
+project effects, world pointer actions, HUD and keyboard pause/resume, spawning
+16 objects, despawning them and scene replacement. The same script repeats
+during the real wall-clock soak. The opt-in QA host advances simulation by a fixed
+1/60 second per presented frame, making action waits deterministic across GPUs;
+paused frame waits assert that the fixed tick does not advance. Timing samples
+and soak duration still use measured wall time. This is a controlled fixed-work
+performance workload, not a claim about ordinary wall-time frame pacing.
+
+The quiet and dense passes share a preallocated pool. The dense pass enables
+512 additional mesh entities and periodically triggers particles; the quiet pass
+keeps the extra meshes hidden. `visibleMeshes` and rendering counters prove the
+workload difference. `activeEntities` includes hidden allocated entities and is
+not expected to grow between those passes.
+
+Evidence under `native/` includes:
+
+- `config.json` and `input.txt`: requested workload and input sequence.
+- `launch.json`: distribution build identity, target, OS/CPU and process exit.
+- `native-report.json`: completion, GPU/driver identity, stage boundaries, cycles
+  and limitations.
+- `frames.csv`: native frame, advance, fixed-phase and present times; GPU pass
+  sums where supported; tracked allocations, process memory, queue depth, live
+  resources, entity/visibility and draw counters. Warmup rows are excluded from
+  measured percentiles. Delayed GPU samples retain their source profile frame.
+- `stdout.txt`/`stderr.txt`: actual fixture and engine lifecycle diagnostics.
+- `result.json`: p50/p95/p99/max, counter ranges, lifecycle checks and budgets.
+
+The analyzer rejects incomplete sample sets, nonfinite metrics, missing or
+duplicate cleanup, unbalanced spawn/despawn, missing project events and an early
+soak exit. Completed scripted session boundaries must have no queued jobs and
+the same live entity/material/texture/geometry/palette counts. Visible GPU instance
+counts remain measured separately because live particle bursts can change them. It checks
+actual lifecycle callback logs; there is no invented public
+subscription count. Queue/resource metrics and per-cycle snapshots remain
+available for trend inspection.
+
+First collect the measurements and record the GPU/driver, machine power mode,
+resolution and workload. Then establish a budget file for that machine and rerun
+the same workload with `--budgets D:/ARC-QA/measured-budgets.json`. The file maps
+`quiet`, `dense` or `soak` to numeric limits. Supported keys are
+`frameP95Ms`, `fixedPhaseP95Ms`, `presentP95Ms`, `gpuPassP95Ms`, and counter names
+with `Max` or `Growth`, for example `queuedJobsMax`, `privateBytesGrowth` or
+`skinPalettesGrowth`. Growth means last minus first observed value for that stage;
+peak limits inspect the maximum. Specify both when that distinction matters.
+Unsupported GPU timings fail a requested GPU budget rather than pretending to
+meet it. No budget file means measurement only, recorded as `not-set`.
+
+Timing scope is explicit: fixed-phase time includes input preparation, fixed
+systems and arena resets; GPU pass sums are not the GPU critical path. ARC tracked
+allocation counters do not represent every process allocation. Resource counters
+are sampled periodically, with their sample frame retained in CSV. Warmup and
+resource caches can change memory without indicating a leak; compare settled
+cycle boundaries and sustained trends before choosing a growth budget.
+
+## QA-3: Shipping distribution
+
+Prepare a separate Shipping fixture using `offline_client_acceptance.py
+--configuration Shipping`. Publish its directory and ZIP with the installed
+project tool's normal `package --zip` option. Run:
+
+```powershell
+python tools/offline_distribution_acceptance.py `
+  --distribution D:/ARC-QA/shipping/distribution `
+  --distribution-zip D:/ARC-QA/shipping/distribution.zip `
+  --artifacts D:/ARC-QA/shipping-evidence --timeout 120
+```
+
+Alternatively append `--shipping-distribution` and `--shipping-zip` to the QA-1/2
+runner. Both forms are required for QA-3 completion. The helper validates the
+inventory, relocates directory and ZIP independently, runs from unrelated working
+directories with a system-only search path and isolated user storage, and checks
+native fixed-step execution, clean exit/relaunch, actual input-setting save/load
+and actionable native missing-content failure. It never treats a Python-created
+sentinel as settings persistence.
+
+This is environment isolation, not a clean OS image or measured physical network
+disconnection. Other processes, registry and system libraries remain accessible.
+The settings helper uses public input rebinding APIs at a path derived from the
+documented Windows host storage convention; it does not establish a new public
+runtime storage API. Relocation bootstrap alone does not prove rendered pixels
+or audible playback; those require the separate feature capture run.
+
+## QA-4: SDK upgrade and rollback
+
+Archive a clean, feature-complete known-good SDK and its successful feature
+acceptance report before testing a candidate. Use the exact same retained
+authoring project for all three stages:
+
+```powershell
+python tools/offline_sdk_upgrade_acceptance.py `
+  --baseline-sdk D:/ARC-SDK/archived-known-good `
+  --candidate-sdk D:/ARC-SDK/candidate `
+  --baseline-evidence D:/ARC-QA/known-good-features/result.json `
+  --project D:/ARC-QA/fixture/project `
+  --workspace D:/ARC-QA/sdk-upgrade-work `
+  --artifacts D:/ARC-QA/sdk-upgrade-evidence `
+  --configuration RelWithDebInfo --timeout 120 --build-timeout 1800
+```
+
+The runner requires distinct recorded clean SDK commits and a known-good report
+for the baseline commit/configuration that actually verified animation/effects.
+It hashes all installed SDK files, snapshots authoring inputs (`Source`, `Content`,
+`Config`, optional `cmake`, the project descriptor and CMake entry point), and
+builds fresh copies of those identical bytes against baseline, candidate and
+baseline again. No source migration is silently performed, and build/cache data
+is not copied between stages.
+
+Each stage loads the real editor module, cooks/packages the project and runs
+relocated bootstrap plus feature pixel/audio acceptance. The candidate can fail
+while baseline rollback still runs and is reported separately. Such a run remains
+failed overall. The runner verifies that SDK files and authoring source hashes
+did not change and that rollback restores the baseline asset schema inventory.
+
+The final report lists changed/added/removed public header files and cooked asset
+schema identities/versions. These inventories need human semantic review: a
+changed header hash is not an ABI compatibility assessment, and one fixture
+cannot exercise every API. Review the differences and retained runtime evidence
+before recommending a game project upgrade.
+
+## Current evidence and remaining work
+
+- Python unit tests exercise malformed/incomplete telemetry rejection, actual
+  budget evaluation, source identity, known-good matching, schema differences,
+  failed-candidate rollback ordering and distribution failure handling.
+- Native QA host/fixture compilation and real QA-1/2 sessions/soak are pending.
+- Hardware-specific performance budgets and a measured before/after comparison
+  are pending; no fabricated threshold is presented as an acceptance result.
+- Shipping directory/ZIP persistence/relaunch/missing-content runs are pending.
+- A clean feature-complete archived SDK baseline and real QA-4 three-stage
+  evidence are pending. The old API-incomplete SDK is explicitly rejected.
+
+Run focused parser/orchestration tests with:
+
+```powershell
+python -m unittest discover -s tools/tests -p 'test_offline_qa_acceptance.py'
+python -m unittest discover -s tools/tests -p 'test_offline_sdk_upgrade_acceptance.py'
+python -m unittest discover -s tools/tests -p 'test_offline_distribution_acceptance.py'
+```

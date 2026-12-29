@@ -101,6 +101,7 @@ target_compile_definitions(arc-platform-windows
 # diagnostics/samples unchanged. Packaged clients link this entry explicitly.
 add_library(arc-platform-windows-packaged-entry STATIC
     src/windows_entry.cpp
+    src/windows_offline_qa.cpp
     src/windows_graphics_smoke.cpp
     src/windows_scene_smoke.cpp
     src/windows_vulkan_presenter.cpp
@@ -112,6 +113,7 @@ target_compile_definitions(arc-platform-windows-packaged-entry PRIVATE
     WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(arc-platform-windows-packaged-entry PUBLIC
     arc-platform-windows arc-project arc-scene shell32)
+target_link_libraries(arc-platform-windows-packaged-entry PRIVATE "$<BUILD_INTERFACE:arc-third-party-json>" psapi)
 if(ARC_BUILD_RENDER_VULKAN)
     target_link_libraries(arc-platform-windows-packaged-entry PUBLIC arc-render-vulkan)
 endif()
@@ -126,6 +128,7 @@ install(TARGETS arc-platform-windows-packaged-entry EXPORT ARCTargets
 if(ARC_BUILD_LIVE_PLAY_DEV AND TARGET arc-live-play-dev)
     add_library(arc-platform-windows-live-play-entry STATIC
         src/windows_entry.cpp
+        src/windows_offline_qa.cpp
         src/windows_graphics_smoke.cpp
         src/windows_scene_smoke.cpp
         src/windows_vulkan_presenter.cpp
@@ -137,6 +140,7 @@ if(ARC_BUILD_LIVE_PLAY_DEV AND TARGET arc-live-play-dev)
         ARC_WINDOWS_HAS_VULKAN=$<BOOL:${ARC_BUILD_RENDER_VULKAN}> WIN32_LEAN_AND_MEAN NOMINMAX)
     target_link_libraries(arc-platform-windows-live-play-entry PUBLIC
         arc-platform-windows arc-project arc-live-play-dev arc-scene shell32)
+    target_link_libraries(arc-platform-windows-live-play-entry PRIVATE "$<BUILD_INTERFACE:arc-third-party-json>" psapi)
     if(ARC_BUILD_RENDER_VULKAN)
         target_link_libraries(arc-platform-windows-live-play-entry PUBLIC arc-render-vulkan)
     endif()

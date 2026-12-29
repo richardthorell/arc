@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+"""QA-1/QA-2 native session/soak and capture-free timing; optionally include QA-3 distribution evidence."""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import math
+import os
+from pathlib import Path, PurePosixPath
+import platform
+import shutil
+import statistics
+import subprocess
+import time
+
+from verify_relocated_package import SmokeFailure, verify_distribution
+
+
+QA_SCRIPT = """resize 960 540
+focus 1
+key_down 80
+key_up 80
+wait 180
+click 100 100
+wait 2
+click 260 460
+wait 8
+check_pause 1
+click 480 286
+wait 2
+check_pause 0
+key_down 27
+key_up 27
+wait 8
+check_pause 1
+key_down 27
+key_up 27
+wait 2
+check_pause 0
+key_down 78
+key_up 78
+wait 2
+key_down 78
+key_up 78
+wait 2
+finish
+"""
+
+TIMINGS = ("frameMs", "advanceMs", "fixedPhaseMs", "presentMs")
+COUNTERS = ("activeEntities", "visibleMeshes", "trackedBytes", "allocations", "deallocations", "workingSetBytes",
+            "privateBytes", "queuedJobs", "uiDrawCalls", "cpuDrawSubmissions", "indirectCommands",
+            "gpuInstances", "materials", "textures", "geometry", "skinPalettes")
+
+
+def finite_number(value: object, field: str, minimum: float = 0) -> float:
+    try:
+        result = float(value)
+    except (TypeError, ValueError) as error:
+        raise SmokeFailure(f"Invalid numeric metric {field}") from error
+    if isinstance(value, bool) or not math.isfinite(result) or result < minimum:
+        raise SmokeFailure(f"Invalid numeric metric {field}: {value}")
+    return result
+
+
+def percentile(values: list[float], fraction: float) -> float:
+    if not values:
+        raise SmokeFailure("No measured samples")
+    ordered = sorted(values)
+    position = (len(ordered) - 1) * fraction
+    low, high = math.floor(position), math.ceil(position)
+    return ordered[low] + (ordered[high] - ordered[low]) * (position - low)
+
+
+def summarize(values: list[float]) -> dict:
+    return {"samples": len(values), "mean": statistics.fmean(values), "p50": percentile(values, .5),
+            "p95": percentile(values, .95), "p99": percentile(values, .99), "max": max(values)}
+
+
+def summarize_frames(file: Path, sample_frames: int) -> dict:
+    """Compute only from actual native rows; missing GPU support remains unavailable."""
+    timings: dict[str, dict[str, list[float]]] = {}
+    counters: dict[str, dict[str, dict]] = {}
+    resolutions: dict[str, set[tuple[int, int]]] = {}
+    rows = 0
+    with file.open(encoding="utf-8", newline="") as source:
+        reader = csv.DictReader(source)
+        required = {"stage", "cycle", "frame", "warmup", "elapsedSeconds", "gpuTimingsAvailable", "gpuPassMs",
+                    "renderWidth", "renderHeight", *TIMINGS, *COUNTERS}
+        if not required.issubset(reader.fieldnames or []):
+            raise SmokeFailure("Native QA frame CSV is missing required metrics")
+        previous_frame = -1
+        for row in reader:
+            rows += 1
+            if rows > 2_000_000:
+                raise SmokeFailure("Native QA frame CSV exceeds the bounded analysis limit")
+            stage = row["stage"]
+            if stage not in {"quiet", "dense", "session", "soak", "warmup"}:
+                raise SmokeFailure(f"Unknown QA stage: {stage}")
+            frame = finite_number(row["frame"], "frame")
+            if frame <= previous_frame:
+                raise SmokeFailure("Native QA frame indices are not strictly increasing")
+            previous_frame = frame
+            finite_number(row["elapsedSeconds"], "elapsedSeconds")
+            if row["warmup"] not in {"0", "1"}:
+                raise SmokeFailure("Invalid warmup flag")
+            if row["warmup"] == "1":
+                continue
+            metrics = timings.setdefault(stage, {name: [] for name in (*TIMINGS, "gpuPassMs")})
+            for name in TIMINGS:
+                metrics[name].append(finite_number(row[name], name))
+            gpu = row["gpuTimingsAvailable"]
+            if gpu not in {"0", "1", "false", "true"}:
+                raise SmokeFailure("Invalid GPU timing availability flag")
+            if gpu in {"1", "true"}:
+                metrics["gpuPassMs"].append(finite_number(row["gpuPassMs"], "gpuPassMs"))
+            stage_counters = counters.setdefault(stage, {})
+            for name in COUNTERS:
+                value = finite_number(row[name], name)
+                current = stage_counters.setdefault(name, {"first": value, "last": value, "min": value, "max": value})
+                current.update(last=value, min=min(current["min"], value), max=max(current["max"], value))
+            width = finite_number(row["renderWidth"], "renderWidth", 1)
+            height = finite_number(row["renderHeight"], "renderHeight", 1)
+            resolutions.setdefault(stage, set()).add((int(width), int(height)))
+    for name in ("quiet", "dense"):
+        if len(timings.get(name, {}).get("frameMs", [])) != sample_frames:
+            raise SmokeFailure(f"Native QA must contain exactly {sample_frames} measured {name} frames")
+    return {stage: {"timingsMs": {name: summarize(values) if values else None for name, values in metrics.items()},
+                    "counters": counters[stage], "resolutions": sorted(resolutions[stage])}
+            for stage, metrics in timings.items()}
+
+
+def evaluate_budgets(summary: dict, budgets: dict) -> list[str]:
+    """Budgets are supplied after measuring hardware/workload, never invented by this runner."""
+    if not isinstance(budgets, dict):
+        raise SmokeFailure("Budgets must be an object mapping stages to metric limits")
+    failures = []
+    for stage, fields in budgets.items():
+        if stage not in {"quiet", "dense", "soak"} or not isinstance(fields, dict):
+            raise SmokeFailure("Budget stages must be quiet, dense or soak objects")
+        for name, threshold in fields.items():
+            limit = finite_number(threshold, f"{stage}.{name}")
+            if name in {"frameP95Ms", "fixedPhaseP95Ms", "presentP95Ms", "gpuPassP95Ms"}:
+                metric = {"frameP95Ms": "frameMs", "fixedPhaseP95Ms": "fixedPhaseMs",
+                          "presentP95Ms": "presentMs", "gpuPassP95Ms": "gpuPassMs"}[name]
+                values = summary.get(stage, {}).get("timingsMs", {}).get(metric)
+                actual = values["p95"] if values else None
+            elif name.endswith("Growth") and name[:-6] in COUNTERS:
+                values = summary.get(stage, {}).get("counters", {}).get(name[:-6])
+                actual = values["last"] - values["first"] if values else None
+            elif name.endswith("Max") and name[:-3] in COUNTERS:
+                values = summary.get(stage, {}).get("counters", {}).get(name[:-3])
+                actual = values["max"] if values else None
+            else:
+                raise SmokeFailure(f"Unknown budget metric: {stage}.{name}")
+            if actual is None or actual > limit:
+                failures.append(f"{stage}.{name}: observed {actual}, limit {limit}")
+    return failures
+
+
+def fixture_reports(stdout: str) -> list[dict]:
+    marker = "ARC offline QA fixture stopped "
+    reports = []
+    for line in stdout.splitlines():
+        if line.startswith(marker):
+            value = json.loads(line[len(marker):])
+            if not isinstance(value, dict):
+                raise SmokeFailure("Malformed native fixture lifecycle report")
+            reports.append(value)
+    return reports
+
+
+def validate_native_report(report: dict, config: dict, summary: dict, stdout: str) -> dict:
+    if (report.get("format") != "arc.offline-qa-report" or report.get("version") != 1 or
+            report.get("completed") is not True):
+        raise SmokeFailure("Native QA report is missing, incompatible, or incomplete")
+    if report.get("config") != config:
+        raise SmokeFailure("Native QA ran a different workload configuration")
+    cycles = report.get("cycles")
+    if not isinstance(cycles, list):
+        raise SmokeFailure("Native QA report has no cycle evidence")
+    sessions = [cycle for cycle in cycles if cycle.get("kind") == "session"]
+    if len(sessions) != config["sceneCycles"]:
+        raise SmokeFailure("Native QA did not complete the requested scene restart cycles")
+    stable_fields = ("activeEntities", "materials", "textures", "geometry", "skinPalettes")
+    boundary_resources = []
+    for cycle in cycles:
+        end = cycle.get("end", {})
+        if finite_number(end.get("queuedJobs"), "cycle.queuedJobs") != 0:
+            raise SmokeFailure("Native QA retained queued work at a completed session boundary")
+        counts = {name: finite_number(end.get(name), f"cycle.{name}") for name in stable_fields}
+        if boundary_resources and counts != boundary_resources[0]:
+            raise SmokeFailure("Native QA session resource counts did not return to the same bounded state")
+        boundary_resources.append(counts)
+    elapsed = finite_number(report.get("soakElapsedSeconds"), "soakElapsedSeconds")
+    if elapsed < config["soakSeconds"]:
+        raise SmokeFailure("Native QA soak ended before the requested wall-clock duration")
+    for name in ("quiet", "dense"):
+        stage = summary[name]
+        if stage["counters"]["activeEntities"]["min"] <= 0:
+            raise SmokeFailure("QA measured an empty world")
+    if summary["dense"]["counters"]["visibleMeshes"]["max"] <= summary["quiet"]["counters"]["visibleMeshes"]["max"]:
+        raise SmokeFailure("Dense workload did not actually increase visible meshes")
+    stopped = fixture_reports(stdout)
+    installed = stdout.count("ARC offline QA fixture installed")
+    if installed < config["sceneCycles"] or installed != len(stopped):
+        raise SmokeFailure("Fixture installations and completed cleanup reports do not match")
+    scripted = []
+    for value in stopped:
+        if value.get("activeSpawned") != 0 or value.get("spawned") != value.get("destroyed") or value.get("paused") is not False:
+            raise SmokeFailure("Fixture stopped with live spawned objects, unmatched destruction or paused state")
+        if value.get("spawnCommands", 0):
+            if (value["spawnCommands"] != 2 or value.get("spawned") != 16 or value.get("destroyed") != 16 or
+                    value.get("routedP") != 1 or value.get("worldActions") != 1 or value.get("value") != 64):
+                raise SmokeFailure("Fixture events were missing, duplicated or not delivered to project systems")
+            scripted.append(value)
+    if len(scripted) < config["sceneCycles"]:
+        raise SmokeFailure("Requested sessions did not complete the project event/spawn actions")
+    # These existing runtime logs count actual lifecycle callbacks, not inferred subscriptions.
+    for start, stop in (("ARC offline particles installed", "ARC offline particles stopped live=0 pool=0 clean=1"),
+                        ("ARC offline services installed ", "ARC offline services stopped ")):
+        if stdout.count(start) != installed or stdout.count(stop) != installed:
+            raise SmokeFailure(f"Missing or duplicate runtime cleanup evidence: {start}")
+    if stdout.count("ARC interaction pause 1") < config["sceneCycles"] * 2 or stdout.count("ARC interaction pause 0") < config["sceneCycles"] * 2:
+        raise SmokeFailure("Session script did not exercise both HUD and keyboard pause/resume")
+    return {"sessions": len(sessions), "soakElapsedSeconds": elapsed,
+            "fixtureInstallations": installed, "fixtureStops": stopped,
+            "completedBoundaryResources": boundary_resources}
+
+
+def run_native_acceptance(distribution: Path, artifacts: Path, *, scene_cycles: int = 10,
+                          soak_seconds: float = 600, warmup_frames: int = 120, sample_frames: int = 600,
+                          dense_entities: int = 512, timeout: float = 1800, budgets: dict | None = None) -> dict:
+    if os.name != "nt":
+        raise SmokeFailure("Native offline QA requires Windows/Vulkan")
+    if (scene_cycles < 1 or sample_frames < 1 or warmup_frames < 0 or dense_entities < 1 or
+            not math.isfinite(soak_seconds) or soak_seconds < 0 or not math.isfinite(timeout) or timeout <= 0):
+        raise SmokeFailure("Invalid QA workload or timeout")
+    distribution, artifacts = distribution.resolve(), artifacts.resolve()
+    if artifacts.is_relative_to(distribution) or distribution.is_relative_to(artifacts):
+        raise SmokeFailure("QA artifacts and the input distribution must be separate directory trees")
+    artifacts.mkdir(parents=True, exist_ok=False)
+    manifest_path = distribution / "arc-distribution.json"
+    raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest = verify_distribution(distribution, raw["target"]["configuration"])
+    if manifest["role"] != "client":
+        raise SmokeFailure("QA requires a packaged graphical client")
+    stage, cwd, data = artifacts / "relocated", artifacts / "unrelated-cwd", artifacts / "user-data"
+    shutil.copytree(distribution, stage)
+    cwd.mkdir()
+    data.mkdir()
+    script = artifacts / "input.txt"
+    script.write_text(QA_SCRIPT, encoding="utf-8")
+    config = {"format": "arc.offline-qa-config", "version": 1,
+              "outputPath": str(artifacts / "native-report.json"), "scriptPath": str(script),
+              "warmupFrames": warmup_frames, "sampleFrames": sample_frames, "sceneCycles": scene_cycles,
+              "soakSeconds": soak_seconds, "denseEntities": dense_entities, "eventIntervalFrames": 60}
+    config_path = artifacts / "config.json"
+    config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    environment = {key: value for key, value in os.environ.items() if not key.startswith("ARC_")}
+    environment.pop("ELECTRON_RUN_AS_NODE", None)
+    environment.update(ARC_OFFLINE_QA_CONFIG=str(config_path), ARC_OFFLINE_QA_DENSE_ENTITIES=str(dense_entities),
+                       LOCALAPPDATA=str(data), APPDATA=str(data))
+    entry = stage.joinpath(*PurePosixPath(manifest["entrypoint"]["value"]).parts)
+    started = time.monotonic()
+    with (artifacts / "stdout.txt").open("w", encoding="utf-8") as stdout, (artifacts / "stderr.txt").open("w", encoding="utf-8") as stderr:
+        process = subprocess.run([str(entry)], cwd=cwd, env=environment, stdout=stdout, stderr=stderr,
+                                 check=False, timeout=timeout)
+    launch = {"exitCode": process.returncode, "elapsedSeconds": time.monotonic() - started,
+              "distributionBuildId": manifest["buildId"], "target": manifest["target"],
+              "host": {"platform": platform.platform(), "processor": platform.processor(), "logicalCpus": os.cpu_count()}}
+    (artifacts / "launch.json").write_text(json.dumps(launch, indent=2) + "\n", encoding="utf-8")
+    if process.returncode:
+        raise SmokeFailure(f"Native QA client exited {process.returncode}; retained stdout/stderr")
+    native = json.loads((artifacts / "native-report.json").read_text(encoding="utf-8"))
+    summary = summarize_frames(artifacts / "frames.csv", sample_frames)
+    lifecycle = validate_native_report(native, config, summary, (artifacts / "stdout.txt").read_text(encoding="utf-8"))
+    failures = evaluate_budgets(summary, budgets if budgets is not None else {})
+    result = {"format": "arc.offline-qa-analysis", "version": 1, "completed": not failures,
+              "tasks": ["QA-1", "QA-2"], "workload": config, "launch": launch, "native": native,
+              "stages": summary, "lifecycle": lifecycle, "budgets": budgets,
+              "budgetFailures": failures, "performanceBudgetStatus": "evaluated" if budgets else "not-set",
+              "limitations": [*native.get("limitations", []),
+                  "fixedPhaseMs includes host input preparation and fixed systems; it is not individual fixed-tick timing.",
+                  "Capture-free timing does not replace the separate packaged Vulkan pixel acceptance.",
+                  "No performance budget is claimed when no measured-hardware budget file is supplied."]}
+    (artifacts / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    if failures:
+        raise SmokeFailure("Native QA exceeded supplied budgets: " + "; ".join(failures))
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--distribution", required=True, type=Path)
+    parser.add_argument("--artifacts", required=True, type=Path)
+    parser.add_argument("--scene-cycles", type=int, default=10)
+    parser.add_argument("--soak-seconds", type=float, default=600)
+    parser.add_argument("--warmup-frames", type=int, default=120)
+    parser.add_argument("--sample-frames", type=int, default=600)
+    parser.add_argument("--dense-entities", type=int, default=512)
+    parser.add_argument("--timeout", type=float, default=1800)
+    parser.add_argument("--budgets", type=Path, help="Measured-hardware budgets; omitted means collect evidence only")
+    parser.add_argument("--shipping-distribution", type=Path)
+    parser.add_argument("--shipping-zip", type=Path)
+    args = parser.parse_args()
+    args.artifacts.mkdir(parents=True, exist_ok=True)
+    report = {"format": "arc.offline-qa-suite", "version": 1, "completed": False, "checks": {}}
+    try:
+        budgets = json.loads(args.budgets.read_text(encoding="utf-8")) if args.budgets else None
+        report["checks"]["sessionsAndPerformance"] = run_native_acceptance(
+            args.distribution, args.artifacts / "native", scene_cycles=args.scene_cycles,
+            soak_seconds=args.soak_seconds, warmup_frames=args.warmup_frames, sample_frames=args.sample_frames,
+            dense_entities=args.dense_entities, timeout=args.timeout, budgets=budgets)
+        if args.shipping_distribution:
+            from offline_distribution_acceptance import run_distribution_acceptance
+            report["checks"]["distribution"] = run_distribution_acceptance(
+                args.shipping_distribution, args.shipping_zip, args.artifacts / "distribution", args.timeout)
+            if report["checks"]["distribution"].get("completed") is not True:
+                raise SmokeFailure("Distribution acceptance is incomplete")
+        report["completed"] = True
+    except (OSError, ValueError, KeyError, SmokeFailure, subprocess.SubprocessError) as error:
+        report["failure"] = str(error)
+        print(f"Offline QA failed: {error}")
+    (args.artifacts / "result.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    return 0 if report["completed"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
