@@ -124,6 +124,23 @@ are sampled periodically, with their sample frame retained in CSV. Warmup and
 resource caches can change memory without indicating a leak; compare settled
 cycle boundaries and sustained trends before choosing a growth budget.
 
+### Journal ownership found by measurement
+
+The initial measurement exposed unacknowledged ECS change history in the external
+fixture. Over 1,200 quiet frames, tracked outstanding bytes grew from 11,142,384 to
+114,831,912; the following dense pass grew from 171,524,808 to 256,849,464. Entity and
+renderer resource counts remained constant, and restarting a world released the
+history. The retained evidence is `out/build/offline-qa-measured-baseline`.
+
+Fixture revision `72b19778` registers a project-owned module that acknowledges
+journals after fixed and presentation systems have joined and flushed commands,
+including paused presentation frames. This fixture has no journal consumers.
+Projects that add consumers must retire through the minimum cursor acknowledged
+by all of them, as described in `engine/ecs/README.md`. Engine defaults and public
+cursor semantics are unchanged. A regression updates 512 entities over 256 frames
+with independent fast and slow readers and verifies event delivery, current
+revisions and bounded retained allocations after acknowledgement.
+
 ## QA-3: Shipping distribution
 
 Prepare a separate Shipping fixture using `offline_client_acceptance.py
@@ -189,17 +206,126 @@ changed header hash is not an ABI compatibility assessment, and one fixture
 cannot exercise every API. Review the differences and retained runtime evidence
 before recommending a game project upgrade.
 
-## Current evidence and remaining work
+## Recorded acceptance, 29 December 2026
 
-- Python unit tests exercise malformed/incomplete telemetry rejection, actual
-  budget evaluation, source identity, known-good matching, schema differences,
-  failed-candidate rollback ordering and distribution failure handling.
-- Native QA host/fixture compilation and real QA-1/2 sessions/soak are pending.
-- Hardware-specific performance budgets and a measured before/after comparison
-  are pending; no fabricated threshold is presented as an acceptance result.
-- Shipping directory/ZIP persistence/relaunch/missing-content runs are pending.
-- A clean feature-complete archived SDK baseline and real QA-4 three-stage
-  evidence are pending. The old API-incomplete SDK is explicitly rejected.
+The installed candidate SDK is clean commit
+`1bb780a801cbb2b8b5dcb41688d8fde0332c6406`, built with MSVC 19.44.35222.0 and
+Slang 2026.14.1 in RelWithDebInfo and Shipping. The final external fixture source
+is repository revision `72b1977809a9c0f89405d312b6cf438d200787ab`; its journal
+ownership correction changes project code, not the installed SDK or public API.
+
+Hardware: Windows 10 build 19045, Intel i7-6700K at 4 GHz (8 logical CPUs), NVIDIA
+GeForce RTX 5070 Ti, Windows driver 32.0.16.1088 (raw Vulkan driver version
+2559967232), active Balanced power scheme
+`381b4222-f694-41f0-9685-ff5bb260df2e`. Timing runs use 960 × 540 rendering, 120
+warmup frames and 1,200 measured frames per quiet/dense pass, with 512 additional
+dense meshes. Local builds and other acceptance captures finish before timing.
+
+### QA-1 and QA-2
+
+The corrected first measurement completed 10 scripted sessions and a 60-second
+soak, with 27 matching world installations/stops. Evidence is
+`out/build/offline-qa-journal-measurement`. Both quiet and dense stages retained
+exactly 1,278,504 tracked bytes throughout their measured frames, with no tracked
+allocations or deallocations in either pass. The process-memory metrics remain
+separate from that narrower ARC instrumentation.
+
+| Metric | Corrected quiet | Corrected dense | Quiet / dense budget |
+|---|---:|---:|---:|
+| Frame p95 (ms) | 17.395 | 18.112 | 26.25 / 27.25 |
+| Fixed-phase p95 (ms) | 0.728 | 0.780 | 1.25 / 1.25 |
+| Present p95 (ms) | 16.263 | 17.002 | 24.50 / 25.75 |
+| GPU pass-sum p95 (ms) | 0.215 | 0.349 | 0.35 / 0.55 |
+| Tracked bytes, peak | 1,278,504 | 1,278,504 | 2,097,152 / 2,097,152 |
+| Private bytes, peak | 615,403,520 | 620,920,832 | 771,751,936 / 788,529,152 |
+| Working-set bytes, peak | 305,319,936 | 296,357,888 | 385,875,968 / 385,875,968 |
+| Sampled visible meshes | 5 | 549 | Measured workload |
+| Active entities | 558 | 558 | Preallocated pool |
+
+The dense visible count includes 512 additional mesh entities and sampled particle
+bursts. Both workloads recorded seven UI draws, two indirect commands, zero CPU
+submissions in the GPU-scene counter, and stable three materials, two textures,
+four geometries and two skin palettes. These draw counters have different scopes;
+their sum is not a total draw-call count.
+
+The committed [machine budget](offline-qa-budgets/2026-12-29-i7-6700k-rtx5070ti.json)
+was fixed before the long rerun. Quiet/dense timing limits are 1.5 times measured
+p95, rounded upward to 0.25 ms (GPU: 0.05 ms). Memory peak limits are 1.25 times
+observed peaks, rounded upward to 1 MiB for tracked memory and 16 MiB for process
+memory. Growth allowances are 64 KiB tracked and 32 MiB per process-memory metric;
+sampled queues must remain empty and renderer resource counts cannot grow.
+The soak uses the same memory/resource rules, derived from the short soak; it has
+no frame-time budget. These are regression thresholds for this host and fixture,
+not portable performance guarantees.
+
+The final run requests 100 scripted sessions followed by 1,800 seconds of soak,
+with identical quiet/dense workload and sampling settings. It is still pending:
+
+```powershell
+python tools/offline_qa_acceptance.py `
+  --distribution out/build/offline-qa-journal-work/distribution `
+  --artifacts out/build/offline-qa-journal-long `
+  --scene-cycles 100 --soak-seconds 1800 `
+  --warmup-frames 120 --sample-frames 1200 --dense-entities 512 `
+  --budgets docs/offline-qa-budgets/2026-12-29-i7-6700k-rtx5070ti.json `
+  --timeout 3600
+```
+
+### QA-3
+
+The final Shipping fixture passed fresh Editor-module/client build, native
+authoring, relocated boot and eight Vulkan feature captures. The directory and
+ZIP then independently passed cold launch, real input override save/load,
+unchanged settings on relaunch, clean exit, isolated storage and system-only
+search path. Removing the cooked manifest and removing a cooked payload each
+produced the expected native missing-content diagnostic before scene activation.
+
+Retained inputs and evidence:
+
+- `out/build/offline-qa-journal-shipping-work`: external project, captured
+  `distribution`, and independently published `zip-distribution` / ZIP.
+- `out/build/offline-qa-journal-shipping-fixture/result.json`: full feature run.
+- `out/build/offline-qa-journal-distribution/result.json`: all seven distribution
+  checks passed; six native launches cover two launches per relocated form and
+  two damaged packages.
+
+The captured package and directory/ZIP publication have byte-identical manifests,
+SHA-256 `bbbfc9a921072cdfdbe407b6319fc278f902bc86b77338b1c94b5965af113582`.
+Both settings files retained SHA-256
+`b01a95073865947ab276634effb46d0bc6bf7064706253d54c0da44955925893` after relaunch.
+The final corrected run needed no publication retry. An earlier Shipping attempt
+hit Windows `Access is denied` at the final directory rename and succeeded when
+repeated with unchanged inputs; `out/build/offline-qa-shipping-fixture-1bb780a8`
+and `out/build/offline-qa-shipping-publication-retry.log` retain that failure and
+recovery. Its external cause was not established.
+
+### QA-4
+
+The baseline is clean, feature-validated SDK
+`111a1561d0c991799f5fe2691b07db239bc70d8d`, archived under
+`out/build/sdk-baselines/111a1561/RelWithDebInfo`. Its known-good evidence is
+`out/build/offline-features-111a1561/result.json`. The candidate is the clean
+RelWithDebInfo SDK identified above. The final run uses
+`out/build/offline-qa-journal-work/project` and retains results under
+`out/build/offline-qa-journal-upgrade` / `offline-qa-journal-upgrade-work`.
+
+All three stages passed fresh external Editor/client build, native Editor-module
+load, cook/package, relocated boot, eight feature captures and 14 clean world
+lifecycles. The authoring-input hash stayed
+`56266ffbd77d2d631d1a5a5b020fcaa4cb4558cbeb5d5c8ffe790c395931b974` throughout.
+Both installed SDK inventories remained unchanged, rollback restored the baseline
+schemas, and the public-header and cooked-schema inventories contain zero added,
+removed or changed entries. This supports upgrading this fixture between these
+two SDKs; it does not establish compatibility with arbitrary game code or ABIs.
+
+### Automated validation
+
+All 1,033 default CTests passed, including the new journal regression. The complete
+ECS executable passed 21 cases / 530,464 assertions. The non-Vulkan packaged host
+also built successfully. All 179 Python tooling tests passed; they cover malformed
+telemetry, budget evaluation, source identity, SDK provenance/schema differences,
+failed-candidate rollback ordering and distribution failure handling. Real GPU,
+audio and process evidence above is separate from those deterministic tests.
 
 Run focused parser/orchestration tests with:
 
