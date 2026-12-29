@@ -578,6 +578,72 @@ TEST_CASE("Journal retirement preserves unacknowledged events and current compon
     REQUIRE(retained == 1);
 }
 
+TEST_CASE("Repeated component updates retain bounded journals after every consumer acknowledges")
+{
+    std::size_t slow_interval{};
+    SECTION("every frame")
+    {
+        slow_interval = 1;
+    }
+    SECTION("a slower consumer retains eight frames")
+    {
+        slow_interval = 8;
+    }
+    arc::memory::memory_system memory;
+    world owner(memory, 0x4a4f5552);
+    std::array<entity, 512> entities;
+    for (auto& value : entities)
+    {
+        value = owner.create();
+        owner.emplace<position>(value);
+    }
+    change_cursor fast{owner.revision()}, slow = fast;
+    owner.discard_changes_through(slow);
+    std::size_t resident_bytes{}, allocations{};
+    for (std::size_t frame = 1; frame <= 256; ++frame)
+    {
+        for (const auto value : entities)
+            owner.get<position>(value).x = static_cast<float>(frame);
+        const change_cursor current{owner.revision()};
+        const auto consume = [&](change_cursor cursor)
+        {
+            std::size_t count{};
+            change_revision previous = cursor.revision;
+            for (const auto change : owner.changes_since<position>(cursor))
+            {
+                REQUIRE(change.revision > previous);
+                previous = change.revision;
+                ++count;
+            }
+            REQUIRE(previous == current.revision);
+            return count;
+        };
+        REQUIRE(consume(fast) == entities.size());
+        fast = current;
+        if (frame % slow_interval == 0)
+        {
+            // A fast reader does not consume or expire another reader's events.
+            REQUIRE(consume(slow) == entities.size() * slow_interval);
+            slow = current;
+        }
+        owner.discard_changes_through({std::min(fast.revision, slow.revision)});
+        REQUIRE(owner.component_change_for(entities.back(), component_type<position>()).revision == current.revision);
+        const auto snapshot = memory.snapshot();
+        if (frame == slow_interval)
+        {
+            resident_bytes = snapshot.global_bytes_outstanding;
+            allocations = snapshot.tracked_allocation_count;
+        }
+        else if (frame > slow_interval)
+        {
+            REQUIRE(snapshot.global_bytes_outstanding == resident_bytes);
+            REQUIRE(snapshot.tracked_allocation_count == allocations);
+        }
+    }
+    REQUIRE(owner.changes_since<position>({}).begin() == owner.changes_since<position>({}).end());
+    REQUIRE(std::as_const(owner).get<position>(entities.back()).x == 256.0F);
+}
+
 TEST_CASE("Hierarchy destruction rejects stale and cyclic links before mutating live entities")
 {
     world owner;

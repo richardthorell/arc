@@ -13,6 +13,8 @@
 #include <arc/platform/windows/packaged_client.h>
 #include "windows_vulkan_presenter.h"
 #include "windows_scene_smoke.h"
+#include "windows_offline_qa.h"
+#include "windows_offline_qa_input.h"
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -54,6 +56,7 @@ struct window_state
     arc::project::packaged_runtime_session* session{};
     std::string failure;
     bool pause_on_focus_loss{true};
+    arc::platform::windows::offline_qa_input_gate qa_input;
 #endif
 };
 
@@ -127,10 +130,19 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
     {
         const auto* create = reinterpret_cast<const CREATESTRUCTW*>(lparam);
         SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(create->lpCreateParams));
+#if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
+        auto* created = static_cast<window_state*>(create->lpCreateParams);
+        if (created && !created->qa_input.attach(window)) return FALSE;
+#endif
     }
 
     window_state* state = state_from_window(window);
 #if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
+    if (state && !state->qa_input.route(message, wparam, lparam))
+        // Foreground raw input still needs Win32's handle cleanup, but must
+        // never reach either physical input backend or framework dispatch.
+        return message == WM_INPUT ? DefWindowProcW(window, message, wparam, lparam) : 0;
+    if (state && message == WM_NCDESTROY) state->qa_input.detach(window);
     if (state && state->session && !state->session->runtime())
     {
         state->runtime = nullptr;
@@ -239,6 +251,15 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             return 0;
 
         case WM_CANCELMODE:
+#if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
+            if (runtime && state->qa_input.enabled() && state->captured_buttons != 0)
+            {
+                // Scripted cancellation must not depend on desktop capture:
+                // its resulting untagged WM_CAPTURECHANGED is isolated too.
+                state->captured_buttons = 0;
+                forward_event(state, {.type = arc::framework::event_type::pointer_capture_lost});
+            }
+#endif
             if (GetCapture() == window) ReleaseCapture();
             return 0;
 
@@ -444,6 +465,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
     namespace project = arc::project;
     const std::string_view packaged_arguments = command_line ? std::string_view(command_line) : std::string_view{};
     const bool scene_smoke = packaged_arguments.find("--ci-scene-smoke") != std::string_view::npos;
+    const bool offline_qa = arc::platform::windows::windows_offline_qa::requested();
     const bool first_frame_smoke = packaged_arguments.find("--ci-first-frame-smoke") != std::string_view::npos;
     const bool render_smoke =
         scene_smoke || first_frame_smoke || packaged_arguments.find("--ci-render-smoke") != std::string_view::npos;
@@ -758,7 +780,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
 #if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
                        ,
                        .session = session.get(),
-                       .pause_on_focus_loss = !(scene_smoke || first_frame_smoke)
+                       .pause_on_focus_loss = !(scene_smoke || first_frame_smoke || offline_qa),
+                       .qa_input = arc::platform::windows::offline_qa_input_gate{offline_qa}
 #endif
     };
     const arc::framework::application_config& config = runtime.config();
@@ -798,6 +821,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
     record_status(&state, session->surface_ready(config.initial_width, config.initial_height));
     arc::platform::windows::windows_vulkan_presenter presenter;
     arc::platform::windows::windows_scene_smoke scene_check;
+    arc::platform::windows::windows_offline_qa qa_check;
     if (render_smoke) static_cast<void>(write_ci_smoke_diagnostic("initializing packaged renderer"));
     if (const auto error = presenter.initialize(window, *session); !error.empty())
     {
@@ -806,6 +830,18 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
         return boot_failure("Renderer startup failed: " + error);
     }
     if (render_smoke) static_cast<void>(write_ci_smoke_diagnostic("presenting packaged renderer frame"));
+    if (offline_qa)
+    {
+        const auto error = render_smoke ? std::string("Offline QA requires a separate run from capture smoke")
+                                        : qa_check.start(presenter, *session);
+        if (!error.empty())
+        {
+            presenter.shutdown();
+            DestroyWindow(window);
+            static_cast<void>(session->shutdown());
+            return boot_failure(error);
+        }
+    }
     if (scene_smoke || first_frame_smoke)
         if (const auto error = scene_check.start(presenter, *session, first_frame_smoke); !error.empty())
         {
@@ -858,7 +894,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
         if (!session->runtime()) break;
         const auto now = clock::now();
         const double wall_delta = std::chrono::duration<double>(now - last_frame).count();
-        const double delta = scene_check.fixed_timestep() ? 1.0 / 60.0 : wall_delta;
+        const double delta = scene_check.fixed_timestep() || offline_qa ? 1.0 / 60.0 : wall_delta;
         last_frame = now;
 #if defined(ARC_WINDOWS_LIVE_PLAY_DEV)
         // Socket loss and baseline rejection revoke any transform holds
@@ -880,7 +916,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
         if (session->state() == project::packaged_runtime_state::running ||
             session->state() == project::packaged_runtime_state::suspended)
         {
+            const auto advance_started = offline_qa ? clock::now() : clock::time_point{};
+            if (offline_qa) qa_check.before_advance();
             auto frame = session->advance(delta);
+            const double advance_milliseconds =
+                offline_qa ? std::chrono::duration<double, std::milli>(clock::now() - advance_started).count() : 0;
             if (!frame)
             {
                 state.failure = frame.error().field + ": " + frame.error().message;
@@ -898,6 +938,19 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
                     {
                         state.failure = "Renderer frame failed: " + error;
                         session->request_stop();
+                    }
+                    else if (offline_qa)
+                    {
+                        if (const auto qa_error =
+                                qa_check.after_present(window, presenter, *session, wall_delta, advance_milliseconds,
+                                                       frame.value().completed_ticks);
+                            !qa_error.empty())
+                        {
+                            state.failure = qa_error;
+                            session->request_stop();
+                        }
+                        else if (qa_check.finished())
+                            session->request_stop();
                     }
                     else if (scene_smoke || first_frame_smoke)
                     {
@@ -965,6 +1018,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
 #endif
     auto stopped = session->shutdown();
     if (!stopped && state.failure.empty()) state.failure = stopped.error().field + ": " + stopped.error().message;
+    if (offline_qa)
+        if (const auto error = qa_check.finish(state.failure); !error.empty() && state.failure.empty())
+            state.failure = error;
     if (!state.failure.empty()) return boot_failure(state.failure);
     if (scene_smoke && !scene_check.finished()) return boot_failure("Packaged scene smoke ended before acceptance");
     if (render_smoke && !write_ci_smoke_diagnostic(scene_smoke ? "ARC packaged client scene smoke passed"

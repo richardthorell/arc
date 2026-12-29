@@ -101,6 +101,7 @@ target_compile_definitions(arc-platform-windows
 # diagnostics/samples unchanged. Packaged clients link this entry explicitly.
 add_library(arc-platform-windows-packaged-entry STATIC
     src/windows_entry.cpp
+    src/windows_offline_qa.cpp
     src/windows_graphics_smoke.cpp
     src/windows_scene_smoke.cpp
     src/windows_vulkan_presenter.cpp
@@ -112,6 +113,7 @@ target_compile_definitions(arc-platform-windows-packaged-entry PRIVATE
     WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(arc-platform-windows-packaged-entry PUBLIC
     arc-platform-windows arc-project arc-scene shell32)
+target_link_libraries(arc-platform-windows-packaged-entry PRIVATE "$<BUILD_INTERFACE:arc-third-party-json>" psapi)
 if(ARC_BUILD_RENDER_VULKAN)
     target_link_libraries(arc-platform-windows-packaged-entry PUBLIC arc-render-vulkan)
 endif()
@@ -126,6 +128,7 @@ install(TARGETS arc-platform-windows-packaged-entry EXPORT ARCTargets
 if(ARC_BUILD_LIVE_PLAY_DEV AND TARGET arc-live-play-dev)
     add_library(arc-platform-windows-live-play-entry STATIC
         src/windows_entry.cpp
+        src/windows_offline_qa.cpp
         src/windows_graphics_smoke.cpp
         src/windows_scene_smoke.cpp
         src/windows_vulkan_presenter.cpp
@@ -137,6 +140,7 @@ if(ARC_BUILD_LIVE_PLAY_DEV AND TARGET arc-live-play-dev)
         ARC_WINDOWS_HAS_VULKAN=$<BOOL:${ARC_BUILD_RENDER_VULKAN}> WIN32_LEAN_AND_MEAN NOMINMAX)
     target_link_libraries(arc-platform-windows-live-play-entry PUBLIC
         arc-platform-windows arc-project arc-live-play-dev arc-scene shell32)
+    target_link_libraries(arc-platform-windows-live-play-entry PRIVATE "$<BUILD_INTERFACE:arc-third-party-json>" psapi)
     if(ARC_BUILD_RENDER_VULKAN)
         target_link_libraries(arc-platform-windows-live-play-entry PUBLIC arc-render-vulkan)
     endif()
@@ -201,6 +205,14 @@ function(arc_add_windows_app)
 endfunction()
 
 if(BUILD_TESTING AND ARC_BUILD_ENGINE_TESTS)
+    add_executable(arc_windows_offline_qa_input_tests tests/windows_offline_qa_input_tests.cpp)
+    arc_configure_first_party_target(arc_windows_offline_qa_input_tests)
+    target_compile_features(arc_windows_offline_qa_input_tests PRIVATE cxx_std_20)
+    target_compile_definitions(arc_windows_offline_qa_input_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_include_directories(arc_windows_offline_qa_input_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_libraries(arc_windows_offline_qa_input_tests PRIVATE user32)
+    add_test(NAME arc_windows_offline_qa_input_tests COMMAND arc_windows_offline_qa_input_tests)
+
     arc_add_windows_app(
         NAME arc_windows_smoke_app
         SOURCES tests/windows_smoke_app.cpp

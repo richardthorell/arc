@@ -1271,6 +1271,10 @@ struct render_backend_frame_profile
     std::uint64_t frame_index{};
     render_ui_profile ui;
     std::vector<render_pass_timing> pass_timings;
+    /** @brief Submitted frame that produced the newly collected GPU timings, independent of frame_index. */
+    std::uint64_t gpu_timing_frame_index{};
+    /** @brief True only when this profile contains a newly completed, fence-verified timing sample. */
+    bool gpu_timings_available{};
     std::string summary;
     compiled_render_graph graph;
     clustered_light_grid_profile clustered_lights;

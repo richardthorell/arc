@@ -458,13 +458,18 @@ bool vulkan_render_backend::render_native_viewport_frame(std::uint32_t width, st
     active_frame_index_ = swapchain_.frame_index;
 
     auto* frame = &swapchain_.frames[swapchain_.frame_index];
-    vkWaitForFences(device_, 1, &frame->fence, VK_TRUE, UINT64_MAX);
+    result = vkWaitForFences(device_, 1, &frame->fence, VK_TRUE, UINT64_MAX);
+    if (result != VK_SUCCESS)
+    {
+        message = "failed to wait for native viewport frame: " + describe_vk_result(result);
+        return false;
+    }
     collect_texture_mip_feedback(swapchain_.frame_index);
     collect_gpu_visibility_feedback(swapchain_.frame_index);
     collect_virtual_geometry_feedback(swapchain_.frame_index);
     collect_virtual_shadow_feedback(swapchain_.frame_index);
     collect_virtual_shadow_render_feedback(swapchain_.frame_index);
-    collect_timestamp_results();
+    collect_timestamp_results(frame->timestamps, true);
     collect_object_pick_result();
     collect_frame_capture_result();
     retire_completed_resources();
@@ -481,9 +486,10 @@ bool vulkan_render_backend::render_native_viewport_frame(std::uint32_t width, st
     vkBeginCommandBuffer(frame->command_buffer, &begin_info);
 
     begin_debug_label(frame->command_buffer, "ARC native viewport frame", {0.16f, 0.45f, 1.0f, 1.0f});
-    reset_timestamp_queries(frame->command_buffer);
+    reset_timestamp_queries(frame->command_buffer, frame->timestamps);
 
     execute_compiled_graph(frame->command_buffer);
+    recording_timestamps_ = nullptr;
 
     transition_viewport(frame->command_buffer, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 
@@ -541,6 +547,8 @@ bool vulkan_render_backend::render_native_viewport_frame(std::uint32_t width, st
         message = "failed to submit native viewport frame: " + describe_vk_result(result);
         return false;
     }
+    frame->timestamps.submitted_frame = last_profile_.frame_index;
+    frame->timestamps.pending = frame->timestamps.count != 0;
 
     VkPresentInfoKHR present{};
     present.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
@@ -897,7 +905,10 @@ surface_frame_result vulkan_render_backend::render_shared_viewport_frame(shared_
     collect_virtual_geometry_feedback(slot_index);
     collect_virtual_shadow_feedback(slot_index);
     collect_virtual_shadow_render_feedback(slot_index);
-    collect_timestamp_results();
+    if (vkGetFenceStatus(device_, slot.fence) != VK_SUCCESS)
+        return surface_frame_result::failure(
+            {.code = surface_frame_error_code::backend_failure, .message = "shared viewport slot is still in flight"});
+    collect_timestamp_results(slot.timestamps, true);
     collect_object_pick_result();
     collect_frame_capture_result();
     retire_completed_resources();
@@ -912,8 +923,9 @@ surface_frame_result vulkan_render_backend::render_shared_viewport_frame(shared_
             {.code = surface_frame_error_code::backend_failure, .message = "failed to begin shared viewport frame"});
 
     begin_debug_label(slot.command_buffer, "ARC shared viewport frame", {0.16f, 0.75f, 0.65f, 1.0f});
-    reset_timestamp_queries(slot.command_buffer);
+    reset_timestamp_queries(slot.command_buffer, slot.timestamps);
     execute_compiled_graph(slot.command_buffer);
+    recording_timestamps_ = nullptr;
     transition_viewport(slot.command_buffer, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 
     VkImageMemoryBarrier destination{};
@@ -960,6 +972,8 @@ surface_frame_result vulkan_render_backend::render_shared_viewport_frame(shared_
             {.code = result == VK_ERROR_DEVICE_LOST ? surface_frame_error_code::device_lost
                                                     : surface_frame_error_code::backend_failure,
              .message = "failed to submit shared viewport frame: " + describe_vk_result(result)});
+    slot.timestamps.submitted_frame = last_profile_.frame_index;
+    slot.timestamps.pending = slot.timestamps.count != 0;
     slot.frame_id = output.next_frame_id++;
     slot.state = shared_viewport_frame_state::rendering;
     slot.initialized = true;
@@ -972,6 +986,7 @@ void vulkan_render_backend::retire_shared_output(shared_viewport_output& output,
 {
     for (auto& slot : output.slots)
     {
+        if (slot.timestamps.pool != VK_NULL_HANDLE) vkDestroyQueryPool(device_, slot.timestamps.pool, nullptr);
         if (slot.fence != VK_NULL_HANDLE) vkDestroyFence(device_, slot.fence, nullptr);
         if (slot.command_pool != VK_NULL_HANDLE) vkDestroyCommandPool(device_, slot.command_pool, nullptr);
         if (slot.image != VK_NULL_HANDLE) vkDestroyImage(device_, slot.image, nullptr);
@@ -1021,21 +1036,9 @@ void vulkan_render_backend::create_support_objects()
     vkGetPhysicalDeviceQueueFamilyProperties(physical_device_, &family_count, nullptr);
     std::vector<VkQueueFamilyProperties> families(family_count);
     vkGetPhysicalDeviceQueueFamilyProperties(physical_device_, &family_count, families.data());
-    timestamps_supported_ =
-        graphics_queue_family_ < families.size() && families[graphics_queue_family_].timestampValidBits > 0;
-
-    if (timestamps_supported_)
-    {
-        VkQueryPoolCreateInfo query_pool{};
-        query_pool.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
-        query_pool.queryType = VK_QUERY_TYPE_TIMESTAMP;
-        query_pool.queryCount = max_timestamp_queries_;
-        if (vkCreateQueryPool(device_, &query_pool, nullptr, &timestamp_query_pool_) != VK_SUCCESS)
-        {
-            timestamp_query_pool_ = VK_NULL_HANDLE;
-            timestamps_supported_ = false;
-        }
-    }
+    timestamp_valid_bits_ =
+        graphics_queue_family_ < families.size() ? families[graphics_queue_family_].timestampValidBits : 0;
+    timestamps_supported_ = timestamp_valid_bits_ > 0;
 
     (void)descriptor_slots_.allocate(descriptor_resource_type::sampled_image);
 
@@ -1088,11 +1091,6 @@ void vulkan_render_backend::destroy_support_objects() noexcept
 {
     deferred_releases_.collect(UINT64_MAX);
     destroy_upload_objects();
-    if (timestamp_query_pool_ != VK_NULL_HANDLE)
-    {
-        vkDestroyQueryPool(device_, timestamp_query_pool_, nullptr);
-        timestamp_query_pool_ = VK_NULL_HANDLE;
-    }
     if (vk_pipeline_cache_ != VK_NULL_HANDLE)
     {
         vkDestroyPipelineCache(device_, vk_pipeline_cache_, nullptr);
@@ -1136,54 +1134,57 @@ void vulkan_render_backend::end_debug_label(VkCommandBuffer command_buffer) cons
     if (vkCmdEndDebugUtilsLabelEXT != nullptr) vkCmdEndDebugUtilsLabelEXT(command_buffer);
 }
 
-void vulkan_render_backend::reset_timestamp_queries(VkCommandBuffer command_buffer)
+void vulkan_render_backend::reset_timestamp_queries(VkCommandBuffer command_buffer,
+                                                    detail::vulkan_timestamp_queries& queries)
 {
-    next_timestamp_query_ = 0;
-    timestamp_scopes_.clear();
-    if (timestamp_query_pool_ != VK_NULL_HANDLE)
-        vkCmdResetQueryPool(command_buffer, timestamp_query_pool_, 0, max_timestamp_queries_);
+    recording_timestamps_ = nullptr;
+    queries.count = 0;
+    queries.scopes.clear();
+    queries.pending = false;
+    if (!timestamps_supported_) return;
+    if (queries.pool == VK_NULL_HANDLE)
+    {
+        VkQueryPoolCreateInfo create{};
+        create.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+        create.queryType = VK_QUERY_TYPE_TIMESTAMP;
+        create.queryCount = detail::vulkan_timestamp_queries::capacity;
+        if (vkCreateQueryPool(device_, &create, nullptr, &queries.pool) != VK_SUCCESS) return;
+    }
+    vkCmdResetQueryPool(command_buffer, queries.pool, 0, detail::vulkan_timestamp_queries::capacity);
+    recording_timestamps_ = &queries;
 }
 
 std::uint32_t vulkan_render_backend::begin_gpu_scope(VkCommandBuffer command_buffer, std::string_view name)
 {
     begin_debug_label(command_buffer, name, {0.10f, 0.55f, 1.0f, 1.0f});
-    if (timestamp_query_pool_ == VK_NULL_HANDLE || next_timestamp_query_ + 1 >= max_timestamp_queries_)
+    if (!recording_timestamps_ || recording_timestamps_->count + 1 >= detail::vulkan_timestamp_queries::capacity)
         return UINT32_MAX;
 
-    const std::uint32_t begin_query = next_timestamp_query_++;
-    const std::uint32_t end_query = next_timestamp_query_++;
-    timestamp_scopes_.push_back({.name = std::string(name), .begin_query = begin_query, .end_query = end_query});
-    vkCmdWriteTimestamp(command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, timestamp_query_pool_, begin_query);
+    auto& queries = *recording_timestamps_;
+    const std::uint32_t begin_query = queries.count++;
+    const std::uint32_t end_query = queries.count++;
+    queries.scopes.push_back({.name = std::string(name), .begin_query = begin_query, .end_query = end_query});
+    vkCmdWriteTimestamp(command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, queries.pool, begin_query);
     return end_query;
 }
 
 void vulkan_render_backend::end_gpu_scope(VkCommandBuffer command_buffer, std::uint32_t end_query)
 {
-    if (timestamp_query_pool_ != VK_NULL_HANDLE && end_query != UINT32_MAX)
-        vkCmdWriteTimestamp(command_buffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestamp_query_pool_, end_query);
+    if (recording_timestamps_ && end_query != UINT32_MAX)
+        vkCmdWriteTimestamp(command_buffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, recording_timestamps_->pool,
+                            end_query);
     end_debug_label(command_buffer);
 }
 
-void vulkan_render_backend::collect_timestamp_results()
+void vulkan_render_backend::collect_timestamp_results(detail::vulkan_timestamp_queries& queries, bool fence_complete)
 {
-    if (timestamp_query_pool_ == VK_NULL_HANDLE || timestamp_scopes_.empty()) return;
-
-    std::array<std::uint64_t, max_timestamp_queries_> values{};
-    const VkResult result =
-        vkGetQueryPoolResults(device_, timestamp_query_pool_, 0, max_timestamp_queries_, sizeof(values), values.data(),
-                              sizeof(std::uint64_t), VK_QUERY_RESULT_64_BIT);
-    if (result != VK_SUCCESS) return;
-
-    last_profile_.pass_timings.clear();
-    last_profile_.pass_timings.reserve(timestamp_scopes_.size());
-    for (const auto& scope : timestamp_scopes_)
-    {
-        if (scope.end_query >= values.size() || values[scope.end_query] < values[scope.begin_query]) continue;
-        const auto ticks = values[scope.end_query] - values[scope.begin_query];
-        last_profile_.pass_timings.push_back(
-            {.name = scope.name,
-             .milliseconds = static_cast<double>(ticks) * static_cast<double>(timestamp_period_) / 1'000'000.0});
-    }
+    detail::consume_timestamp_queries(queries, fence_complete, timestamp_period_, timestamp_valid_bits_, last_profile_,
+                                      [&](std::uint32_t count, std::uint64_t* values)
+                                      {
+                                          return vkGetQueryPoolResults(device_, queries.pool, 0, count,
+                                                                       count * sizeof(std::uint64_t), values,
+                                                                       sizeof(std::uint64_t), VK_QUERY_RESULT_64_BIT);
+                                      });
     last_profile_.water.spectrum_update_milliseconds = 0.0;
     last_profile_.water.inverse_fft_milliseconds = 0.0;
     last_profile_.water.foam_update_milliseconds = 0.0;

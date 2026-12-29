@@ -12,13 +12,40 @@
 #include "AudioAcceptance.h"
 #include "AnimationAcceptance.h"
 #include "ParticleAcceptance.h"
+#include "QaAcceptance.h"
+#include "DistributionAcceptance.h"
 #include "OfflineFixtureRuntime.reflection.h"
+#include <arc/framework/module.h>
 #include <arc/framework/runtime_world.h>
 #include <iostream>
 #include <stdexcept>
 
 namespace offline_fixture
 {
+class journal_retirement final : public arc::framework::module
+{
+public:
+    std::string_view name() const override
+    {
+        return "offline.journal-retirement";
+    }
+
+    void on_update(arc::framework::module_context& context, const arc::framework::frame_time&) override
+    {
+        // Module updates follow joined fixed/presentation systems and command flushes,
+        // including paused presentation frames. This fixture reads current state and
+        // has no journal consumers. Any future consumer must acknowledge its cursor
+        // before this owner retires history; engine worlds retain their normal policy.
+        auto* worlds = context.worlds();
+        if (!worlds) throw std::runtime_error("Fixture journal owner has no runtime worlds");
+        for (const auto id : worlds->ordered_worlds())
+        {
+            auto& entities = worlds->find(id)->entities();
+            entities.discard_changes_through({entities.revision()});
+        }
+    }
+};
+
 inline bool install(arc::framework::runtime_world& world, bool graphics = false, bool audio_device_output = false)
 {
     verify_prefabs(world.entities());
@@ -29,6 +56,7 @@ inline bool install(arc::framework::runtime_world& world, bool graphics = false,
     verify_pointer_input(world.entities());
     if (!graphics && (!install_animation(world) || !install_particles(world))) return false;
     if (!graphics && !install_interaction(world, install_ui(world.entities()))) return false;
+    if (!graphics && !install_qa(world)) return false;
     if (graphics)
         for (const auto entity : world.entities().entities())
         {

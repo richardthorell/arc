@@ -78,9 +78,12 @@ extern "C" ARC_PROJECT_MODULE_EXPORT unsigned arc_offline_fixture_data_version()
         '            throw std::runtime_error("Cannot install offline fixture system");\n'
         "        return arc::project::project_status::success();")
     runtime.write_text(source, encoding="utf-8")
-    source = source.replace("    registrations.materialize_scene =", "    registrations.activate_scene = [](arc::framework::runtime& host, arc::framework::runtime_world& world) {\n"
+    source = source.replace("    registrations.materialize_scene =", "    registrations.modules = [](arc::framework::module_registry& modules) {\n"
+                            "        modules.emplace<offline_fixture::journal_retirement>();\n    };\n"
+                            "    registrations.activate_scene = [](arc::framework::runtime& host, arc::framework::runtime_world& world) {\n"
                             "        offline_fixture::verify_data_acceptance(host, world);\n"
                             "        offline_fixture::activate_interaction(host, world);\n"
+                            "        offline_fixture::verify_distribution_settings(host);\n"
                             "        return arc::project::project_status::success();\n    };\n    registrations.materialize_scene =")
     runtime.write_text(source, encoding="utf-8")
     if graphics:
