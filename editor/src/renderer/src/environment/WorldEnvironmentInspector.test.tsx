@@ -124,6 +124,14 @@ describe('schema-driven WorldEnvironmentInspector', () => {
     await userEvent.click(screen.getByRole('option', { name: 'HDRI Texture' }));
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ skySource: 'hdri' }));
     expect(screen.getByLabelText('Choose HDRI Texture asset')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Collapse Night Sky')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Collapse Clouds')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Collapse Cumulus Cloud Layer')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByLabelText('Sky Source'));
+    await userEvent.click(screen.getByRole('option', { name: 'Physical Atmosphere' }));
+    expect(screen.getByLabelText('Collapse Night Sky')).toBeInTheDocument();
+    expect(screen.getByLabelText('Collapse Cumulus Cloud Layer')).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText('Search world settings'), 'fog');
     expect(screen.getByLabelText('Collapse Fog')).toBeInTheDocument();

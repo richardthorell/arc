@@ -262,6 +262,7 @@ void vulkan_render_backend::dispatch_exposure(VkCommandBuffer command_buffer)
     histogram_push_constants histogram{};
     histogram.log_luminance_extent[2] = static_cast<float>(viewport_width_);
     histogram.log_luminance_extent[3] = static_cast<float>(viewport_height_);
+    histogram.metering[0] = frame_camera_.exposure.metering == exposure_metering_mode::center_weighted ? 1.0f : 0.0f;
     vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, luminance_histogram_pipeline_);
     vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, luminance_histogram_pipeline_layout_, 0, 1,
                             &output_transform_descriptor_set_, 0, nullptr);

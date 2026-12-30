@@ -111,7 +111,9 @@ sky_push_constants build_sky_push_constants(const world_environment_data& enviro
     constants.atmosphere[1] = environment.atmosphere.mie_strength;
     constants.atmosphere[2] = environment.atmosphere.ozone_strength;
     constants.atmosphere[3] =
-        environment.radiance_intensity * std::max(environment.atmosphere.exposure, minimum_environment_exposure);
+        environment.radiance_intensity * (environment.source == sky_source_mode::physical_atmosphere
+                                              ? std::max(environment.atmosphere.exposure, minimum_environment_exposure)
+                                              : 1.0f);
 
     pack_cloud_layer(environment.clouds.cumulus, environment.clouds.enabled, environment.celestial.time_seconds,
                      constants.cumulus);

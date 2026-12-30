@@ -319,6 +319,11 @@ float exposure_multiplier(float ev100, float compensation_ev) noexcept
     return std::exp2(compensation_ev - ev100) / 1.2f;
 }
 
+float ev100_from_luminance(float luminance) noexcept
+{
+    return std::log2(std::max(std::isfinite(luminance) ? luminance : 0.0f, 1.25e-7f)) + 3.0f;
+}
+
 exposure_state adapt_exposure(exposure_state current, const exposure_settings& settings, float metered_ev100,
                               float delta_seconds, bool camera_cut) noexcept
 {
@@ -326,7 +331,7 @@ exposure_state adapt_exposure(exposure_state current, const exposure_settings& s
                                     std::min(settings.minimum_ev100, settings.maximum_ev100),
                                     std::max(settings.minimum_ev100, settings.maximum_ev100));
 
-    if (!current.valid || camera_cut || !std::isfinite(current.ev100))
+    if (settings.mode == exposure_mode::manual || !current.valid || camera_cut || !std::isfinite(current.ev100))
         current.ev100 = target;
     else
     {

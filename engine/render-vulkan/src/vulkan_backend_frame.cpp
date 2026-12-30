@@ -1958,9 +1958,13 @@ void vulkan_render_backend::render_viewport(VkCommandBuffer command_buffer, bool
     output_transform_push_constants output_constants{};
     output_constants.exposure_output[0] =
         frame_camera_.exposure.mode == exposure_mode::manual
-            ? exposure_multiplier(frame_camera_.exposure.manual_ev100, frame_camera_.exposure.compensation_ev)
+            ? exposure_multiplier(
+                  std::clamp(frame_camera_.exposure.manual_ev100,
+                             std::min(frame_camera_.exposure.minimum_ev100, frame_camera_.exposure.maximum_ev100),
+                             std::max(frame_camera_.exposure.minimum_ev100, frame_camera_.exposure.maximum_ev100)),
+                  frame_camera_.exposure.compensation_ev)
             : 1.0f;
-    output_constants.exposure_output[1] = frame_camera_.exposure.mode == exposure_mode::automatic ? 1.0f : 0.0f;
+    output_constants.exposure_output[1] = 1.0f;
     output_constants.exposure_output[2] = frame_camera_.exposure.compensation_ev;
     const auto visualization = !frame_draws_.empty()           ? frame_draws_.front().visualization
                                : !frame_virtual_draws_.empty() ? frame_virtual_draws_.front().draw.visualization

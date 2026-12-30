@@ -2,6 +2,7 @@
 
 #include <arc/core/core.h>
 #include <arc/render/events.h>
+#include <arc/render/exposure.h>
 #include <arc/render/gpu_driven.h>
 #include <arc/render/render_graph.h>
 #include <arc/render/lighting_scene.h>
@@ -1404,6 +1405,11 @@ struct [[nodiscard]] render_frame_capture_result
     float presentation_delta_seconds{};
     float exposure_ev100{};
     bool exposure_valid{};
+    // Settings and GPU meter values from the captured frame, not the frame completing readback.
+    exposure_settings exposure_settings_used{};
+    float exposure_multiplier{1.0f};
+    float metered_ev100{};
+    std::uint32_t metered_sample_weight{};
     std::vector<render_capture_image> images;
     std::vector<render_capture_object> objects;
     std::vector<std::string> diagnostics;

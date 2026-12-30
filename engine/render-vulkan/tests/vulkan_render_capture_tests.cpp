@@ -20,6 +20,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <iostream>
 #include <sstream>
 
 namespace
@@ -132,15 +133,18 @@ struct capture_fixture
         REQUIRE(profile.validation_error_count == 0);
     }
 
-    render_frame_capture_result capture(float delta = 0.0f, bool hdr_only = false)
+    render_frame_capture_result capture(float delta = 0.0f, bool hdr_only = false,
+                                        std::vector<render_capture_channel> channels = {})
     {
         const auto id = frame + 1;
-        const std::vector channels =
-            hdr_only ? std::vector{render_capture_channel::scene_color}
-                     : std::vector{render_capture_channel::output_color,       render_capture_channel::scene_color,
-                                   render_capture_channel::linear_depth,       render_capture_channel::world_normal,
-                                   render_capture_channel::object_id,          render_capture_channel::motion_vectors,
-                                   render_capture_channel::temporal_confidence};
+        if (channels.empty())
+            channels =
+                hdr_only
+                    ? std::vector{render_capture_channel::scene_color}
+                    : std::vector{render_capture_channel::output_color,       render_capture_channel::scene_color,
+                                  render_capture_channel::linear_depth,       render_capture_channel::world_normal,
+                                  render_capture_channel::object_id,          render_capture_channel::motion_vectors,
+                                  render_capture_channel::temporal_confidence};
         service.request_frame_capture({id, channels});
         render(delta);
         for (unsigned attempt = 0; attempt < 8; ++attempt)
@@ -614,13 +618,18 @@ TEST_CASE("Vulkan exposure adapts equally over equal presentation time at 30 60 
     std::vector<float> values;
     for (const unsigned fps : {30u, 60u, 120u})
     {
-        capture_fixture fixture;
-        const auto initial = fixture.capture();
-        CHECK(initial.exposure_ev100 == Catch::Approx(0.0f));
-        fixture.world.camera.exposure.manual_ev100 = 4.0f;
+        capture_fixture fixture(false, anti_aliasing_method::disabled);
+        fixture.world.items.clear();
+        fixture.world.environment.enabled = fixture.world.environment.sky_visible = true;
+        fixture.world.environment.source = sky_source_mode::solid_color;
+        fixture.world.environment.solid_color = {0.125f, 0.125f, 0.125f};
+        fixture.world.camera.exposure.mode = exposure_mode::automatic;
+        const auto initial = fixture.capture(0.0f, true);
+        CHECK(initial.exposure_ev100 == Catch::Approx(0.0f).margin(0.055f));
+        fixture.world.environment.solid_color = {2.0f, 2.0f, 2.0f};
         for (unsigned frame = 0; frame < fps; ++frame)
             fixture.render(1.0f / fps);
-        const auto result = fixture.capture();
+        const auto result = fixture.capture(0.0f, true);
         values.push_back(result.exposure_ev100);
         CHECK(result.exposure_ev100 > 0.0f);
         CHECK(result.exposure_ev100 < 4.0f);
@@ -840,6 +849,328 @@ TEST_CASE("Vulkan Type C IES orientation and modulation match both lighting path
             CHECK(combined.profile.light_shaping.ies_profiles == 1u);
             CHECK(combined.profile.light_shaping.resident_layers == 2u);
         }
+}
+namespace
+{
+render_frame_capture_result calibration_capture(capture_fixture& fixture, bool emissive_channel = false)
+{
+    std::vector channels{render_capture_channel::scene_color, render_capture_channel::output_color};
+    if (emissive_channel) channels.push_back(render_capture_channel::emissive);
+    return fixture.capture(0.0f, false, std::move(channels));
+}
+
+arc::math::vector3f hdr_pixel(const render_frame_capture_result& capture, std::size_t pixel,
+                              render_capture_channel requested = render_capture_channel::scene_color)
+{
+    const auto& image = channel(capture, requested);
+    REQUIRE(image.format == render_capture_format::rgba16_float);
+    return {half(image.data.data() + pixel * 8), half(image.data.data() + pixel * 8 + 2),
+            half(image.data.data() + pixel * 8 + 4)};
+}
+
+float luminance(arc::math::vector3f rgb)
+{
+    return rgb[0] * 0.2126f + rgb[1] * 0.7152f + rgb[2] * 0.0722f;
+}
+
+// Independent scalar reference for the neutral axis of ARC's fitted ACES + sRGB output.
+float neutral_output(float exposed)
+{
+    const float aces = std::clamp((exposed * (exposed + 0.0245786f) - 0.000090537f) /
+                                      (exposed * (0.983729f * exposed + 0.432951f) + 0.238081f),
+                                  0.0f, 1.0f);
+    return aces <= 0.0031308f ? aces * 12.92f : 1.055f * std::pow(aces, 1.0f / 2.4f) - 0.055f;
+}
+
+void check_neutral_output(const render_frame_capture_result& capture, std::size_t pixel, float radiance)
+{
+    const auto& output = channel(capture, render_capture_channel::output_color);
+    REQUIRE(
+        (output.format == render_capture_format::rgba8_unorm || output.format == render_capture_format::bgra8_unorm));
+    const float expected = neutral_output(radiance * capture.exposure_multiplier);
+    for (unsigned component = 0; component < 3; ++component)
+        CHECK(std::to_integer<unsigned>(output.data[pixel * 4 + component]) / 255.0f ==
+              Catch::Approx(expected).margin(2.0f / 255.0f));
+}
+
+void report_calibration(const char* name, const render_frame_capture_result& capture)
+{
+    const auto& hdr = channel(capture, render_capture_channel::scene_color);
+    double mean = 0.0;
+    float peak = 0.0f;
+    for (std::size_t pixel = 0; pixel < hdr.data.size() / 8; ++pixel)
+    {
+        const float value = luminance(hdr_pixel(capture, pixel));
+        REQUIRE(value >= 0.0f);
+        mean += value;
+        peak = std::max(peak, value);
+    }
+    mean /= hdr.width * hdr.height;
+    const auto center = hdr_pixel(capture, (hdr.height / 2) * hdr.width + hdr.width / 2);
+    const auto& output = channel(capture, render_capture_channel::output_color);
+    const auto center_offset = ((output.height / 2) * output.width + output.width / 2) * 4;
+    const bool bgra = output.format == render_capture_format::bgra8_unorm;
+    std::cout << "CALIBRATION," << name << ",meanNit=" << mean << ",peakNit=" << peak
+              << ",centerNit=" << luminance(center) << ",EV100=" << capture.exposure_ev100
+              << ",meterEV100=" << capture.metered_ev100 << ",multiplier=" << capture.exposure_multiplier
+              << ",centerSDR_RGB=" << std::to_integer<unsigned>(output.data[center_offset + (bgra ? 2 : 0)]) << ':'
+              << std::to_integer<unsigned>(output.data[center_offset + 1]) << ':'
+              << std::to_integer<unsigned>(output.data[center_offset + (bgra ? 0 : 2)])
+              << ",quality=" << static_cast<unsigned>(capture.profile.configuration.quality)
+              << ",compiledForward=" << capture.profile.compiled_forward_draws
+              << ",shader=" << capture.builtin_shader_bundle << '\n';
+}
+
+texture_data constant_hdr(float value)
+{
+    texture_data texture;
+    texture.width = 8;
+    texture.height = 4;
+    texture.format = texture_format::rgba32f;
+    texture.color_space = texture_color_space::linear;
+    texture.pixels.resize(8 * 4 * 4 * sizeof(float));
+    const std::array rgba{value, value, value, 1.0f};
+    for (unsigned pixel = 0; pixel < 8 * 4; ++pixel)
+        std::memcpy(texture.pixels.data() + pixel * sizeof(rgba), rgba.data(), sizeof(rgba));
+    return texture;
+}
+
+void constant_background(capture_fixture& fixture, float value)
+{
+    fixture.world.items.clear();
+    auto& environment = fixture.world.environment;
+    environment.enabled = environment.sky_visible = true;
+    environment.source = sky_source_mode::solid_color;
+    environment.solid_color = {value, value, value};
+}
+} // namespace
+
+TEST_CASE("Vulkan HDR backgrounds meter in nits and apply exposure and output exactly once",
+          "[gpu][capture][calibration]")
+{
+    for (const auto quality : {render_quality_tier::low, render_quality_tier::medium})
+    {
+        capture_fixture fixture(false, anti_aliasing_method::disabled, quality);
+        constant_background(fixture, 1.0f);
+        fixture.world.camera.exposure.mode = exposure_mode::automatic;
+        // Defaults intentionally leave celestial bodies enabled; they must not contaminate authored backgrounds.
+        fixture.world.environment.clouds.enabled = true;
+        fixture.world.environment.clouds.cumulus = {.enabled = true, .coverage = 1.0f, .density = 1.0f};
+        fixture.world.environment.atmosphere.exposure = 7.0f;
+        for (const bool hdri : {false, true})
+            for (const float value : {0.001f, 0.125f, 1.0f, 100.0f, 1000.0f, 60000.0f})
+            {
+                CAPTURE(hdri, value, quality);
+                auto& environment = fixture.world.environment;
+                environment.source = hdri ? sky_source_mode::hdri : sky_source_mode::solid_color;
+                environment.solid_color = {value, value, value};
+                if (hdri) environment.hdri_texture = fixture.service.create_texture(constant_hdr(value));
+                ++fixture.world.world_epoch;
+                const auto captured = calibration_capture(fixture);
+                const auto expected_ev = std::log2(value * 8.0f);
+                CHECK(captured.exposure_ev100 == Catch::Approx(expected_ev).margin(0.056f));
+                CHECK(captured.metered_ev100 == Catch::Approx(expected_ev).margin(0.056f));
+                CHECK(captured.metered_sample_weight == 256u);
+                CHECK(captured.exposure_settings_used.mode == exposure_mode::automatic);
+                CHECK(captured.exposure_multiplier == Catch::Approx(std::exp2(-captured.exposure_ev100) / 1.2f));
+                for (const std::size_t pixel : {0u, 32u * 64u + 32u, 4095u})
+                {
+                    const auto rgb = hdr_pixel(captured, pixel);
+                    for (unsigned c = 0; c < 3; ++c)
+                        CHECK(rgb[c] == Catch::Approx(value).epsilon(0.001f));
+                    check_neutral_output(captured, pixel, value);
+                }
+                report_calibration(hdri ? "hdri" : "constant", captured);
+                if (hdri) fixture.service.destroy_texture(environment.hdri_texture);
+            }
+    }
+}
+
+TEST_CASE("Vulkan manual exposure reports the immediately applied bounded EV and compensation",
+          "[gpu][capture][calibration]")
+{
+    capture_fixture fixture(false, anti_aliasing_method::disabled);
+    constant_background(fixture, 100.0f);
+    auto initial = calibration_capture(fixture);
+    CHECK(initial.exposure_ev100 == 0.0f);
+    fixture.world.camera.exposure.manual_ev100 = 10.0f;
+    fixture.world.camera.exposure.compensation_ev = 1.0f;
+    const auto changed = calibration_capture(fixture);
+    REQUIRE(changed.exposure_ev100 == 10.0f);
+    CHECK(changed.exposure_settings_used.compensation_ev == 1.0f);
+    check_neutral_output(changed, 2080, 100.0f);
+    fixture.world.camera.exposure.manual_ev100 = 30.0f;
+    fixture.world.camera.exposure.maximum_ev100 = 12.0f;
+    const auto bounded = calibration_capture(fixture);
+    REQUIRE(bounded.exposure_ev100 == 12.0f);
+    check_neutral_output(bounded, 2080, 100.0f);
+    CHECK(hdr_pixel(bounded, 2080)[0] == hdr_pixel(initial, 2080)[0]);
+}
+
+TEST_CASE("Vulkan center weighted metering favors the subject in mixed lighting", "[gpu][capture][calibration]")
+{
+    capture_fixture fixture(false, anti_aliasing_method::disabled);
+    area_receiver(fixture);
+    fixture.world.area_lights.clear();
+    fixture.world.environment.sky_visible = true;
+    fixture.world.environment.source = sky_source_mode::solid_color;
+    fixture.world.environment.solid_color = {1000.0f, 1000.0f, 1000.0f};
+    fixture.world.items[0].model(0, 0) = fixture.world.items[0].model(1, 1) = 0.5f;
+    material_descriptor emitter;
+    emitter.base_color = {0.0f, 0.0f, 0.0f, 1.0f};
+    emitter.emissive_factor = {1.0f, 1.0f, 1.0f};
+    fixture.world.items[0].material = fixture.service.create_material(emitter);
+    fixture.world.camera.exposure.mode = exposure_mode::automatic;
+    const auto average = calibration_capture(fixture);
+    fixture.world.camera.exposure.metering = exposure_metering_mode::center_weighted;
+    ++fixture.world.world_epoch;
+    const auto centered = calibration_capture(fixture);
+    CHECK(average.metered_sample_weight == 256u);
+    CHECK(centered.metered_sample_weight > average.metered_sample_weight);
+    CHECK(centered.exposure_ev100 < average.exposure_ev100 - 1.0f);
+    CHECK(centered.exposure_settings_used.metering == exposure_metering_mode::center_weighted);
+    CHECK(hdr_pixel(centered, 2080)[0] == Catch::Approx(1.0f));
+    report_calibration("mixed-average", average);
+    report_calibration("mixed-center", centered);
+    // Composition changes adapt rather than snapping once the history is valid.
+    fixture.world.environment.solid_color = {1.0f, 1.0f, 1.0f};
+    fixture.render(0.1f);
+    const auto adapting = calibration_capture(fixture);
+    CHECK(adapting.exposure_ev100 < centered.exposure_ev100);
+    CHECK(adapting.exposure_ev100 > 3.0f);
+    ++fixture.world.world_epoch;
+    CHECK(calibration_capture(fixture).exposure_ev100 == Catch::Approx(3.0f).margin(0.056f));
+}
+
+TEST_CASE("Vulkan emission and neutral lux receivers have quantitative deferred forward references",
+          "[gpu][capture][calibration]")
+{
+    for (const bool forward : {false, true})
+    {
+        capture_fixture fixture(false, anti_aliasing_method::disabled);
+        area_receiver(fixture);
+        fixture.world.area_lights.clear();
+        fixture.world.camera.exposure.manual_ev100 = 10.0f;
+        for (const float strength : {1.0f, 100.0f, 1000.0f})
+        {
+            CAPTURE(forward, strength);
+            material_descriptor emitter;
+            emitter.base_color = {0.0f, 0.0f, 0.0f, 1.0f};
+            emitter.emissive_factor = {1.0f, 1.0f, 1.0f};
+            emitter.emissive_strength = strength;
+            if (forward)
+            {
+                emitter.render_path = material_render_path::clustered_forward;
+                emitter.deferred_compatible = false;
+                emitter = compile_capture_material(emitter,
+                                                   "ArcSurfaceData arc_evaluate_material(ArcSurfaceInput input) { "
+                                                   "ArcSurfaceData s = arcDefaultSurface(input.normalWS); "
+                                                   "s.baseColor = float3(0.0); s.emissiveRadiance = float3(" +
+                                                       std::to_string(strength) + "); return s; }",
+                                                   material_pass::forward);
+            }
+            fixture.world.items[0].material = fixture.service.create_material(emitter);
+            const auto captured = calibration_capture(fixture, !forward);
+            REQUIRE(captured.profile.compiled_forward_draws == (forward ? 1u : 0u));
+            CHECK(hdr_pixel(captured, 2080)[0] == Catch::Approx(strength).epsilon(0.001f));
+            if (!forward)
+                CHECK(hdr_pixel(captured, 2080, render_capture_channel::emissive)[0] ==
+                      Catch::Approx(strength).epsilon(0.001f));
+            check_neutral_output(captured, 2080, strength);
+            report_calibration(forward ? "emission-forward" : "emission-deferred", captured);
+        }
+        auto receiver = area_material(1.0f, 0.0f, forward);
+        receiver.base_color = {0.18f, 0.18f, 0.18f, 1.0f};
+        if (forward)
+            receiver = compile_capture_material(receiver,
+                                                "ArcSurfaceData arc_evaluate_material(ArcSurfaceInput input) { "
+                                                "ArcSurfaceData s = arcDefaultSurface(input.normalWS); "
+                                                "s.baseColor = float3(0.18); s.roughness = 1.0; return s; }",
+                                                material_pass::forward);
+        fixture.world.items[0].material = fixture.service.create_material(receiver);
+        for (const float lux : {100.0f, 10000.0f})
+        {
+            fixture.world.directional_lights = {{.direction = {0.0f, 0.0f, -1.0f},
+                                                 .intensity = lux,
+                                                 .casts_shadows = false,
+                                                 .intensity_unit = light_intensity_unit::lux}};
+            const auto captured = calibration_capture(fixture);
+            // Normal-incidence Lambert + GGX at alpha=1, including ARC's Fresnel/multiscatter energy split.
+            const float multiscatter = 1.0f + 0.04f * (1.0f / 0.72f - 1.0f);
+            const float expected = lux * (0.18f * 0.96f + 0.04f * 0.25f * multiscatter) / arc::math::pi<float>;
+            CHECK(hdr_pixel(captured, 2080)[0] == Catch::Approx(expected).epsilon(0.02f));
+            report_calibration(forward ? "lux-forward" : "lux-deferred", captured);
+        }
+    }
+}
+
+TEST_CASE("Vulkan day and night calibration audit records sky and follow sky receivers", "[gpu][capture][calibration]")
+{
+    capture_fixture fixture(false, anti_aliasing_method::disabled);
+    fixture.world.items.clear();
+    auto& environment = fixture.world.environment;
+    environment.enabled = environment.sky_visible = true;
+    environment.celestial.stars_enabled = environment.celestial.moon_enabled = false;
+    fixture.world.camera.exposure.mode = exposure_mode::automatic;
+    for (const bool night : {false, true})
+    {
+        environment.celestial.sun_direction =
+            night ? arc::math::vector3f{0.0f, 1.0f, 0.0f} : arc::math::vector3f{0.0f, -1.0f, 0.0f};
+        for (const bool horizon : {false, true})
+        {
+            fixture.world.camera.forward =
+                horizon ? arc::math::vector3f{0.0f, 0.0f, -1.0f} : arc::math::vector3f{0.0f, 1.0f, 0.0f};
+            fixture.world.camera.up =
+                horizon ? arc::math::vector3f{0.0f, 1.0f, 0.0f} : arc::math::vector3f{0.0f, 0.0f, -1.0f};
+            ++fixture.world.world_epoch;
+            report_calibration(night ? (horizon ? "night-horizon" : "night-zenith")
+                                     : (horizon ? "day-horizon" : "day-zenith"),
+                               calibration_capture(fixture));
+        }
+    }
+    // Resolve the small sun disk for a quantitative audit (not a claim of calibrated solar radiance).
+    environment.celestial.sun_direction = {0.0f, -1.0f, 0.0f};
+    fixture.world.camera.forward = {0.0f, 1.0f, 0.0f};
+    fixture.world.camera.up = {0.0f, 0.0f, -1.0f};
+    fixture.world.camera.projection(1, 1) = 1000.0f;
+    ++fixture.world.world_epoch;
+    report_calibration("sun-disk", calibration_capture(fixture));
+
+    capture_fixture receiver(false, anti_aliasing_method::disabled);
+    area_receiver(receiver);
+    receiver.world.area_lights.clear();
+    receiver.world.environment.lighting.source = environment_lighting_source_mode::follow_sky;
+    receiver.world.environment.lighting.diffuse_intensity = 1.0f;
+    receiver.world.environment.lighting.specular_intensity = 1.0f;
+    material_descriptor neutral;
+    neutral.base_color = {0.18f, 0.18f, 0.18f, 1.0f};
+    neutral.roughness = 1.0f;
+    receiver.world.items[0].material = receiver.service.create_material(neutral);
+    receiver.world.camera.exposure.mode = exposure_mode::automatic;
+    for (const bool night : {false, true})
+    {
+        receiver.world.environment.celestial.sun_direction = {0.0f, night ? 1.0f : -1.0f, 0.0f};
+        ++receiver.world.world_epoch;
+        report_calibration(night ? "night-follow-sky" : "day-follow-sky", calibration_capture(receiver));
+    }
+    // Quantify the original emissive visibility report with sky occupying most of the image.
+    receiver.world.environment.sky_visible = true;
+    receiver.world.items[0].model(0, 0) = receiver.world.items[0].model(1, 1) = 0.4f;
+    for (const bool night : {false, true})
+    {
+        receiver.world.environment.celestial.sun_direction = {0.0f, night ? 1.0f : -1.0f, 0.0f};
+        for (const float strength : {1.0f, 100.0f, 1000.0f})
+        {
+            neutral.emissive_factor = {0.0f, 0.0f, 1.0f};
+            neutral.emissive_strength = strength;
+            receiver.world.items[0].material = receiver.service.create_material(neutral);
+            ++receiver.world.world_epoch;
+            const auto captured = calibration_capture(receiver, true);
+            CHECK(hdr_pixel(captured, 2080, render_capture_channel::emissive)[2] == Catch::Approx(strength));
+            CHECK(hdr_pixel(captured, 2080)[2] >= strength);
+            report_calibration(night ? "night-blue-emission" : "day-blue-emission", captured);
+        }
+    }
 }
 #endif
 #endif

@@ -101,6 +101,8 @@ TEST_CASE("Vulkan sky settings clamp invalid values and build camera constants")
     world_environment_data environment;
     environment.source = sky_source_mode::hdri;
     environment.hdri_rotation_degrees = 180.0f;
+    environment.radiance_intensity = 2.0f;
+    environment.atmosphere.exposure = 3.0f;
     environment.clouds.enabled = true;
     environment.clouds.cumulus.enabled = true;
     environment.clouds.cumulus.coverage = 2.0f;
@@ -110,9 +112,12 @@ TEST_CASE("Vulkan sky settings clamp invalid values and build camera constants")
     const auto constants = build_sky_push_constants(environment, camera, 1920, 1080, false);
     REQUIRE(constants.camera_up_aspect[3] == Catch::Approx(1920.0f / 1080.0f));
     REQUIRE(constants.atmosphere[0] == Catch::Approx(arc::math::pi<float>));
+    REQUIRE(constants.atmosphere[3] == 2.0f);
     REQUIRE(constants.cumulus[0] == 1.0f);
     REQUIRE(constants.cumulus[1] == 0.0f);
     REQUIRE(constants.cirrus[0] == 0.0f);
+    environment.source = sky_source_mode::physical_atmosphere;
+    REQUIRE(build_sky_push_constants(environment, camera, 1920, 1080, false).atmosphere[3] == 6.0f);
 }
 
 TEST_CASE("Vulkan loader availability can be queried")

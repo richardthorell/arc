@@ -417,6 +417,7 @@ export const worldEnvironmentSchemas: ReadonlyArray<
   {
     id: 'nightSky',
     title: 'Night Sky',
+    visible: (value) => value.skySource === 'physicalAtmosphere',
     fields: [
       { id: 'moon', label: 'Moon', path: 'moonEnabled', type: 'boolean' },
       {
@@ -502,6 +503,7 @@ export const worldEnvironmentSchemas: ReadonlyArray<
   {
     id: 'clouds',
     title: 'Clouds',
+    visible: (value) => value.skySource === 'physicalAtmosphere',
     fields: [
       { id: 'enabled', label: 'Enabled', path: 'cloudsEnabled', type: 'boolean' },
       {
@@ -516,13 +518,13 @@ export const worldEnvironmentSchemas: ReadonlyArray<
   {
     id: 'cumulus',
     title: 'Cumulus Cloud Layer',
-    visible: (value) => value.cloudsEnabled,
+    visible: (value) => value.skySource === 'physicalAtmosphere' && value.cloudsEnabled,
     fields: cloudLayerFields('cumulus'),
   },
   {
     id: 'cirrus',
     title: 'Cirrus Cloud Layer',
-    visible: (value) => value.cloudsEnabled,
+    visible: (value) => value.skySource === 'physicalAtmosphere' && value.cloudsEnabled,
     fields: cloudLayerFields('cirrus'),
   },
   {

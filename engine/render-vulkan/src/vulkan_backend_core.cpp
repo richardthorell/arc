@@ -1368,11 +1368,17 @@ void vulkan_render_backend::collect_frame_capture_result()
     }
     float exposure_ev100{};
     std::uint32_t exposure_valid{};
+    float metered_ev100{};
+    std::uint32_t metered_sample_weight{};
     if (in_flight_capture_.exposure_available)
     {
         std::memcpy(&exposure_ev100, bytes + in_flight_capture_.exposure_offset, sizeof(exposure_ev100));
         std::memcpy(&exposure_valid, bytes + in_flight_capture_.exposure_offset + sizeof(float),
                     sizeof(exposure_valid));
+        std::memcpy(&metered_ev100, bytes + in_flight_capture_.exposure_offset + 2u * sizeof(float),
+                    sizeof(metered_ev100));
+        std::memcpy(&metered_sample_weight, bytes + in_flight_capture_.exposure_offset + 3u * sizeof(float),
+                    sizeof(metered_sample_weight));
     }
     vmaUnmapMemory(allocator_, capture_readback_buffer_.allocation);
 
@@ -1386,6 +1392,11 @@ void vulkan_render_backend::collect_frame_capture_result()
                             .presentation_delta_seconds = in_flight_capture_.presentation_delta_seconds,
                             .exposure_ev100 = exposure_ev100,
                             .exposure_valid = exposure_valid != 0u,
+                            .exposure_settings_used = in_flight_capture_.exposure_settings_used,
+                            .exposure_multiplier = exposure_multiplier(
+                                exposure_ev100, in_flight_capture_.exposure_settings_used.compensation_ev),
+                            .metered_ev100 = metered_ev100,
+                            .metered_sample_weight = metered_sample_weight,
                             .images = std::move(in_flight_capture_.images),
                             .objects = std::move(in_flight_capture_.objects),
                             .diagnostics = std::move(in_flight_capture_.diagnostics)};
@@ -1625,6 +1636,7 @@ void vulkan_render_backend::record_frame_capture(VkCommandBuffer command_buffer)
     readback.frame_slot = active_frame_index_;
     readback.profile = last_frame_profile();
     readback.presentation_delta_seconds = presentation_delta_seconds_;
+    readback.exposure_settings_used = frame_camera_.exposure;
     readback.camera = {.view_projection = frame_camera_.view_projection,
                        .inverse_view_projection = frame_camera_.inverse_view_projection,
                        .projection = frame_camera_.projection,
@@ -1715,7 +1727,7 @@ void vulkan_render_backend::record_frame_capture(VkCommandBuffer command_buffer)
     if (readback.exposure_available)
     {
         readback.exposure_offset = align_capture_offset(readback.byte_size);
-        readback.byte_size = readback.exposure_offset + 2u * sizeof(std::uint32_t);
+        readback.byte_size = readback.exposure_offset + 4u * sizeof(std::uint32_t);
     }
     if (readback.images.empty() || !ensure_capture_readback_buffer(readback.byte_size))
     {
@@ -1811,7 +1823,7 @@ void vulkan_render_backend::record_frame_capture(VkCommandBuffer command_buffer)
                                 VK_ACCESS_TRANSFER_READ_BIT};
         vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1,
                              &barrier, 0, nullptr, 0, nullptr);
-        const VkBufferCopy region{exposure_histogram_bytes, readback.exposure_offset, 2u * sizeof(std::uint32_t)};
+        const VkBufferCopy region{exposure_histogram_bytes, readback.exposure_offset, 4u * sizeof(std::uint32_t)};
         vkCmdCopyBuffer(command_buffer, exposure_buffer_.buffer, capture_readback_buffer_.buffer, 1, &region);
     }
     readback.active = true;

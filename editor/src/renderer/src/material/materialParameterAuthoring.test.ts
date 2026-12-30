@@ -68,7 +68,12 @@ describe('material parameter authoring metadata', () => {
       { name: 'Clear Coat Roughness', group: 'Parameters', description: undefined, sortOrder: 0 },
       { name: 'Clear Coat Texture', group: 'Parameters', description: undefined, sortOrder: 0 },
       { name: 'Emissive Color', group: 'Parameters', description: undefined, sortOrder: 0 },
-      { name: 'Emissive Strength', group: 'Parameters', description: undefined, sortOrder: 0 },
+      {
+        name: 'Emissive Strength',
+        group: 'Parameters',
+        description: expect.stringContaining('1 nit (cd/m²)'),
+        sortOrder: 0,
+      },
       { name: 'Emissive Texture', group: 'Parameters', description: undefined, sortOrder: 0 },
       { name: 'Metallic Roughness Texture', group: 'Parameters', description: undefined, sortOrder: 0 },
       { name: 'Normal Texture', group: 'Parameters', description: undefined, sortOrder: 0 },

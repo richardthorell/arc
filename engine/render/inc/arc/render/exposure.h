@@ -21,6 +21,7 @@ struct exposure_settings
 {
     exposure_mode mode{exposure_mode::automatic};
     exposure_metering_mode metering{exposure_metering_mode::average};
+    // Manual exposure takes effect immediately; adaptation speeds apply to automatic metering.
     float manual_ev100{10.0f};
     float compensation_ev{};
     float minimum_ev100{-8.0f};
