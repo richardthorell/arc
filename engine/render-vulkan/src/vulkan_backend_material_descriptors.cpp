@@ -231,7 +231,7 @@ void vulkan_render_backend::update_material_descriptor_set(VkDescriptorSet descr
     shadow_buffer.offset = 0;
     shadow_buffer.range = sizeof(shadow_uniform_data);
 
-    std::array<VkWriteDescriptorSet, material_image_bindings.size() + 9u> writes{};
+    std::array<VkWriteDescriptorSet, material_image_bindings.size() + 10u> writes{};
     for (std::uint32_t image_index = 0; image_index < image_infos.size(); ++image_index)
     {
         writes[image_index].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -277,6 +277,18 @@ void vulkan_render_backend::update_material_descriptor_set(VkDescriptorSet descr
     ltc_write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     ltc_write.pBufferInfo = &ltc_lookup_buffer;
 
+    const VkDescriptorImageInfo shaping{light_shaping_sampler_, light_shaping_atlas_.view,
+                                        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    writes.back() = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                     nullptr,
+                     descriptor_set,
+                     material_light_shaping_binding,
+                     0,
+                     1,
+                     VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                     &shaping,
+                     nullptr,
+                     nullptr};
     const auto& virtual_shadows = virtual_shadow_resources_;
     const auto fallback_buffer = light_buffer_.buffer;
     const std::array<VkDescriptorBufferInfo, 3> virtual_shadow_buffers{
@@ -414,6 +426,9 @@ bool vulkan_render_backend::ensure_ltc_lookup_buffer()
 
 bool vulkan_render_backend::ensure_white_texture()
 {
+    if ((!light_shaping_atlas_.view || light_shaping_atlas_.layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) &&
+        !rebuild_light_shaping_atlas({}))
+        return false;
     const auto shadow_resolution = shadow_atlas_.resolution == 0 ? 2048u : shadow_atlas_.resolution;
     if (!ensure_ltc_lookup_buffer() || !ensure_shadow_uniform_buffers() ||
         !ensure_shadow_resources({.enabled = false, .resolution = shadow_resolution}) ||
@@ -570,7 +585,7 @@ bool vulkan_render_backend::ensure_white_texture()
     std::array<VkDescriptorPoolSize, 3> pool_sizes{};
     pool_sizes[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     pool_sizes[0].descriptorCount =
-        static_cast<std::uint32_t>(material_image_bindings.size() + 2u) * material_descriptor_set_capacity;
+        static_cast<std::uint32_t>(material_image_bindings.size() + 3u) * material_descriptor_set_capacity;
     pool_sizes[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     pool_sizes[1].descriptorCount = material_descriptor_set_capacity * 2u;
     pool_sizes[2].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;

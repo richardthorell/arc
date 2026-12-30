@@ -299,6 +299,37 @@ std::string materialize_cooked_scene(ecs::world& destination, std::span<const st
         std::unordered_map<ecs::entity_guid, std::size_t, ecs::entity_guid_hash> binding_indices;
         for (const auto& dependency : archive.document.dependencies)
         {
+            assets::asset_reference* light_reference = nullptr;
+            const bool directional =
+                dependency.owner_component == ecs::component_metadata<directional_light_component>().id;
+            const bool point = dependency.owner_component == ecs::component_metadata<point_light_component>().id;
+            const bool spot = dependency.owner_component == ecs::component_metadata<spot_light_component>().id;
+            if (directional || point || spot)
+            {
+                const auto owner = handles.find(dependency.owner_entity);
+                if (owner == handles.end()) return rollback("Cooked light asset has no owning entity");
+                if (directional && dependency.owner_field == 1u)
+                    if (auto* light = destination.try_get<directional_light_component>(owner->second))
+                        light_reference = &light->cookie_asset;
+                if (point && dependency.owner_field == 2u)
+                    if (auto* light = destination.try_get<point_light_component>(owner->second))
+                        light_reference = &light->ies_profile;
+                if (spot)
+                    if (auto* light = destination.try_get<spot_light_component>(owner->second))
+                    {
+                        if (dependency.owner_field == 1u) light_reference = &light->cookie_asset;
+                        if (dependency.owner_field == 2u) light_reference = &light->ies_profile;
+                    }
+                if (!light_reference) return rollback("Cooked light asset has an invalid owner or field");
+                const auto expected = dependency.owner_field == 1u ? assets::asset_types::texture_2d
+                                                                   : assets::asset_types::photometric_profile;
+                if (!dependency.reference.guid.valid() || dependency.reference.expected_type != expected)
+                    return rollback("Cooked light asset requires a GUID and matching type");
+                if (light_reference->guid.valid() && light_reference->guid != dependency.reference.guid)
+                    return rollback("Cooked light asset identity disagrees with its manifest");
+                *light_reference = dependency.reference;
+                continue;
+            }
             if (dependency.owner_component != mesh_component_id ||
                 (dependency.owner_field != 1u && dependency.owner_field != 2u))
                 continue;

@@ -350,12 +350,12 @@ render_capabilities query_capabilities(VkPhysicalDevice physical_device, VkSurfa
         capabilities.shader_draw_parameters && dynamic_rendering.dynamicRendering == VK_TRUE;
     // Preserve the conventional descriptor layout on minimum-limit adapters.
     capabilities.virtual_shadow_sampling =
-        capabilities.virtual_shadow_allocation && properties.limits.maxPerStageDescriptorSamplers >= 18u &&
-        properties.limits.maxPerStageDescriptorSampledImages >= 18u &&
-        properties.limits.maxDescriptorSetSamplers >= 18u && properties.limits.maxDescriptorSetSampledImages >= 18u &&
+        capabilities.virtual_shadow_allocation && properties.limits.maxPerStageDescriptorSamplers >= 19u &&
+        properties.limits.maxPerStageDescriptorSampledImages >= 19u &&
+        properties.limits.maxDescriptorSetSamplers >= 19u && properties.limits.maxDescriptorSetSampledImages >= 19u &&
         // Generated forward uses lighting, clusters, LTC and three VSM tables.
         properties.limits.maxPerStageDescriptorStorageBuffers >= 6u &&
-        properties.limits.maxDescriptorSetStorageBuffers >= 9u && properties.limits.maxPerStageResources >= 26u;
+        properties.limits.maxDescriptorSetStorageBuffers >= 9u && properties.limits.maxPerStageResources >= 28u;
     capabilities.virtual_shadow_lights.point = false;
     capabilities.virtual_shadow_lights.spot = false;
     capabilities.virtual_shadow_virtual_geometry = false;

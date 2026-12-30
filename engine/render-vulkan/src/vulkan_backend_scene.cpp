@@ -43,6 +43,26 @@ render_submit_result vulkan_render_backend::submit(const render_frame_packet& pa
     pending_debug_markers_.clear();
     for (const auto& event : packet.events)
     {
+        const auto changed_texture = std::visit(
+            [](const auto& value) -> texture_handle
+            {
+                using type = std::decay_t<decltype(value)>;
+                if constexpr (std::is_same_v<type, texture_upload_event> ||
+                              std::is_same_v<type, texture_stream_register_event> ||
+                              std::is_same_v<type, texture_destroy_event>)
+                    return value.handle;
+                else if constexpr (std::is_same_v<type, texture_stream_upload_event>)
+                    return value.upload.resource;
+                else if constexpr (std::is_same_v<type, texture_stream_evict_event>)
+                    return value.eviction.resource;
+                else
+                    return {};
+            },
+            event.payload);
+        if (changed_texture.valid() &&
+            std::any_of(light_shaping_sources_.begin(), light_shaping_sources_.end(),
+                        [&](const auto& source) { return source.handle == changed_texture; }))
+            light_shaping_dirty_ = true;
         if (const auto* upload = std::get_if<mesh_upload_event>(&event.payload))
         {
             upload_mesh(*upload);
@@ -233,6 +253,7 @@ render_submit_result vulkan_render_backend::submit(const render_frame_packet& pa
                               .camera_cut = frame_camera_.camera_cut,
                               .jitter = frame_camera_.jitter,
                               .reset_reason = frame_camera_.camera_cut ? "camera cut, resize, or world change" : ""};
+    if (!prepare_light_shaping()) upload_batch_failed_ = true;
     update_light_buffer();
     update_clustered_light_buffer();
     warn_about_skipped_lights(frame_lighting_);

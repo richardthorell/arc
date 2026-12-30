@@ -1,0 +1,6 @@
+#pragma once
+#include <string_view>
+namespace arc::render::tools::detail
+{
+inline constexpr std::string_view light_shaping_source = R"ARC_SHAPING(@ARC_LIGHT_SHAPING_SOURCE@)ARC_SHAPING";
+}

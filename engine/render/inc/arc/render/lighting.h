@@ -132,6 +132,9 @@ struct [[nodiscard]] photometric_profile_parse_result
 [[nodiscard]] float sample_photometric_profile(const photometric_profile& profile, float vertical_angle_radians,
                                                float horizontal_angle_radians) noexcept;
 
+/** Build a linear peak-normalized Type C angular texture. Unsupported types fail explicitly. */
+[[nodiscard]] core::result<texture_data, std::string> make_photometric_texture(const photometric_profile& profile);
+
 enum class environment_generation_state : std::uint8_t
 {
     missing,
@@ -179,6 +182,17 @@ struct environment_descriptor
 /**
  * @brief Packed directional light data suitable for GPU upload.
  */
+struct alignas(16) light_shaping_data
+{
+    math::vector4f origin_size{0.0f, 0.0f, 0.0f, 10.0f};
+    math::vector4f direction{0.0f, 0.0f, -1.0f, 0.0f};
+    math::vector4f tangent{1.0f, 0.0f, 0.0f, 0.0f};
+    /** CPU: cookie index/generation, IES index/generation. Backend resolves to
+     * atlas layers plus one in x/z; zero means unassigned. */
+    math::vector4u resources{};
+};
+static_assert(sizeof(light_shaping_data) == 64);
+
 struct alignas(16) directional_light_data
 {
     math::vector4f direction_intensity{0.0f, -1.0f, 0.0f, 0.0f};
@@ -192,9 +206,10 @@ struct alignas(16) directional_light_data
                                   std::numeric_limits<std::uint32_t>::max(), 0u};
     /** Strength, constant depth bias, normal bias, and reserved. */
     math::vector4f shadow_parameters{0.0f, 0.0f, 0.0f, 0.0f};
+    light_shaping_data shaping;
 };
 
-static_assert(sizeof(directional_light_data) == 96);
+static_assert(sizeof(directional_light_data) == 160);
 
 /**
  * @brief Packed point light data suitable for GPU upload.
@@ -207,6 +222,7 @@ struct point_light_data
     math::vector4f shadow_parameters{-1.0f, 0.0f, 0.0f, 0.0f};
     /** x = source radius metres, y = source length metres. */
     math::vector4f source_shape{};
+    light_shaping_data shaping;
 };
 
 /**
@@ -222,6 +238,7 @@ struct spot_light_data
     math::vector4f shadow_parameters{-1.0f, 0.0f, 0.0f, 0.0f};
     /** x = source radius metres, y = source length metres. */
     math::vector4f source_shape{};
+    light_shaping_data shaping;
 };
 
 /** @brief One point face or spotlight projection packed for local-shadow sampling. */

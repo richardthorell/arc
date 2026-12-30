@@ -1136,9 +1136,84 @@ template <class HostState> bool ensure_photometric_profile_importer(HostState& h
     if (!host.asset_registry) return false;
     const auto importers = host.asset_registry->importers();
     if (std::any_of(importers.begin(), importers.end(),
-                    [](const auto& importer) { return importer.id == assets::importer_ids::photometric_profile; }))
+                    [](const auto& importer) { return importer.id == assets::importer_ids::photometric_profile &&
+                        importer.name != "IES Source"; }))
         return true;
     return scene::register_photometric_profile_importer(*host.asset_registry);
+}
+
+template <class HostState> void refresh_scene_light_assets(HostState& host, bool force = false)
+{
+    if (!host.renderer) return;
+    if (!host.asset_registry || !host.project_open)
+    {
+        scene::release_cooked_scene_textures(*host.renderer, host.light_textures);
+        host.light_asset_revisions.clear();
+        host.light_asset_error.clear();
+        scene::bind_scene_light_assets(host.scene.scene, {});
+        return;
+    }
+    (void)ensure_photometric_profile_importer(host);
+    resolve_editor_asset_bindings(host.scene, *host.asset_registry, host.project.root);
+    const auto revisions = [&]()
+    {
+        std::vector<std::pair<assets::asset_guid, std::uint64_t>> result;
+        const auto append = [&](const assets::asset_reference& reference)
+        {
+            if (!reference.guid.valid() && reference.path_hint.empty()) return;
+            const auto snapshot = host.asset_registry->find(reference.guid);
+            if (!snapshot || snapshot->source_missing) force = true;
+            result.emplace_back(reference.guid, snapshot ? snapshot->revision : 0);
+        };
+        for (const auto entity : host.scene.scene.entities())
+        {
+            if (const auto* light = host.scene.scene.template try_get<scene::directional_light_component>(entity)) append(light->cookie_asset);
+            if (const auto* light = host.scene.scene.template try_get<scene::point_light_component>(entity)) append(light->ies_profile);
+            if (const auto* light = host.scene.scene.template try_get<scene::spot_light_component>(entity))
+            {
+                append(light->cookie_asset);
+                append(light->ies_profile);
+            }
+        }
+        std::sort(result.begin(), result.end());
+        result.erase(std::unique(result.begin(), result.end()), result.end());
+        return result;
+    };
+    const auto current = revisions();
+    if (!force && current == host.light_asset_revisions &&
+        std::all_of(host.light_textures.begin(), host.light_textures.end(),
+                    [&](const auto& resident) { return host.renderer->texture_alive(resident.handle); }))
+    {
+        scene::bind_scene_light_assets(host.scene.scene, host.light_textures);
+        return;
+    }
+    scene::release_cooked_scene_textures(*host.renderer, host.light_textures);
+    scene::bind_scene_light_assets(host.scene.scene, {});
+    host.light_asset_revisions.clear();
+    auto uploads = scene::decode_scene_light_assets(host.scene.scene,
+        [&](assets::asset_reference& reference) -> scene::light_texture_result
+        {
+            const assets::asset_load_request request{.reference = reference,
+                .priority = assets::asset_streaming_priority::high,
+                .residency = assets::asset_residency::cpu, .allow_fallback = false};
+            if (reference.expected_type == assets::asset_types::photometric_profile)
+            {
+                auto loaded = host.asset_registry->template load<render::photometric_profile>(request).get();
+                if (!loaded || !loaded.asset.get()) return scene::light_texture_result::failure(loaded.error.message);
+                return render::make_photometric_texture(*loaded.asset.get());
+            }
+            auto loaded = host.asset_registry->template load<assets::source_asset_data>(request).get();
+            if (!loaded || !loaded.asset.get()) return scene::light_texture_result::failure(loaded.error.message);
+            auto decoded = render::load_texture_asset_bytes(loaded.asset->bytes, loaded.asset->source_path);
+            if (!decoded.succeeded()) return scene::light_texture_result::failure(decoded.message);
+            return scene::light_texture_result::success(std::move(decoded.texture));
+        });
+    const auto error = uploads ? scene::hydrate_cooked_scene_textures(*host.renderer, uploads.value(), host.light_textures)
+                               : uploads.error();
+    if (!error.empty()) arc::diagnostics::warn("editor.lighting", "Light shaping refresh failed: " + error);
+    else host.light_asset_revisions = revisions();
+    host.light_asset_error = error;
+    scene::bind_scene_light_assets(host.scene.scene, host.light_textures);
 }
 
 template <class HostState> bool ensure_irradiance_probe_volume_importer(HostState& host)
@@ -1212,7 +1287,7 @@ host_response arc_host::open_project(const host_open_project_command& command, c
     auto response = open_project_base(command, assets, request_id);
     if (response.succeeded && ensure_terrain_asset_importer(*state_)) refresh_scene_terrain_assets(*state_);
     if (response.succeeded && ensure_water_asset_importer(*state_)) refresh_scene_water_assets(*state_);
-    if (response.succeeded) (void)ensure_photometric_profile_importer(*state_);
+    if (response.succeeded) refresh_scene_light_assets(*state_, true);
     if (response.succeeded && ensure_irradiance_probe_volume_importer(*state_))
         refresh_scene_irradiance_probe_volumes(*state_);
     return response;
@@ -1437,6 +1512,8 @@ host_response arc_host::execute(const host_command_envelope& command)
         material_command ? primitive_parameter_assignment_from(*material_command) : std::nullopt;
     if (!material_command || (!mesh_reference && !primitive_type && !parameter_assignment))
     {
+        const auto previous_scene_revision = state_->scene_revision;
+        const auto previous_world_epoch = state_->world_epoch;
         host_response response;
         {
             asset_preview_scene_scope preview_scope(*state_, *viewport_surface);
@@ -1492,6 +1569,20 @@ host_response arc_host::execute(const host_command_envelope& command)
                     refresh_scene_irradiance_probe_volumes(*state_);
             }
         }
+        if (response.succeeded &&
+            (state_->scene_revision != previous_scene_revision || state_->world_epoch != previous_world_epoch ||
+             std::holds_alternative<host_open_project_command>(command.payload) ||
+             std::holds_alternative<host_close_project_command>(command.payload) ||
+             std::holds_alternative<host_open_scene_command>(command.payload) ||
+             std::holds_alternative<host_open_recovery_scene_command>(command.payload) ||
+             std::holds_alternative<host_set_light_command>(command.payload) ||
+             std::holds_alternative<host_asset_reimport_command>(command.payload) ||
+             std::holds_alternative<host_history_undo_command>(command.payload) ||
+             std::holds_alternative<host_history_redo_command>(command.payload) ||
+             std::holds_alternative<host_history_cancel_transaction_command>(command.payload) ||
+             std::holds_alternative<host_delete_entity_command>(command.payload)))
+            refresh_scene_light_assets(*state_, std::holds_alternative<host_open_project_command>(command.payload) ||
+                std::holds_alternative<host_asset_reimport_command>(command.payload));
         capture_viewport_surface(*state_, *viewport_surface);
         if (response.succeeded && std::holds_alternative<host_viewport_pick_command>(command.payload))
             surfaces.pending_pick_surface = viewport_surface->options.viewport_id;

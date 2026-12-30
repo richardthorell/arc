@@ -110,7 +110,7 @@ bool android_vulkan_presenter::hydrate_scene(android_runtime_bridge& runtime)
 
     // Allocate shared texture resources first. Material shader/program binding
     // happens in V3.4d.3; these handles are not yet assigned to ECS materials.
-    std::vector<arc::scene::cooked_texture_upload> textures;
+    std::vector<arc::scene::cooked_texture_upload> textures = runtime.decoded_light_resources();
     for (const auto& resource : runtime.decoded_mesh_resources())
         for (const auto& [guid, texture] : resource.textures)
             textures.push_back({.asset = guid, .texture = texture});
@@ -123,6 +123,7 @@ bool android_vulkan_presenter::hydrate_scene(android_runtime_bridge& runtime)
     }
 
     std::vector<arc::scene::cooked_material_upload> materials;
+    arc::scene::bind_scene_light_assets(*scene, texture_residency_);
     for (const auto& resource : runtime.decoded_mesh_resources())
     {
         if (!resource.material) continue;

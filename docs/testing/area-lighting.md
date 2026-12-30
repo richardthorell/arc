@@ -29,7 +29,7 @@ roughness at normal incidence. No new runtime library is required.
   punctual shadow atlas is not an area-shadow approximation. The packed
   `area_shadow_representation` remains the integration boundary for future VSM
   source-shape support. Low quality retains its named point-light fallback.
-- Material pass contract **6**, code generation **12**: rebuild cooked material
+- Material pass contract **7**, code generation **13** (including light shaping): rebuild cooked material
   programs. Generated forward descriptors now include the LTC buffer at set 2,
   binding 16, on devices both with and without virtual-shadow sampling.
 

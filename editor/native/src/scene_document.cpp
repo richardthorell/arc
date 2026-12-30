@@ -102,6 +102,26 @@ json build_dependency_manifest(const editor_scene_state& state, assets::asset_ma
         if (binding.material.guid.valid() || !binding.material.path_hint.empty())
             dependencies.push_back(dependency_record(refreshed(binding.material), binding.entity, mesh.id, 2, false));
     }
+    for (const auto entity : state.scene.entities())
+    {
+        if (entity == state.camera_entity || (included_entities && !included_entities->contains(entity))) continue;
+        const auto append =
+            [&](const assets::asset_reference& reference, ecs::component_type_id type, ecs::component_field_id field)
+        {
+            if (reference.guid.valid() || !reference.path_hint.empty())
+                dependencies.push_back(
+                    dependency_record(refreshed(reference), entity_guid_of(state, entity), type, field, true));
+        };
+        if (const auto* light = state.scene.try_get<scene::directional_light_component>(entity))
+            append(light->cookie_asset, ecs::component_metadata<scene::directional_light_component>().id, 1u);
+        if (const auto* light = state.scene.try_get<scene::point_light_component>(entity))
+            append(light->ies_profile, ecs::component_metadata<scene::point_light_component>().id, 2u);
+        if (const auto* light = state.scene.try_get<scene::spot_light_component>(entity))
+        {
+            append(light->cookie_asset, ecs::component_metadata<scene::spot_light_component>().id, 1u);
+            append(light->ies_profile, ecs::component_metadata<scene::spot_light_component>().id, 2u);
+        }
+    }
     const auto& terrain_metadata = ecs::component_metadata<scene::terrain_component>();
     for (const auto entity : state.scene.entities())
     {
@@ -683,6 +703,9 @@ bool validate_component_json(std::string_view name, const json& value, std::stri
     }
     if (component_version >= 5u)
     {
+        if (name == "DirectionalLight" && value.contains("cookieSize") &&
+            (!finite_number(value, "cookieSize") || value["cookieSize"].get<double>() <= 0))
+            return fail("has an invalid cookie projection size");
         if (name == "DirectionalLight" && value.contains("cookie") &&
             !validate_asset_reference_json(value["cookie"], {}))
             return fail("has an invalid cookie asset reference");
@@ -1125,6 +1148,7 @@ json serialize_entity(const editor_scene_state& state, ecs::entity value, const 
                                    component->use_color_temperature, component->temperature_kelvin,
                                    component->intensity_unit, component->shadow);
         components["DirectionalLight"]["sourceAngle"] = component->source_angle;
+        components["DirectionalLight"]["cookieSize"] = component->cookie_size;
         components["DirectionalLight"]["cookie"] = serialize_asset_reference(component->cookie_asset, project_root);
         components["DirectionalLight"]["cascades"] = {{"count", component->cascades.cascade_count},
                                                       {"maximumDistance", component->cascades.maximum_distance},
@@ -1867,6 +1891,7 @@ static scene_document_result load_scene_document_payload(editor_scene_state& sta
                     light.intensity_unit = render::light_intensity_unit::lux;
                 }
                 light.source_angle = components["DirectionalLight"].value("sourceAngle", light.source_angle);
+                light.cookie_size = components["DirectionalLight"].value("cookieSize", light.cookie_size);
                 if (components["DirectionalLight"].value("version", 1u) >= 5u &&
                     components["DirectionalLight"].contains("cookie"))
                     light.cookie_asset =

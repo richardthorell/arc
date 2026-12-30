@@ -2,6 +2,7 @@
 
 #include "virtual_shadow_sampling_source.h"
 #include "area_ltc_source.h"
+#include "light_shaping_source.h"
 
 #include <sstream>
 #include <string>
@@ -181,7 +182,14 @@ void append_gbuffer(std::ostringstream& source, const material_descriptor& mater
 
 void append_forward_lighting_library(std::ostringstream& source)
 {
-    source << R"(struct ArcForwardDirectionalLight
+    source << R"(struct arc_light_shaping_data
+{
+    float4 origin_size;
+    float4 direction;
+    float4 tangent;
+    uint4 resources;
+};
+struct ArcForwardDirectionalLight
 {
     float4 directionIntensity;
     float4 colorFlags;
@@ -189,6 +197,7 @@ void append_forward_lighting_library(std::ostringstream& source)
     uint4 shadowIdentity;
     uint4 shadowRouting;
     float4 shadowParameters;
+    arc_light_shaping_data shaping;
 };
 
 struct ArcForwardPointLight
@@ -198,6 +207,7 @@ struct ArcForwardPointLight
     float4 objectIdShadow;
     float4 shadowParameters;
     float4 sourceShape;
+    arc_light_shaping_data shaping;
 };
 
 struct ArcForwardSpotLight
@@ -209,6 +219,7 @@ struct ArcForwardSpotLight
     float4 objectIdShadow;
     float4 shadowParameters;
     float4 sourceShape;
+    arc_light_shaping_data shaping;
 };
 
 struct ArcForwardAreaLight
@@ -310,18 +321,18 @@ float3 arcForwardFresnelSchlick(float cosTheta, float3 f0)
 
 float arcForwardD_GGX(float nDotH, float roughness)
 {
-    float alpha = max(roughness * roughness, 0.002);
+    float alpha = roughness * roughness;
     float alpha2 = alpha * alpha;
     float denominator = nDotH * nDotH * (alpha2 - 1.0) + 1.0;
-    return alpha2 / max(ARC_FORWARD_PI * denominator * denominator, 1e-6);
+    return alpha2 / max(ARC_FORWARD_PI * denominator * denominator, 1e-7);
 }
 
 float arcForwardV_SmithGGXCorrelated(float nDotV, float nDotL, float roughness)
 {
     float alpha2 = pow(max(roughness, 0.02), 4.0);
-    float gv = nDotL * sqrt(max(nDotV * nDotV * (1.0 - alpha2) + alpha2, 1e-6));
-    float gl = nDotV * sqrt(max(nDotL * nDotL * (1.0 - alpha2) + alpha2, 1e-6));
-    return 0.5 / max(gv + gl, 1e-5);
+    float gv = nDotL * sqrt(max(nDotV * nDotV * (1.0 - alpha2) + alpha2, 0.0));
+    float gl = nDotV * sqrt(max(nDotL * nDotL * (1.0 - alpha2) + alpha2, 0.0));
+    return 0.5 / max(gv + gl, 1e-6);
 }
 
 float arcForwardBurleyDiffuse(float nDotV, float nDotL, float lDotH, float roughness)
@@ -346,7 +357,7 @@ float3 arcForwardEvaluateLight(ArcSurfaceData surface, float3 viewWS, float3 lig
 {
     float3 normalWS = normalize(surface.normalWS);
     float3 halfWS = normalize(viewWS + lightWS);
-    float nDotV = saturate(dot(normalWS, viewWS));
+    float nDotV = max(dot(normalWS, viewWS), 1e-5);
     float nDotL = saturate(dot(normalWS, lightWS));
     float nDotH = saturate(dot(normalWS, halfWS));
     float lDotH = saturate(dot(lightWS, halfWS));
@@ -359,13 +370,15 @@ float3 arcForwardEvaluateLight(ArcSurfaceData surface, float3 viewWS, float3 lig
     float3 f0 = lerp(dielectricF0, surface.baseColor, metallic);
     float distribution = arcForwardD_GGX(nDotH, roughness);
     float visibilityTerm = arcForwardV_SmithGGXCorrelated(nDotV, nDotL, roughness);
-    float3 specular = distribution * visibilityTerm * arcForwardFresnelSchlick(lDotH, f0);
+    float3 fresnel = arcForwardFresnelSchlick(lDotH, f0);
+    float3 multiscatter = 1.0 + f0 * (1.0 / max(1.0 - 0.28 * roughness, 0.5) - 1.0);
+    float3 specular = distribution * visibilityTerm * fresnel * multiscatter;
     float diffuseWeight = (1.0 - metallic) * (1.0 - transmission);
-    float3 diffuse = surface.baseColor * diffuseWeight *
-                     arcForwardBurleyDiffuse(nDotV, nDotL, lDotH, roughness);
+    // Match the conventional/deferred energy split, retaining forward transmission.
+    float3 diffuse = surface.baseColor * diffuseWeight * (1.0 - fresnel) / ARC_FORWARD_PI;
 
     float clearCoat = saturate(surface.clearCoat);
-    float coatRoughness = clamp(surface.clearCoatRoughness, 0.04, 1.0);
+    float coatRoughness = sqrt(max(surface.clearCoatRoughness * surface.clearCoatRoughness, 0.002));
     float coatDistribution = arcForwardD_GGX(nDotH, coatRoughness);
     float coatVisibility = arcForwardV_SmithGGXCorrelated(nDotV, nDotL, coatRoughness);
     float3 coatFresnel = arcForwardFresnelSchlick(lDotH, float3(0.04));
@@ -455,6 +468,30 @@ StructuredBuffer<arc_ltc_sample> arcForwardLtcLookup : register(t16, space2);
 #undef ARC_LTC_PI
 #undef ARC_LTC_FETCH
 #undef ARC_LTC_ATAN2
+)";
+    source << R"(
+Texture2DArray<float4> arcForwardLightShaping : register(t17, space2);
+SamplerState arcForwardLightShapingSampler : register(s18, space2);
+float2 arcShapingSize()
+{
+    uint width, height, layers;
+    arcForwardLightShaping.GetDimensions(width, height, layers);
+    return float2(width, height);
+}
+#define vec2 float2
+#define vec3 float3
+#define ARC_SHAPING_FETCH(uv, layer, dx, dy) arcForwardLightShaping.SampleGrad(arcForwardLightShapingSampler, float3(uv, float(layer)), dx, dy)
+#define ARC_SHAPING_ATAN2(y, x) atan2(y, x)
+#define ARC_SHAPING_SIZE arcShapingSize()
+#define ARC_SHAPING_PI ARC_FORWARD_PI
+)" << detail::light_shaping_source
+           << R"(
+#undef vec2
+#undef vec3
+#undef ARC_SHAPING_FETCH
+#undef ARC_SHAPING_ATAN2
+#undef ARC_SHAPING_SIZE
+#undef ARC_SHAPING_PI
 )";
     source << "#if ARC_VIRTUAL_SHADOW_SAMPLING\n" << virtual_shadow_sampling_adapter << virtual_shadow_sampling_lookup;
     source << R"(
@@ -560,6 +597,8 @@ float3 arcApplyForwardFog(float3 color, ArcSurfaceInput input)
 float3 arcEvaluateForwardSurface(ArcSurfaceData surface, ArcSurfaceInput input, ArcMaterialPassInput passInput)
 {
     ArcForwardLightingData lighting = arcForwardLighting[0];
+    float3 worldDx = ddx(input.positionWS);
+    float3 worldDy = ddy(input.positionWS);
     float3 viewWS = normalize(input.viewWS);
     float3 direct = float3(0.0);
 
@@ -568,7 +607,8 @@ float3 arcEvaluateForwardSurface(ArcSurfaceData surface, ArcSurfaceInput input, 
     {
         float3 lightWS = normalize(-lighting.directionalLights[index].directionIntensity.xyz);
         float3 radiance = lighting.directionalLights[index].colorFlags.rgb *
-                          lighting.directionalLights[index].directionIntensity.w;
+                          lighting.directionalLights[index].directionIntensity.w *
+                          arc_light_shaping(lighting.directionalLights[index].shaping, 0u, 0.0, input.positionWS, worldDx, worldDy);
         float shadow = lighting.directionalLights[index].shadowRouting.x != 0u
                            ? arcForwardDirectionalShadow(lighting.directionalLights[index], input.positionWS,
                                                            surface.normalWS, lightWS)
@@ -598,7 +638,8 @@ float3 arcEvaluateForwardSurface(ArcSurfaceData surface, ArcSurfaceInput input, 
             float distanceToLight = sqrt(distanceSquared);
             float normalizedRange = saturate(distanceToLight / max(light.positionRange.w, 1e-4));
             float cutoff = 1.0 - pow(normalizedRange, 4.0);
-            float3 radiance = light.colorIntensity.rgb * light.colorIntensity.w * cutoff * cutoff / distanceSquared;
+            float3 radiance = light.colorIntensity.rgb * light.colorIntensity.w * cutoff * cutoff / distanceSquared *
+                              arc_light_shaping(light.shaping, 1u, 0.0, input.positionWS, worldDx, worldDy);
             direct += arcForwardEvaluateLight(surface, viewWS, toLight / distanceToLight, radiance,
                                               arcForwardPointShadow(light, input.positionWS));
         }
@@ -616,7 +657,8 @@ float3 arcEvaluateForwardSurface(ArcSurfaceData surface, ArcSurfaceInput input, 
             float cone = smoothstep(outerCosine, max(innerCosine, outerCosine + 1e-5),
                                     dot(-lightWS, normalize(light.directionInnerAngle.xyz)));
             float3 radiance = light.colorIntensity.rgb * light.colorIntensity.w *
-                              cutoff * cutoff * cone / distanceSquared;
+                              cutoff * cutoff * cone / distanceSquared *
+                              arc_light_shaping(light.shaping, 2u, light.params.x, input.positionWS, worldDx, worldDy);
             direct += arcForwardEvaluateLight(surface, viewWS, lightWS, radiance,
                                               arcForwardSpotShadow(light, input.positionWS));
         }

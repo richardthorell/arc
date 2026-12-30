@@ -11,6 +11,7 @@ set(arc_render_vulkan_backend_sources
     src/vulkan_backend_pipeline_lifecycle.cpp
     src/vulkan_backend_post_process.cpp
     src/vulkan_backend_scene.cpp
+    src/vulkan_backend_light_shaping.cpp
     src/vulkan_backend_shadows.cpp
     src/vulkan_backend_sky.cpp
     src/vulkan_backend_geometry.cpp

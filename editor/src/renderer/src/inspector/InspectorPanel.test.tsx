@@ -202,6 +202,7 @@ const areaLightSnapshot = (): InspectorEntitySnapshot => ({
     sourceRadius: 0,
     sourceLength: 0,
     cookiePath: '',
+    cookieSize: 10,
     iesProfilePath: '',
     innerAngleDegrees: 20,
     outerAngleDegrees: 40,

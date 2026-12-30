@@ -439,6 +439,7 @@ struct host_light_snapshot
     float source_radius{};
     float source_length{};
     std::string cookie_path;
+    float cookie_size{10.0f};
     std::string ies_profile_path;
     float inner_angle_degrees{20.0f};
     float outer_angle_degrees{40.0f};

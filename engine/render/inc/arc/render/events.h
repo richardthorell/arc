@@ -392,6 +392,10 @@ struct directional_light_event
     std::string label;
     /** Angular diameter of the emitter in radians (Source Angle). Zero preserves an ideal directional source. */
     float source_angle{0.0f};
+    math::vector3f position{};
+    math::vector3f tangent{1.0f, 0.0f, 0.0f};
+    /** Width/height of the directional cookie projection in world metres. */
+    float cookie_size{10.0f};
 };
 
 /**
@@ -417,6 +421,9 @@ struct point_light_event
     float source_radius{0.0f};
     /** Optional emitter length in metres reserved for line/tube source semantics. */
     float source_length{0.0f};
+    texture_handle ies_texture{};
+    math::vector3f direction{0.0f, 0.0f, -1.0f};
+    math::vector3f tangent{1.0f, 0.0f, 0.0f};
 };
 
 /**
@@ -445,6 +452,8 @@ struct spot_light_event
     float source_radius{0.0f};
     /** Optional emitter length in metres reserved for line/tube source semantics. */
     float source_length{0.0f};
+    texture_handle ies_texture{};
+    math::vector3f tangent{1.0f, 0.0f, 0.0f};
 };
 
 /**

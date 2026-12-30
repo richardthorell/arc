@@ -465,10 +465,103 @@ persistence::persistence_status decode_mesh_renderer(void* component,
     return persistence::persistence_status::success();
 }
 
-persistence::persistence_status decode_directional_light(void* component,
-                                                         const persistence::archive_component_record& record)
+bool read_light_reference(const persistence::archive_value& value, assets::asset_reference& output,
+                          assets::asset_type_id expected)
 {
-    auto next = *static_cast<directional_light_component*>(component);
+    if (value.kind != persistence::archive_value_kind::object) return false;
+    assets::asset_reference next{.expected_type = expected};
+    for (const auto& member : value.object)
+    {
+        if (member.value.kind != persistence::archive_value_kind::string) return false;
+        const auto& text = member.value.string;
+        if (member.name == "guid" && !text.empty())
+        {
+            const auto guid = assets::parse_asset_guid(text);
+            if (!guid || !guid->valid()) return false;
+            next.guid = *guid;
+        }
+        else if (member.name == "expectedType" && !text.empty())
+        {
+            const auto type = assets::parse_asset_type_id(text);
+            if (!type || *type != expected) return false;
+        }
+        else if (member.name == "pathHint")
+            next.path_hint = text;
+    }
+    output = std::move(next);
+    return true;
+}
+
+template <class Integer> bool read_light_unsigned(const persistence::archive_value& value, Integer& output)
+{
+    std::int32_t number{};
+    if (!read_mesh_int(value, number) || number < 0 ||
+        static_cast<std::uint64_t>(number) > std::numeric_limits<Integer>::max())
+        return false;
+    output = static_cast<Integer>(number);
+    return true;
+}
+
+bool read_light_shadow(const persistence::archive_value& value, render::shadow_settings& output)
+{
+    if (value.kind != persistence::archive_value_kind::object) return false;
+    for (const auto& member : value.object)
+    {
+        bool valid = true;
+        if (member.name == "enabled")
+            valid = read_mesh_bool(member.value, output.enabled);
+        else if (member.name == "resolution")
+            valid = read_light_unsigned(member.value, output.resolution);
+        else if (member.name == "bias")
+            valid = read_mesh_float(member.value, output.bias);
+        else if (member.name == "normalBias")
+            valid = read_mesh_float(member.value, output.normal_bias);
+        else if (member.name == "strength")
+            valid = read_mesh_float(member.value, output.strength);
+        else if (member.name == "filter")
+            valid = read_mesh_enum(member.value, output.filter);
+        else if (member.name == "priority")
+            valid = read_light_unsigned(member.value, output.priority);
+        else if (member.name == "contactShadows")
+            valid = read_mesh_bool(member.value, output.contact_shadows);
+        else if (member.name == "contactShadowLength")
+            valid = read_mesh_float(member.value, output.contact_shadow_length);
+        else if (member.name == "cacheMode")
+            valid = read_mesh_enum(member.value, output.cache_mode);
+        else if (member.name == "mapMethod")
+            valid = read_mesh_enum(member.value, output.map_method);
+        if (!valid) return false;
+    }
+    return true;
+}
+
+bool read_light_cascades(const persistence::archive_value& value, render::directional_shadow_settings& output)
+{
+    if (value.kind != persistence::archive_value_kind::object) return false;
+    for (const auto& member : value.object)
+    {
+        bool valid = true;
+        if (member.name == "count")
+            valid = read_light_unsigned(member.value, output.cascade_count);
+        else if (member.name == "maximumDistance")
+            valid = read_mesh_float(member.value, output.maximum_distance);
+        else if (member.name == "splitLambda")
+            valid = read_mesh_float(member.value, output.split_lambda);
+        else if (member.name == "blendFraction")
+            valid = read_mesh_float(member.value, output.blend_fraction);
+        else if (member.name == "stable")
+            valid = read_mesh_bool(member.value, output.stable);
+        if (!valid) return false;
+    }
+    return output.cascade_count >= 1u && output.cascade_count <= 4u;
+}
+
+template <class Light>
+persistence::persistence_status decode_light(void* component, const persistence::archive_component_record& record)
+{
+    auto next = *static_cast<Light*>(component);
+    next.cookie_texture = {};
+    if constexpr (requires { next.ies_texture; }) next.ies_texture = {};
     for (const auto& field : record.fields)
     {
         bool valid = true;
@@ -486,14 +579,46 @@ persistence::persistence_status decode_directional_light(void* component,
             valid = read_mesh_float(field.value, next.temperature_kelvin);
         else if (field.name == "intensityUnit" || field.name == "intensity_unit")
             valid = read_mesh_enum(field.value, next.intensity_unit);
+        else if (field.name == "shadow")
+            valid = read_light_shadow(field.value, next.shadow);
+        if constexpr (requires { next.cookie_asset; })
+            if (field.name == "cookie")
+                valid = read_light_reference(field.value, next.cookie_asset, assets::asset_types::texture_2d);
+        if constexpr (requires { next.ies_profile; })
+            if (field.name == "iesProfile")
+                valid = read_light_reference(field.value, next.ies_profile, assets::asset_types::photometric_profile);
+        if constexpr (requires { next.range; })
+        {
+            if (field.name == "range")
+                valid = read_mesh_float(field.value, next.range);
+            else if (field.name == "sourceRadius")
+                valid = read_mesh_float(field.value, next.source_radius);
+            else if (field.name == "sourceLength")
+                valid = read_mesh_float(field.value, next.source_length);
+        }
+        if constexpr (requires { next.inner_angle; })
+        {
+            if (field.name == "innerAngle")
+                valid = read_mesh_float(field.value, next.inner_angle);
+            else if (field.name == "outerAngle")
+                valid = read_mesh_float(field.value, next.outer_angle);
+        }
+        if constexpr (requires { next.cascades; })
+        {
+            if (field.name == "sourceAngle")
+                valid = read_mesh_float(field.value, next.source_angle);
+            else if (field.name == "cookieSize")
+                valid = read_mesh_float(field.value, next.cookie_size) && next.cookie_size > 0;
+            else if (field.name == "cascades")
+                valid = read_light_cascades(field.value, next.cascades);
+        }
         if (!valid)
-            return persistence::persistence_status::failure(
-                {.code = persistence::persistence_error_code::decode_failed,
-                 .component = record.type,
-                 .field = field.id,
-                 .message = "Invalid cooked DirectionalLight field: " + field.name});
+            return persistence::persistence_status::failure({.code = persistence::persistence_error_code::decode_failed,
+                                                             .component = record.type,
+                                                             .field = field.id,
+                                                             .message = "Invalid cooked light field: " + field.name});
     }
-    *static_cast<directional_light_component*>(component) = next;
+    *static_cast<Light*>(component) = std::move(next);
     return persistence::persistence_status::success();
 }
 
@@ -574,10 +699,18 @@ bool register_persistence_components(persistence::component_persistence_registry
     persistence::component_persistence_descriptor directional_light_codec;
     directional_light_codec.component = &ecs::component_metadata<directional_light_component>();
     directional_light_codec.legacy_names = {"DirectionalLight"};
-    directional_light_codec.decode = decode_directional_light;
+    directional_light_codec.decode = decode_light<directional_light_component>;
     result &= registry.register_component(std::move(directional_light_codec));
-    result &= register_component<point_light_component>(registry, {"PointLight"});
-    result &= register_component<spot_light_component>(registry, {"SpotLight"});
+    persistence::component_persistence_descriptor point_light_codec;
+    point_light_codec.component = &ecs::component_metadata<point_light_component>();
+    point_light_codec.legacy_names = {"PointLight"};
+    point_light_codec.decode = decode_light<point_light_component>;
+    result &= registry.register_component(std::move(point_light_codec));
+    persistence::component_persistence_descriptor spot_light_codec;
+    spot_light_codec.component = &ecs::component_metadata<spot_light_component>();
+    spot_light_codec.legacy_names = {"SpotLight"};
+    spot_light_codec.decode = decode_light<spot_light_component>;
+    result &= registry.register_component(std::move(spot_light_codec));
     result &= register_component<area_light_component>(registry, {"AreaLight"});
     result &= register_component<reflection_probe_component>(registry, {"ReflectionProbe"});
     result &= register_component<irradiance_probe_component>(registry, {"IrradianceProbe"});

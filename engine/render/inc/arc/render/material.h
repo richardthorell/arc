@@ -354,8 +354,8 @@ struct material_runtime_texture_binding
     texture_semantic semantic{texture_semantic::generic_color};
 };
 
-/** @brief Engine-owned pass/resource ABI; v6 adds the shared LTC lookup to generated forward materials. */
-inline constexpr std::uint32_t material_pass_contract_version = 6;
+/** @brief Engine-owned pass/resource ABI; v7 adds oriented cookie/IES sampling to all lighting paths. */
+inline constexpr std::uint32_t material_pass_contract_version = 7;
 
 struct material_runtime_program
 {

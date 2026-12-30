@@ -168,7 +168,7 @@ bool vulkan_render_backend::ensure_gbuffer_descriptor_set()
 
     if (gbuffer_descriptor_set_layout_ == VK_NULL_HANDLE)
     {
-        std::array<VkDescriptorSetLayoutBinding, 19> bindings{};
+        std::array<VkDescriptorSetLayoutBinding, 20> bindings{};
         for (std::uint32_t index = 0; index < 7; ++index)
         {
             bindings[index].binding = index;
@@ -219,6 +219,7 @@ bool vulkan_render_backend::ensure_gbuffer_descriptor_set()
         bindings[18].descriptorCount = 1;
         bindings[18].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
 
+        bindings[19] = {19, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
         VkDescriptorSetLayoutCreateInfo layout{};
         layout.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
         layout.bindingCount = static_cast<std::uint32_t>(bindings.size());
@@ -230,7 +231,7 @@ bool vulkan_render_backend::ensure_gbuffer_descriptor_set()
     if (gbuffer_descriptor_pool_ == VK_NULL_HANDLE)
     {
         std::array<VkDescriptorPoolSize, 3> pool_sizes{
-            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 12},
+            VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 13},
             VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 6},
             VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1}};
         VkDescriptorPoolCreateInfo pool{};
@@ -258,7 +259,7 @@ void vulkan_render_backend::update_gbuffer_descriptor_set()
         clustered_light_buffer_.buffer == VK_NULL_HANDLE || ltc_lookup_buffer_.buffer == VK_NULL_HANDLE)
         return;
 
-    std::array<VkDescriptorImageInfo, 10> images{};
+    std::array<VkDescriptorImageInfo, 11> images{};
     const VkSampler sampler = gbuffer_sampler_ != VK_NULL_HANDLE ? gbuffer_sampler_ : white_sampler_;
     images[0] = {sampler, gbuffer_albedo_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     images[1] = {sampler, gbuffer_normal_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
@@ -271,6 +272,7 @@ void vulkan_render_backend::update_gbuffer_descriptor_set()
     images[8] = {shadow_atlas_.sampler, shadow_atlas_.array_view, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL};
     images[9] = {local_shadow_atlas_.sampler, local_shadow_atlas_.view,
                  VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL};
+    images[10] = {light_shaping_sampler_, light_shaping_atlas_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     const environment_descriptor* environment{};
     if (frame_environment_.lighting.environment.valid())
     {
@@ -288,7 +290,7 @@ void vulkan_render_backend::update_gbuffer_descriptor_set()
         }
     }
 
-    std::array<VkWriteDescriptorSet, 10> writes{};
+    std::array<VkWriteDescriptorSet, 11> writes{};
     for (std::uint32_t index = 0; index < 7; ++index)
     {
         writes[index].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -316,6 +318,16 @@ void vulkan_render_backend::update_gbuffer_descriptor_set()
     writes[9].descriptorCount = 1;
     writes[9].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     writes[9].pImageInfo = &images[9];
+    writes[10] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                  nullptr,
+                  gbuffer_descriptor_set_,
+                  19,
+                  0,
+                  1,
+                  VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                  &images[10],
+                  nullptr,
+                  nullptr};
     vkUpdateDescriptorSets(device_, static_cast<std::uint32_t>(writes.size()), writes.data(), 0, nullptr);
     VkDescriptorBufferInfo lights{light_buffer_.buffer, 0, sizeof(scene_lighting_data)};
     VkWriteDescriptorSet light_write{};

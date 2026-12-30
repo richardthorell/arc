@@ -5,6 +5,7 @@
 #define ARC_LIGHT_BUFFER_BINDING 7
 #define ARC_LOCAL_SHADOW_BINDING 11
 #define ARC_LTC_LOOKUP_BINDING 18
+#define ARC_LIGHT_SHAPING_BINDING 19
 #include "include/arc_lighting.glsl"
 #define ARC_SHADOW_TEXTURE_BINDING 9
 #define ARC_SHADOW_DATA_BINDING 10
@@ -112,6 +113,8 @@ void main()
         discard;
 
     vec3 world_position = reconstruct_world_position(in_uv, depth);
+    vec3 world_dx = dFdx(world_position);
+    vec3 world_dy = dFdy(world_position);
     vec3 view_direction = normalize(constants.camera_position.xyz - world_position);
 
     arc_surface_data surface;
@@ -141,7 +144,8 @@ void main()
     {
         directional_light_data light = lights.directional_lights[index];
         vec3 light_direction = normalize(-light.direction_intensity.xyz);
-        vec3 radiance = light.color_flags.rgb * light.direction_intensity.w;
+        vec3 radiance = light.color_flags.rgb * light.direction_intensity.w *
+            arc_light_shaping(light.shaping, 0u, 0.0, world_position, world_dx, world_dy);
         direct += evaluate_light(
             surface,
             view_direction,
@@ -170,7 +174,8 @@ void main()
             float attenuation = smooth_cutoff * smooth_cutoff / distance_squared;
             direct += evaluate_light(
                 surface, view_direction, to_light / distance_to_light,
-                light.color_intensity.rgb * light.color_intensity.w * attenuation,
+                light.color_intensity.rgb * light.color_intensity.w * attenuation *
+                    arc_light_shaping(light.shaping, 1u, 0.0, world_position, world_dx, world_dy),
                 arc_point_shadow_visibility(light, world_position));
         }
         else if (kind == 1u && index < min(lights.spot_count, 64u))
@@ -190,7 +195,8 @@ void main()
             float attenuation = smooth_cutoff * smooth_cutoff * cone / distance_squared;
             direct += evaluate_light(
                 surface, view_direction, direction_to_light,
-                light.color_intensity.rgb * light.color_intensity.w * attenuation,
+                light.color_intensity.rgb * light.color_intensity.w * attenuation *
+                    arc_light_shaping(light.shaping, 2u, light.params.x, world_position, world_dx, world_dy),
                 arc_spot_shadow_visibility(light, world_position));
         }
         else if (kind == 2u && index < min(lights.area_count, 32u))
