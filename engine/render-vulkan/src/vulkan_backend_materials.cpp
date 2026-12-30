@@ -340,6 +340,7 @@ bool vulkan_render_backend::draw_runtime_material_gbuffer(VkCommandBuffer comman
     }
     draw_indexed_mesh(command_buffer, draw, material.runtime.pipeline_layout,
                       VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, true, true);
+    ++last_profile_.compiled_gbuffer_draws;
     return true;
 }
 
@@ -362,6 +363,7 @@ bool vulkan_render_backend::draw_runtime_material_gbuffer(VkCommandBuffer comman
     }
     draw_indexed_virtual_cluster(command_buffer, draw, material.runtime.pipeline_layout,
                                  VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, true, true);
+    ++last_profile_.compiled_gbuffer_draws;
     return true;
 }
 
@@ -387,6 +389,7 @@ bool vulkan_render_backend::draw_runtime_material_forward(VkCommandBuffer comman
                             &forward_set, 0, nullptr);
     draw_indexed_mesh(command_buffer, draw, material.runtime.pipeline_layout,
                       VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, true, false);
+    ++last_profile_.compiled_forward_draws;
     return true;
 }
 
@@ -413,6 +416,7 @@ bool vulkan_render_backend::draw_runtime_material_forward(VkCommandBuffer comman
                             &forward_set, 0, nullptr);
     draw_indexed_virtual_cluster(command_buffer, draw, material.runtime.pipeline_layout,
                                  VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, true, false);
+    ++last_profile_.compiled_forward_draws;
     return true;
 }
 

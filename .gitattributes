@@ -19,6 +19,7 @@ CMakeLists.txt text eol=lf
 *.frag text eol=lf
 *.comp text eol=lf
 *.glsl text eol=lf
+*.shared text eol=lf
 
 *.bat text eol=crlf
 *.cmd text eol=crlf

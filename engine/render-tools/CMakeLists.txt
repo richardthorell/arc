@@ -30,6 +30,12 @@ configure_file(src/common/virtual_shadow_sampling_source.h.in
     "${CMAKE_CURRENT_BINARY_DIR}/generated/virtual_shadow_sampling_source.h" @ONLY)
 target_include_directories(arc-render-tools PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${arc_vsm_shader_include}/arc_area_ltc.shared")
+file(READ "${arc_vsm_shader_include}/arc_area_ltc.shared" ARC_AREA_LTC_SOURCE)
+configure_file(src/common/area_ltc_source.h.in
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/area_ltc_source.h" @ONLY)
+
 set(ARC_SLANGC_EXECUTABLE "" CACHE FILEPATH
     "Path to the pinned Slang 2026.14.1 command-line compiler used by editor/cooker tooling")
 if(ARC_SLANGC_EXECUTABLE)

@@ -1,6 +1,7 @@
 #include <arc/render_tools/material_pass_codegen.h>
 
 #include "virtual_shadow_sampling_source.h"
+#include "area_ltc_source.h"
 
 #include <sstream>
 #include <string>
@@ -433,6 +434,28 @@ int arcForwardShadowCascade(float cameraDistance)
 }
 
 )";
+    source << R"(
+struct arc_ltc_sample
+{
+    float4 inverse_transform;
+    float4 amplitude_fresnel;
+};
+StructuredBuffer<arc_ltc_sample> arcForwardLtcLookup : register(t16, space2);
+#define vec3 float3
+#define vec4 float4
+#define mix lerp
+#define ARC_LTC_PI ARC_FORWARD_PI
+#define ARC_LTC_FETCH(index) arcForwardLtcLookup[index]
+#define ARC_LTC_ATAN2(y, x) atan2(y, x)
+)" << area_ltc_source
+           << R"(
+#undef vec3
+#undef vec4
+#undef mix
+#undef ARC_LTC_PI
+#undef ARC_LTC_FETCH
+#undef ARC_LTC_ATAN2
+)";
     source << "#if ARC_VIRTUAL_SHADOW_SAMPLING\n" << virtual_shadow_sampling_adapter << virtual_shadow_sampling_lookup;
     source << R"(
 #undef vec2
@@ -600,20 +623,9 @@ float3 arcEvaluateForwardSurface(ArcSurfaceData surface, ArcSurfaceInput input, 
         else if (kind == 2u && index < min(lighting.areaCount, 32u))
         {
             ArcForwardAreaLight light = lighting.areaLights[index];
-            float3 toLight = light.positionShape.xyz - input.positionWS;
-            float distanceSquared = max(dot(toLight, toLight), 1e-4);
-            float distanceToLight = sqrt(distanceSquared);
-            float3 lightWS = toLight / distanceToLight;
-            float facing = dot(normalize(light.directionTwoSided.xyz), -lightWS);
-            facing = light.directionTwoSided.w > 0.5 ? abs(facing) : max(facing, 0.0);
-            float width = max(light.tangentWidth.w, 1e-4);
-            float height = max(light.dimensionsShadow.y, 1e-4);
-            float area = light.positionShape.w > 0.5
-                             ? ARC_FORWARD_PI * width * height * 0.25
-                             : width * height;
-            float3 radiance = light.colorIntensity.rgb * light.colorIntensity.w *
-                              min(area * facing / distanceSquared, 2.0 * ARC_FORWARD_PI);
-            direct += arcForwardEvaluateLight(surface, viewWS, lightWS, radiance, 1.0);
+            direct += arc_area_ltc(light.positionShape, light.directionTwoSided, light.tangentWidth,
+                light.colorIntensity, light.dimensionsShadow, surface.baseColor, saturate(surface.metallic),
+                clamp(surface.roughness, 0.04, 1.0), surface.normalWS, viewWS, input.positionWS);
         }
     }
 

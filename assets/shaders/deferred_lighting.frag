@@ -195,37 +195,7 @@ void main()
         }
         else if (kind == 2u && index < min(lights.area_count, 32u))
         {
-            area_light_data light = lights.area_lights[index];
-            vec3 emitter_normal = normalize(light.direction_two_sided.xyz);
-            vec3 emitter_tangent = normalize(light.tangent_width.xyz);
-            vec3 emitter_bitangent = normalize(cross(emitter_normal, emitter_tangent));
-            float width = max(light.tangent_width.w, 1.0e-4);
-            float height = max(light.dimensions_shadow.y, 1.0e-4);
-            vec3 from_center = world_position - light.position_shape.xyz;
-            vec2 local = vec2(dot(from_center, emitter_tangent), dot(from_center, emitter_bitangent));
-            if (light.position_shape.w > 0.5)
-            {
-                vec2 normalized_local = local / vec2(width * 0.5, height * 0.5);
-                float radial = length(normalized_local);
-                if (radial > 1.0) local /= radial;
-            }
-            else
-                local = clamp(local, -vec2(width, height) * 0.5, vec2(width, height) * 0.5);
-            vec3 closest_emitter_point =
-                light.position_shape.xyz + emitter_tangent * local.x + emitter_bitangent * local.y;
-            vec3 to_light = closest_emitter_point - world_position;
-            float distance_squared = max(dot(to_light, to_light), 1.0e-4);
-            float distance_to_light = sqrt(distance_squared);
-            vec3 direction_to_light = to_light / distance_to_light;
-            float facing = dot(emitter_normal, -direction_to_light);
-            facing = light.direction_two_sided.w > 0.5 ? abs(facing) : max(facing, 0.0);
-            float area = light.position_shape.w > 0.5
-                ? ARC_PI * width * 0.5 * height * 0.5
-                : width * height;
-            float solid_angle = min(area * facing / distance_squared, 2.0 * ARC_PI);
-            direct += evaluate_light(
-                surface, view_direction, direction_to_light,
-                light.color_intensity.rgb * light.color_intensity.w * solid_angle, 1.0);
+            direct += arc_evaluate_area_ltc(lights.area_lights[index], surface, view_direction, world_position);
         }
     }
 

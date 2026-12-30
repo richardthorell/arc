@@ -1271,6 +1271,9 @@ struct render_backend_frame_profile
     std::uint64_t frame_index{};
     bool validation_enabled{};
     std::uint64_t validation_error_count{};
+    /** Executed compiled material draws, for capture path assertions. */
+    std::uint32_t compiled_gbuffer_draws{};
+    std::uint32_t compiled_forward_draws{};
     render_ui_profile ui;
     std::vector<render_pass_timing> pass_timings;
     /** @brief Submitted frame that produced the newly collected GPU timings, independent of frame_index. */

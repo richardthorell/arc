@@ -2,6 +2,8 @@
 
 #include <arc/math/constants.h>
 
+#include <ltc_ggx.h>
+
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -278,35 +280,28 @@ ltc_lookup_table build_ltc_lookup_table(std::uint32_t resolution)
     table.resolution = std::clamp(resolution, 4u, 256u);
     table.samples.resize(static_cast<std::size_t>(table.resolution) * table.resolution);
 
+    const auto& fitted = third_party::ltc::samples;
+    constexpr auto last = third_party::ltc::resolution - 1u;
     for (std::uint32_t y = 0; y < table.resolution; ++y)
-    {
-        const float view_parameter =
-            table.resolution > 1u ? static_cast<float>(y) / static_cast<float>(table.resolution - 1u) : 0.0f;
-        const float n_dot_v = std::clamp(1.0f - view_parameter * view_parameter, 0.0f, 1.0f);
-        const float grazing = 1.0f - n_dot_v;
-
         for (std::uint32_t x = 0; x < table.resolution; ++x)
         {
-            const float perceptual_roughness =
-                table.resolution > 1u ? static_cast<float>(x) / static_cast<float>(table.resolution - 1u) : 0.0f;
-            const float alpha = std::max(perceptual_roughness * perceptual_roughness, 0.0025f);
-
-            // Compact deterministic approximation of the GGX LTC fit. The layout and
-            // parameterization intentionally match the production shader contract so the
-            // data source can later become an offline-fitted table without changing ABI.
-            const float stretch = 1.0f + (1.0f - alpha) * grazing * 1.75f;
-            const float shear = (1.0f - alpha) * grazing * 0.55f;
-            const float m11 = 1.0f / std::max(alpha * stretch + (1.0f - alpha), 0.05f);
-            const float m33 = std::max(0.35f, 1.0f - grazing * (1.0f - alpha) * 0.45f);
-            const float amplitude =
-                std::clamp(1.0f - 0.28f * perceptual_roughness - 0.18f * grazing * perceptual_roughness, 0.05f, 1.0f);
-            const float fresnel_weight = std::clamp(0.04f + (1.0f - 0.04f) * std::pow(grazing, 5.0f), 0.0f, 1.0f);
-
+            const float sx = static_cast<float>(x * last) / static_cast<float>(table.resolution - 1u);
+            const float sy = static_cast<float>(y * last) / static_cast<float>(table.resolution - 1u);
+            const auto x0 = static_cast<std::uint32_t>(sx);
+            const auto y0 = static_cast<std::uint32_t>(sy);
+            const auto x1 = std::min(x0 + 1u, last);
+            const auto y1 = std::min(y0 + 1u, last);
+            float coefficients[6];
+            for (std::size_t component = 0; component < 6; ++component)
+                coefficients[component] = std::lerp(std::lerp(fitted[y0 * (last + 1u) + x0][component],
+                                                              fitted[y0 * (last + 1u) + x1][component], sx - x0),
+                                                    std::lerp(fitted[y1 * (last + 1u) + x0][component],
+                                                              fitted[y1 * (last + 1u) + x1][component], sx - x0),
+                                                    sy - y0);
             table.samples[static_cast<std::size_t>(y) * table.resolution + x] = {
-                .inverse_transform = {m11, shear, -shear, m33},
-                .amplitude_fresnel = {amplitude, fresnel_weight, 0.0f, 0.0f}};
+                .inverse_transform = {coefficients[0], coefficients[1], coefficients[2], coefficients[3]},
+                .amplitude_fresnel = {coefficients[4], coefficients[5], 0.0f, 0.0f}};
         }
-    }
     return table;
 }
 

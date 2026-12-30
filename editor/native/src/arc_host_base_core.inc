@@ -7029,6 +7029,8 @@ host_response arc_host::query(const host_query_envelope& query) const
                     ",\"exposureValid\":" + std::string(capture.exposure_valid ? "true" : "false") +
                     ",\"validationEnabled\":" + std::string(capture.profile.validation_enabled ? "true" : "false") +
                     ",\"validationErrors\":" + std::to_string(capture.profile.validation_error_count) +
+                    ",\"compiledGbufferDraws\":" + std::to_string(capture.profile.compiled_gbuffer_draws) +
+                    ",\"compiledForwardDraws\":" + std::to_string(capture.profile.compiled_forward_draws) +
                     ",\"renderPath\":" + to_json_string(capture.profile.configuration.path == render::render_path::deferred ? "deferred" : "forwardPlus") +
                     ",\"temporalHistoryValid\":" + std::string(capture.profile.temporal.history_valid ? "true" : "false") +
                     ",\"camera\":{\"position\":[" +

@@ -1,0 +1,6 @@
+add_library(arc-third-party-ltc INTERFACE)
+target_include_directories(arc-third-party-ltc INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
+install(FILES LICENSE DESTINATION share/arc/licenses RENAME ltc-LICENSE.txt COMPONENT sdk-private)
+install(FILES README.md DESTINATION share/arc/licenses/ltc COMPONENT sdk-private)
+configure_file(LICENSE "${CMAKE_CURRENT_BINARY_DIR}/ltc-LICENSE.txt" COPYONLY)
+set_property(GLOBAL APPEND PROPERTY ARC_REQUIRED_RUNTIME_NOTICES "${CMAKE_CURRENT_BINARY_DIR}/ltc-LICENSE.txt")

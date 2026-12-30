@@ -17,8 +17,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
+#include <sstream>
 
 namespace
 {
@@ -46,10 +48,10 @@ struct capture_fixture
         return create && create(instance, &info, nullptr, surface) == VK_SUCCESS;
     }
 
-    explicit capture_fixture(bool gpu_driven = false)
+    explicit capture_fixture(bool gpu_driven = false, anti_aliasing_method aa = anti_aliasing_method::taa)
         : service(renderer_config{.quality = render_quality_tier::medium,
                                   .path = render_path::deferred,
-                                  .anti_aliasing = anti_aliasing_method::taa,
+                                  .anti_aliasing = aa,
                                   .force_disable_gpu_driven = !gpu_driven})
     {
         window = CreateWindowExW(0, L"STATIC", L"ARC graphics regression", WS_POPUP, 0, 0, 64, 64, nullptr, nullptr,
@@ -129,14 +131,16 @@ struct capture_fixture
         REQUIRE(profile.validation_error_count == 0);
     }
 
-    render_frame_capture_result capture(float delta = 0.0f)
+    render_frame_capture_result capture(float delta = 0.0f, bool hdr_only = false)
     {
         const auto id = frame + 1;
-        service.request_frame_capture({id,
-                                       {render_capture_channel::output_color, render_capture_channel::scene_color,
-                                        render_capture_channel::linear_depth, render_capture_channel::world_normal,
-                                        render_capture_channel::object_id, render_capture_channel::motion_vectors,
-                                        render_capture_channel::temporal_confidence}});
+        const std::vector channels =
+            hdr_only ? std::vector{render_capture_channel::scene_color}
+                     : std::vector{render_capture_channel::output_color,       render_capture_channel::scene_color,
+                                   render_capture_channel::linear_depth,       render_capture_channel::world_normal,
+                                   render_capture_channel::object_id,          render_capture_channel::motion_vectors,
+                                   render_capture_channel::temporal_confidence};
+        service.request_frame_capture({id, channels});
         render(delta);
         for (unsigned attempt = 0; attempt < 8; ++attempt)
         {
@@ -144,7 +148,7 @@ struct capture_fixture
             if (result.available && result.capture_id == id)
             {
                 REQUIRE(result.succeeded);
-                REQUIRE(result.images.size() == 7);
+                REQUIRE(result.images.size() == channels.size());
                 REQUIRE(result.diagnostics.empty());
                 REQUIRE(result.builtin_shader_bundle.size() == 64);
                 REQUIRE(result.profile.frame_index == result.frame_index);
@@ -192,18 +196,14 @@ std::vector<std::size_t> object_pixels(const render_frame_capture_result& captur
 }
 
 #if defined(ARC_CAPTURE_MATERIAL_COMPILER)
-material_descriptor compiled_material(bool view_normal = false)
+material_descriptor compile_capture_material(material_descriptor material, const std::string& source,
+                                             material_pass pass = material_pass::gbuffer)
 {
     tools::slang_shader_compiler compiler;
     if (!compiler.available()) SKIP("Pinned Slang is required for compiled material capture coverage");
-    const auto evaluator = tools::make_custom_material_evaluator(
-        view_normal ? "ArcSurfaceData arc_evaluate_material(ArcSurfaceInput input) { return "
-                      "arcDefaultSurface(normalize(input.viewWS)); }"
-                    : "ArcSurfaceData arc_evaluate_material(ArcSurfaceInput input) { return "
-                      "arcDefaultSurface(input.normalWS); }");
+    const auto evaluator = tools::make_custom_material_evaluator(source);
     REQUIRE(evaluator);
-    material_descriptor material;
-    const auto generated = tools::generate_material_pass_slang(evaluator.value(), material, material_pass::gbuffer);
+    const auto generated = tools::generate_material_pass_slang(evaluator.value(), material, pass);
     REQUIRE(generated);
     shader_compile_request request{.source_path = "graphics-correctness.generated.slang",
                                    .source_override = generated.value().source,
@@ -212,15 +212,90 @@ material_descriptor compiled_material(bool view_normal = false)
                                    .domain = shader_domain::surface,
                                    .stage = shader_stage::fragment,
                                    .target = shader_target::spirv,
-                                   .required_passes = {material_pass::gbuffer}};
+                                   .required_passes = {pass}};
     auto compiled = compiler.compile(request);
     INFO((compiled.has_value() ? "compiled" : compiled.error().message));
     REQUIRE(compiled);
     auto program = std::make_shared<material_runtime_program>();
-    program->passes.push_back({material_pass::gbuffer, generated.value().permutation, std::move(compiled).value()});
+    program->passes.push_back({pass, generated.value().permutation, std::move(compiled).value()});
     material.runtime_program = std::move(program);
     return material;
 }
+material_descriptor compiled_material(bool view_normal = false)
+{
+    return compile_capture_material({}, view_normal
+                                            ? "ArcSurfaceData arc_evaluate_material(ArcSurfaceInput input) { return "
+                                              "arcDefaultSurface(normalize(input.viewWS)); }"
+                                            : "ArcSurfaceData arc_evaluate_material(ArcSurfaceInput input) { return "
+                                              "arcDefaultSurface(input.normalWS); }");
+}
+
+void area_receiver(capture_fixture& fixture)
+{
+    mesh_data mesh;
+    mesh.vertices.resize(4);
+    const float positions[4][3]{{-1.0f, -1.0f, 0.5f}, {1.0f, -1.0f, 0.5f}, {1.0f, 1.0f, 0.5f}, {-1.0f, 1.0f, 0.5f}};
+    for (std::size_t i = 0; i < 4; ++i)
+    {
+        std::copy_n(positions[i], 3, mesh.vertices[i].position);
+        mesh.vertices[i].normal[2] = 1.0f;
+        mesh.vertices[i].tangent[0] = mesh.vertices[i].tangent[3] = 1.0f;
+    }
+    mesh.indices = {0, 1, 2, 0, 2, 3};
+    fixture.world.items[0].mesh = fixture.service.create_mesh(std::move(mesh));
+    fixture.world.camera.position = {0.0f, 0.0f, 3.0f};
+    fixture.world.environment.enabled = true;
+    fixture.world.environment.affect_lighting = true;
+    fixture.world.environment.lighting.enabled = true;
+    fixture.world.environment.lighting.constant_color = {0.0f, 0.0f, 0.0f};
+    fixture.world.environment.lighting.diffuse_intensity = 0.0f;
+    fixture.world.environment.lighting.specular_intensity = 0.0f;
+    fixture.world.environment.lighting.source = environment_lighting_source_mode::constant_color;
+    fixture.world.area_lights = {{.position = {0.0f, 0.0f, 1.5f},
+                                  .direction = {0.0f, 0.0f, -1.0f},
+                                  .intensity = 1.0f,
+                                  .width = 1.0f,
+                                  .height = 0.25f,
+                                  .intensity_unit = light_intensity_unit::nit}};
+}
+
+material_descriptor area_material(float roughness, float metallic, bool compiled_forward,
+                                  material_alpha_mode alpha_mode = material_alpha_mode::opaque)
+{
+    material_descriptor material;
+    material.base_color = {0.8f, 0.8f, 0.8f, 1.0f};
+    material.roughness = roughness;
+    material.metallic = metallic;
+    material.alpha_mode = alpha_mode;
+    if (!compiled_forward) return material;
+    material.render_path = material_render_path::clustered_forward;
+    material.deferred_compatible = false;
+    std::ostringstream evaluator;
+    evaluator << "ArcSurfaceData arc_evaluate_material(ArcSurfaceInput input) { "
+                 "ArcSurfaceData s = arcDefaultSurface(input.normalWS); s.roughness = "
+              << roughness << "; s.metallic = " << metallic << "; return s; }";
+    return compile_capture_material(material, evaluator.str(), material_pass::forward);
+}
+
+std::vector<float> area_pixels(capture_fixture& fixture, bool compiled_forward, unsigned compiled_draws = 1u)
+{
+    const auto captured = fixture.capture(0.0f, true);
+    CHECK(captured.profile.configuration.path == render_path::deferred);
+    REQUIRE(captured.profile.compiled_forward_draws == (compiled_forward ? compiled_draws : 0u));
+    CHECK(captured.profile.compiled_gbuffer_draws == 0u);
+    const auto& hdr = channel(captured, render_capture_channel::scene_color);
+    std::vector<float> result;
+    for (std::size_t index = 0; index < hdr.data.size(); index += 8)
+    {
+        const float red = half(hdr.data.data() + index);
+        CHECK(red >= 0.0f);
+        CHECK(half(hdr.data.data() + index + 2) == Catch::Approx(red).margin(0.002f));
+        CHECK(half(hdr.data.data() + index + 4) == Catch::Approx(red).margin(0.002f));
+        result.push_back(red);
+    }
+    return result;
+}
+
 #endif
 } // namespace
 
@@ -351,6 +426,185 @@ TEST_CASE("Vulkan compiled materials preserve camera direction and texture-space
         CHECK(half(motion.data.data() + i * 4 + 2) == Catch::Approx(-0.1f).margin(0.02f));
         CHECK(half(normals.data.data() + i * 8 + 4) > 0.9f);
     }
+}
+#endif
+
+#if defined(ARC_CAPTURE_MATERIAL_COMPILER)
+TEST_CASE("Vulkan LTC area lights agree across deferred and compiled forward paths", "[gpu][capture][ltc]")
+{
+    capture_fixture deferred(false, anti_aliasing_method::disabled);
+    capture_fixture forward(false, anti_aliasing_method::disabled);
+    area_receiver(deferred);
+    area_receiver(forward);
+    for (const float roughness : {0.08f, 0.4f, 0.9f})
+        for (const float metallic : {0.0f, 1.0f})
+        {
+            deferred.world.items[0].material =
+                deferred.service.create_material(area_material(roughness, metallic, false));
+            forward.world.items[0].material = forward.service.create_material(area_material(roughness, metallic, true));
+            for (const auto shape : {area_light_shape::rectangle, area_light_shape::disk})
+                for (unsigned specimen = 0; specimen < 7; ++specimen)
+                {
+                    CAPTURE(roughness, metallic, shape, specimen);
+                    auto light = area_light_event{.position = {0.0f, 0.0f, 1.5f},
+                                                  .direction = {0.0f, 0.0f, -1.0f},
+                                                  .intensity = 1.0f,
+                                                  .width = 1.0f,
+                                                  .height = 0.25f,
+                                                  .shape = shape,
+                                                  .intensity_unit = light_intensity_unit::nit};
+                    auto camera = arc::math::vector3f{0.0f, 0.0f, 3.0f};
+                    if (specimen == 1) light.direction[2] = 1.0f; // One-sided back face.
+                    if (specimen == 2)
+                    {
+                        light.direction[2] = 1.0f;
+                        light.two_sided = true;
+                    }
+                    if (specimen == 3)
+                    {
+                        light.width *= 2.0f;
+                        light.height *= 2.0f;
+                        light.position[2] = 3.5f;
+                    }
+                    if (specimen == 4) camera = {3.0f, 0.0f, 0.51f}; // Grazing view.
+                    if (specimen == 5)
+                    {
+                        light.position[2] = -0.5f;
+                        light.two_sided = true;
+                    } // Below receiver.
+                    if (specimen == 6) // Emitter straddles the physical horizon.
+                    {
+                        light.position = {2.0f, 0.0f, 0.5f};
+                        light.direction = {-1.0f, 0.0f, 0.0f};
+                        light.tangent = {0.0f, 0.0f, 1.0f};
+                    }
+                    deferred.world.area_lights[0] = forward.world.area_lights[0] = light;
+                    deferred.world.camera.position = forward.world.camera.position = camera;
+                    const auto a = area_pixels(deferred, false);
+                    const auto b = area_pixels(forward, true);
+                    REQUIRE(a.size() == b.size());
+                    float peak = 0.0f;
+                    float maximum_error = 0.0f;
+                    for (std::size_t pixel = 0; pixel < a.size(); ++pixel)
+                    {
+                        peak = std::max(peak, b[pixel]);
+                        maximum_error = std::max(maximum_error, std::abs(a[pixel] - b[pixel]));
+                    }
+                    CAPTURE(peak, maximum_error);
+                    // G-buffer normals and material channels are quantized, unlike forward.
+                    CHECK(maximum_error < 0.004f + peak * 0.06f);
+                    CHECK(peak <= 1.05f); // Unit emitter / non-emissive, energy-bounded receiver.
+                    if (specimen == 1 || specimen == 5) CHECK(peak < 0.0001f);
+                    // A smooth metal can have negligible energy when the grazing
+                    // reflection misses the finite emitter.
+                    else if (metallic == 0.0f || specimen < 4u)
+                        CHECK(peak > 0.0005f);
+                }
+        }
+}
+
+TEST_CASE("Vulkan LTC forward descriptors survive opaque and transparent material creation", "[gpu][capture][ltc]")
+{
+    capture_fixture fixture(false, anti_aliasing_method::disabled);
+    area_receiver(fixture);
+    fixture.world.items[0].model(0, 0) = 0.5f;
+    fixture.world.items[0].model(0, 3) = -0.5f;
+    fixture.world.items[0].material = fixture.service.create_material(area_material(0.3f, 0.0f, true));
+    auto second = fixture.world.items[0];
+    second.model(0, 3) = 0.5f;
+    second.object_id = make_render_object_id(42, 1);
+    second.transparent = true;
+    second.material = fixture.service.create_material(area_material(0.7f, 1.0f, true, material_alpha_mode::blend));
+    fixture.world.items.push_back(second);
+    const auto first = area_pixels(fixture, true, 2u);
+    // Move the camera to verify that reused per-frame resources still receive new uniforms.
+    fixture.world.camera.position = {0.5f, 0.0f, 2.0f};
+    const auto next = area_pixels(fixture, true, 2u);
+    CHECK(first != next);
+}
+
+TEST_CASE("Vulkan LTC radiance agrees with numerical area integration", "[gpu][capture][ltc]")
+{
+    capture_fixture fixture(false, anti_aliasing_method::disabled);
+    area_receiver(fixture);
+    for (const float roughness : {0.4f, 0.9f})
+        for (const auto shape : {area_light_shape::rectangle, area_light_shape::disk})
+        {
+            CAPTURE(roughness, shape);
+            fixture.world.items[0].material = fixture.service.create_material(area_material(roughness, 0.0f, true));
+            fixture.world.area_lights[0].shape = shape;
+            const auto pixels = area_pixels(fixture, true);
+            // Independent midpoint quadrature of Lambert + GGX, never the LTC lookup.
+            // Pixel (32,32) is at (+1/64,-1/64,0.5) under the identity projection.
+            constexpr unsigned samples = 256;
+            const float height = shape == area_light_shape::disk ? 1.0f : 0.25f;
+            const auto view = arc::math::normalize(arc::math::vector3f{-1.0f / 64.0f, 1.0f / 64.0f, 2.5f});
+            double expected = 0.0;
+            for (unsigned y = 0; y < samples; ++y)
+                for (unsigned x = 0; x < samples; ++x)
+                {
+                    const float sx = (static_cast<float>(x) + 0.5f) / samples - 0.5f;
+                    const float sy = ((static_cast<float>(y) + 0.5f) / samples - 0.5f) * height;
+                    if (shape == area_light_shape::disk && sx * sx + sy * sy > 0.25f) continue;
+                    const arc::math::vector3f to_light{sx - 1.0f / 64.0f, sy + 1.0f / 64.0f, 1.0f};
+                    const auto direction = arc::math::normalize(to_light);
+                    const auto half_direction = arc::math::normalize(direction + view);
+                    const float distance_squared = arc::math::dot(to_light, to_light);
+                    const float fresnel =
+                        0.04f + 0.96f * std::pow(1.0f - arc::math::dot(direction, half_direction), 5.0f);
+                    const float specular = ggx_distribution(half_direction[2], roughness) *
+                                           smith_ggx_correlated(view[2], direction[2], roughness) * fresnel;
+                    expected += (0.8f / arc::math::pi<float> + specular) * direction[2] * direction[2] /
+                                distance_squared * height / (samples * samples);
+                }
+            CHECK(pixels[32u * 64u + 32u] == Catch::Approx(expected).epsilon(0.08).margin(0.0003));
+        }
+}
+
+TEST_CASE("Vulkan LTC highlights follow emitter shape roughness size and distance", "[gpu][capture][ltc]")
+{
+    capture_fixture fixture(false, anti_aliasing_method::disabled);
+    area_receiver(fixture);
+    fixture.world.items[0].material = fixture.service.create_material(area_material(0.04f, 1.0f, true));
+    const auto horizontal = area_pixels(fixture, true);
+    const auto moments = [](const std::vector<float>& pixels)
+    {
+        double x = 0.0, y = 0.0, total = 0.0;
+        for (unsigned row = 0; row < 64; ++row)
+            for (unsigned column = 0; column < 64; ++column)
+            {
+                const double value = pixels[row * 64 + column];
+                x += value * (column - 31.5) * (column - 31.5);
+                y += value * (row - 31.5) * (row - 31.5);
+                total += value;
+            }
+        return std::array{x, y, total};
+    };
+    const auto h = moments(horizontal);
+    REQUIRE(h[0] > h[1] * 3.0);
+    fixture.world.area_lights[0].tangent = {0.0f, 1.0f, 0.0f};
+    const auto vertical = area_pixels(fixture, true);
+    const auto v = moments(vertical);
+    CHECK(v[1] > v[0] * 3.0);
+    CHECK(v[2] == Catch::Approx(h[2]).epsilon(0.02));
+    fixture.world.area_lights[0].shape = area_light_shape::disk;
+    const auto disk = moments(area_pixels(fixture, true));
+    CHECK(disk[0] == Catch::Approx(disk[1]).epsilon(0.02));
+    fixture.world.area_lights[0].shape = area_light_shape::rectangle;
+    fixture.world.area_lights[0].tangent = {1.0f, 0.0f, 0.0f};
+    fixture.world.items[0].material = fixture.service.create_material(area_material(0.8f, 1.0f, true));
+    const auto rough = area_pixels(fixture, true);
+    const auto r = moments(rough);
+    CHECK(r[1] / r[2] > 2.0 * h[1] / h[2]);
+    CHECK(*std::max_element(rough.begin(), rough.end()) <
+          *std::max_element(horizontal.begin(), horizontal.end()) * 0.5f);
+    fixture.world.area_lights[0].width *= 2.0f;
+    fixture.world.area_lights[0].height *= 2.0f;
+    const auto large = moments(area_pixels(fixture, true));
+    CHECK(large[2] > r[2] * 1.5);
+    fixture.world.area_lights[0].position[2] += 2.0f;
+    const auto distant = moments(area_pixels(fixture, true));
+    CHECK(distant[2] < large[2] * 0.5);
 }
 #endif
 
