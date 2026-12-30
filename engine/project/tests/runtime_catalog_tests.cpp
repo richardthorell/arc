@@ -1,4 +1,7 @@
 #include <arc/project/runtime_catalog.h>
+#include <arc/project/runtime_light_resources.h>
+#include <arc/scene/photometric_asset.h>
+#include <arc/scene/components.h>
 
 #include <arc/assets/assets.h>
 #include <arc/assets/cook.h>
@@ -64,6 +67,7 @@ struct cooked_distribution_fixture
     std::vector<std::string> bundle_ids{"Boot", "Engine", "Startup/Common"};
     std::string cook_manifest_relative;
     fs::path chunk;
+    std::vector<std::byte> photometry;
     arc::jobs::job_system jobs{
         {.worker_count = 1, .run_inline = false, .io_worker_count = 2, .enable_render_thread = false}};
     io::async_file_service native_files{jobs};
@@ -108,6 +112,20 @@ struct cooked_distribution_fixture
                                         .hash = hash,
                                         .size = payload.size(),
                                         .chunk = "startup"});
+        if (!photometry.empty())
+        {
+            const auto ies_hash = assets::hash_bytes(photometry);
+            REQUIRE(cache.put_blob(ies_hash, photometry, error));
+            cooked.dependency_closure.push_back(other);
+            cooked.artifacts.push_back({.asset = other,
+                                        .type = assets::asset_types::photometric_profile,
+                                        .name = "fixture",
+                                        .schema = assets::artifact_schemas::photometric_profile,
+                                        .schema_version = 1,
+                                        .hash = ies_hash,
+                                        .size = photometry.size(),
+                                        .chunk = "startup"});
+        }
         const auto package = assets::build_asset_packages(std::move(cooked), cache, root / "Content");
         REQUIRE(package.succeeded());
         REQUIRE_FALSE(package.chunks.empty());
@@ -234,6 +252,41 @@ TEST_CASE("D1.3 native catalog mounts cooked scene metadata without resident ass
     started.value().reset();
     CHECK_FALSE(fixture.files.resolve("package://runtime/Config/runtime.json").succeeded());
     CHECK_FALSE(fixture.files.resolve(resolved.value().path()).succeeded());
+}
+
+TEST_CASE("Packaged IES resolves from verified content without source files or editor", "[shaping]")
+{
+    cooked_distribution_fixture fixture;
+    arc::render::photometric_profile profile{
+        .vertical_angles_degrees = {0, 90, 180}, .horizontal_angles_degrees = {0}, .normalized_candela = {1, 0.25f, 0}};
+    fixture.photometry = arc::scene::encode_photometric_profile_artifact(profile);
+    REQUIRE_FALSE(fixture.photometry.empty());
+    fixture.stage();
+    auto boot = fixture.boot();
+    auto started = project::bootstrap_runtime_catalog(
+        {.boot = boot, .files = fixture.files, .native_files = &fixture.native_files});
+    REQUIRE(started);
+    arc::ecs::world world;
+    const auto entity = world.create();
+    auto& light = world.emplace<arc::scene::point_light_component>(entity);
+    light.ies_profile = {.guid = fixture.other,
+                         .expected_type = assets::asset_types::photometric_profile,
+                         .path_hint = "this-source-does-not-exist.ies"};
+    const auto decoded = project::decode_cooked_light_assets(*started.value(), world);
+    INFO((decoded ? "decoded" : decoded.error()));
+    REQUIRE(decoded);
+    REQUIRE(decoded.value().size() == 1);
+    const auto expected = arc::render::make_photometric_texture(profile);
+    REQUIRE(expected);
+    CHECK(decoded.value().front().texture.pixels == expected.value().pixels);
+    arc::render::renderer renderer;
+    arc::scene::cooked_texture_residencies residency;
+    REQUIRE(arc::scene::hydrate_cooked_scene_textures(renderer, decoded.value(), residency).empty());
+    arc::scene::bind_scene_light_assets(world, residency);
+    REQUIRE(light.ies_texture.valid());
+    arc::scene::release_cooked_scene_textures(renderer, residency);
+    light.ies_profile.guid = assets::generate_asset_guid();
+    CHECK_FALSE(project::decode_cooked_light_assets(*started.value(), world));
 }
 
 TEST_CASE("D1.3 headless server accepts an intentionally absent startup scene")

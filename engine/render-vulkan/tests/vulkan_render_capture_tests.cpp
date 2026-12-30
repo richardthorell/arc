@@ -48,8 +48,9 @@ struct capture_fixture
         return create && create(instance, &info, nullptr, surface) == VK_SUCCESS;
     }
 
-    explicit capture_fixture(bool gpu_driven = false, anti_aliasing_method aa = anti_aliasing_method::taa)
-        : service(renderer_config{.quality = render_quality_tier::medium,
+    explicit capture_fixture(bool gpu_driven = false, anti_aliasing_method aa = anti_aliasing_method::taa,
+                             render_quality_tier quality = render_quality_tier::medium)
+        : service(renderer_config{.quality = quality,
                                   .path = render_path::deferred,
                                   .anti_aliasing = aa,
                                   .force_disable_gpu_driven = !gpu_driven})
@@ -664,4 +665,181 @@ TEST_CASE("Vulkan acquire and present failures recover through swapchain replace
         CHECK(fixture.capture().succeeded);
     }
 }
+
+#if defined(ARC_CAPTURE_MATERIAL_COMPILER)
+TEST_CASE("Vulkan cookies match deferred and compiled forward and survive replacement", "[gpu][capture][shaping]")
+{
+    capture_fixture deferred(false, anti_aliasing_method::disabled);
+    capture_fixture forward(false, anti_aliasing_method::disabled);
+    area_receiver(deferred);
+    area_receiver(forward);
+    deferred.world.area_lights.clear();
+    forward.world.area_lights.clear();
+    deferred.world.items[0].material = deferred.service.create_material(area_material(0.6f, 0.0f, false));
+    forward.world.items[0].material = forward.service.create_material(area_material(0.6f, 0.0f, true));
+    const auto mask = [](int mode)
+    {
+        texture_data texture;
+        texture.width = texture.height = 32;
+        texture.color_space = texture_color_space::linear;
+        texture.pixels.resize(32 * 32 * 4);
+        for (unsigned y = 0; y < 32; ++y)
+            for (unsigned x = 0; x < 32; ++x)
+            {
+                const auto value = static_cast<std::byte>(mode == 0 ? 0 : mode == 1 ? 255 : x < 16 ? 255 : 0);
+                for (unsigned c = 0; c < 3; ++c)
+                    texture.pixels[(y * 32 + x) * 4 + c] = value;
+                texture.pixels[(y * 32 + x) * 4 + 3] = std::byte{255};
+            }
+        return texture;
+    };
+    const auto a_cookie = deferred.service.create_texture(mask(1));
+    const auto b_cookie = forward.service.create_texture(mask(1));
+    const auto parity = [&]()
+    {
+        auto a = area_pixels(deferred, false);
+        const auto b = area_pixels(forward, true);
+        float peak = 0, error = 0;
+        for (std::size_t i = 0; i < a.size(); ++i)
+        {
+            peak = std::max(peak, a[i]);
+            error = std::max(error, std::abs(a[i] - b[i]));
+        }
+        CAPTURE(peak, error);
+        REQUIRE(error < 0.004f + peak * 0.035f);
+        return a;
+    };
+    for (const bool spot : {false, true})
+    {
+        CAPTURE(spot);
+        const auto setup = [&](capture_fixture& fixture)
+        {
+            fixture.world.directional_lights.clear();
+            fixture.world.spot_lights.clear();
+            if (spot)
+                fixture.world.spot_lights = {{.position = {0, 0, 1.5f},
+                                              .direction = {0, 0, -1},
+                                              .intensity = 1,
+                                              .range = 10,
+                                              .inner_angle = 0.8f,
+                                              .outer_angle = 1.0f,
+                                              .intensity_unit = light_intensity_unit::candela}};
+            else
+                fixture.world.directional_lights = {{.direction = {0, 0, -1}, .intensity = 1, .cookie_size = 2}};
+        };
+        setup(deferred);
+        setup(forward);
+        const auto baseline = parity();
+        REQUIRE(*std::max_element(baseline.begin(), baseline.end()) > 0.05f);
+        if (spot)
+        {
+            deferred.world.spot_lights[0].cookie_texture = a_cookie;
+            forward.world.spot_lights[0].cookie_texture = b_cookie;
+        }
+        else
+        {
+            deferred.world.directional_lights[0].cookie_texture = a_cookie;
+            forward.world.directional_lights[0].cookie_texture = b_cookie;
+        }
+        REQUIRE(deferred.service.update_texture(a_cookie, mask(1)));
+        REQUIRE(forward.service.update_texture(b_cookie, mask(1)));
+        const auto white = parity();
+        for (std::size_t i = 0; i < white.size(); ++i)
+            CHECK(white[i] == Catch::Approx(baseline[i]).margin(0.002f));
+        REQUIRE(deferred.service.backend()->last_frame_profile().light_shaping.cookies == 1u);
+        REQUIRE(deferred.service.update_texture(a_cookie, mask(0)));
+        REQUIRE(forward.service.update_texture(b_cookie, mask(0)));
+        const auto black = parity();
+        CHECK(*std::max_element(black.begin(), black.end()) < 0.0001f);
+        REQUIRE(deferred.service.update_texture(a_cookie, mask(2)));
+        REQUIRE(forward.service.update_texture(b_cookie, mask(2)));
+        const auto split = parity();
+        const std::size_t left = 32 * 64 + 20;
+        const std::size_t right = 32 * 64 + 44;
+        CHECK(split[left] > baseline[left] * 0.9f);
+        CHECK(split[right] < baseline[right] * 0.1f);
+        if (spot)
+            deferred.world.spot_lights[0].tangent = forward.world.spot_lights[0].tangent = {-1, 0, 0};
+        else
+            deferred.world.directional_lights[0].tangent = forward.world.directional_lights[0].tangent = {-1, 0, 0};
+        const auto rotated = parity();
+        CHECK(rotated[left] < baseline[left] * 0.1f);
+        CHECK(rotated[right] > baseline[right] * 0.9f);
+    }
+    REQUIRE(deferred.service.destroy_texture(a_cookie));
+    REQUIRE(forward.service.destroy_texture(b_cookie));
+    const auto missing = parity();
+    CHECK(*std::max_element(missing.begin(), missing.end()) > 0.05f);
+    const auto& profile = deferred.service.backend()->last_frame_profile().light_shaping;
+    CHECK(profile.cookies == 0u);
+    CHECK(profile.diagnostics.size() == 1u);
+    // A new resource may reuse an index, but must never satisfy an old generation.
+    (void)deferred.service.create_texture(mask(0));
+    (void)forward.service.create_texture(mask(0));
+    const auto reused = parity();
+    for (std::size_t i = 0; i < reused.size(); ++i)
+        CHECK(reused[i] == Catch::Approx(missing[i]).margin(0.002f));
+}
+
+TEST_CASE("Vulkan Type C IES orientation and modulation match both lighting paths", "[gpu][capture][shaping]")
+{
+    for (const auto quality : {render_quality_tier::low, render_quality_tier::medium})
+        for (const bool compiled : {false, true})
+        {
+            CAPTURE(compiled, quality);
+            capture_fixture fixture(false, anti_aliasing_method::disabled, quality);
+            area_receiver(fixture);
+            fixture.world.area_lights.clear();
+            fixture.world.items[0].material = fixture.service.create_material(area_material(0.6f, 0, compiled));
+            fixture.world.point_lights = {
+                {.position = {0, 0, 1.5f}, .intensity = 1, .intensity_unit = light_intensity_unit::candela}};
+            const auto baseline = area_pixels(fixture, compiled);
+            photometric_profile profile{.vertical_angles_degrees = {0, 90, 180},
+                                        .horizontal_angles_degrees = {0},
+                                        .normalized_candela = {0.25f, 0.5f, 1.0f}};
+            auto texture = make_photometric_texture(profile);
+            REQUIRE(texture);
+            const auto handle = fixture.service.create_texture(std::move(texture).value());
+            fixture.world.point_lights[0].ies_texture = handle;
+            const auto shaped = area_pixels(fixture, compiled);
+            constexpr auto center = 32 * 64 + 32;
+            REQUIRE(baseline[center] > 0.05f);
+            CHECK(shaped[center] / baseline[center] == Catch::Approx(0.25f).margin(0.015f));
+            CHECK(fixture.service.backend()->last_frame_profile().light_shaping.ies_profiles == 1u);
+            fixture.world.point_lights[0].direction = {0, 0, 1};
+            const auto rotated = area_pixels(fixture, compiled);
+            CHECK(rotated[center] / baseline[center] == Catch::Approx(1.0f).margin(0.02f));
+            fixture.world.point_lights[0].ies_texture = {};
+            fixture.world.point_lights[0].cookie_texture = handle;
+            const auto unsupported = area_pixels(fixture, compiled);
+            CHECK(unsupported[center] == Catch::Approx(baseline[center]).margin(0.002f));
+            CHECK(fixture.service.backend()->last_frame_profile().light_shaping.diagnostics.size() == 1u);
+            fixture.world.point_lights.clear();
+            fixture.world.spot_lights = {{.position = {0, 0, 1.5f},
+                                          .direction = {0, 0, -1},
+                                          .intensity = 1,
+                                          .inner_angle = 0.8f,
+                                          .outer_angle = 1.0f,
+                                          .intensity_unit = light_intensity_unit::candela}};
+            const auto spot_baseline = area_pixels(fixture, compiled);
+            fixture.world.spot_lights[0].ies_texture = handle;
+            const auto spot_shaped = area_pixels(fixture, compiled);
+            CHECK(spot_shaped[center] / spot_baseline[center] == Catch::Approx(0.25f).margin(0.015f));
+            texture_data colored;
+            colored.width = colored.height = 1;
+            colored.pixels = {std::byte{128}, std::byte{64}, std::byte{0}, std::byte{255}};
+            fixture.world.spot_lights[0].cookie_texture = fixture.service.create_texture(std::move(colored));
+            const auto combined = fixture.capture(0.0f, true);
+            const auto& hdr = channel(combined, render_capture_channel::scene_color);
+            // The cookie is sRGB, while IES and accumulated light are linear.
+            CHECK(half(hdr.data.data() + center * 8) / spot_shaped[center] == Catch::Approx(0.21586f).margin(0.004f));
+            CHECK(half(hdr.data.data() + center * 8 + 2) / spot_shaped[center] ==
+                  Catch::Approx(0.05127f).margin(0.003f));
+            CHECK(half(hdr.data.data() + center * 8 + 4) == 0.0f);
+            CHECK(combined.profile.light_shaping.cookies == 1u);
+            CHECK(combined.profile.light_shaping.ies_profiles == 1u);
+            CHECK(combined.profile.light_shaping.resident_layers == 2u);
+        }
+}
+#endif
 #endif

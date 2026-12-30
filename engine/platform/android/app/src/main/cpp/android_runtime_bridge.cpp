@@ -1,4 +1,5 @@
 #include "android_runtime_bridge.h"
+#include <arc/project/runtime_light_resources.h>
 #include "android_apk_provider.h"
 
 #include <arc/diagnostics/log.h>
@@ -171,6 +172,7 @@ android_runtime_bridge::android_runtime_bridge(const package_asset_source& asset
 android_runtime_bridge::~android_runtime_bridge()
 {
     decoded_resources_.clear();
+    decoded_light_resources_.clear();
     scene_.reset();
     mesh_bindings_.clear();
     catalog_.reset();
@@ -305,6 +307,16 @@ bool android_runtime_bridge::boot(std::string_view project_guid, arc::project::r
         return false;
     }
     scene_ = std::move(next);
+    auto light_resources = arc::project::decode_cooked_light_assets(*catalog_, *scene_);
+    if (!light_resources)
+    {
+        arc::diagnostics::error("Android", "Cooked light asset decoding failed: " + light_resources.error());
+        scene_.reset();
+        catalog_.reset();
+        boot_.reset();
+        return false;
+    }
+    decoded_light_resources_ = std::move(light_resources).value();
     mesh_bindings_ = std::move(next_bindings);
     decoded_resources_ = std::move(next_resources).value();
     arc::diagnostics::info("Android", "Cooked startup scene materialized into ECS world");

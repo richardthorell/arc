@@ -22,6 +22,10 @@ install(TARGETS arc-cook
     COMPONENT tools)
 
 if(BUILD_TESTING)
+    add_test(NAME arc-light-shaping-cook
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/light_shaping_cook.py"
+            $<TARGET_FILE:arc-cook> "${CMAKE_CURRENT_BINARY_DIR}/light-shaping")
+    set_tests_properties(arc-light-shaping-cook PROPERTIES LABELS "integration;assets;lighting;cook" TIMEOUT 900)
     add_executable(arc_cook_material_shader_dependency_tests
         tests/material_shader_dependency_tests.cpp
     )

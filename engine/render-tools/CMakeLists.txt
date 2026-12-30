@@ -50,3 +50,9 @@ install(DIRECTORY shaders/
 if(BUILD_TESTING AND ARC_BUILD_ENGINE_TESTS)
     add_subdirectory(tests)
 endif()
+
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${arc_vsm_shader_include}/arc_light_shaping.shared")
+file(READ "${arc_vsm_shader_include}/arc_light_shaping.shared" ARC_LIGHT_SHAPING_SOURCE)
+configure_file(src/common/light_shaping_source.h.in
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/light_shaping_source.h" @ONLY)

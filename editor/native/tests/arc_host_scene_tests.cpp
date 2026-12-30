@@ -623,6 +623,88 @@ TEST_CASE("viewport captures remain asynchronous and map ObjectIDs to persistent
     REQUIRE(completed.payload_json.find("\"outputExtent\":[1280,720]") != std::string::npos);
 }
 
+TEST_CASE("Light shaping assets enter saved scene dependencies and survive reload", "[shaping]")
+{
+    using namespace arc;
+    const auto root = std::filesystem::temp_directory_path() /
+                      ("arc-light-document-" + assets::to_string(assets::generate_asset_guid()));
+    struct cleanup
+    {
+        std::filesystem::path path;
+        ~cleanup()
+        {
+            std::error_code error;
+            std::filesystem::remove_all(path, error);
+        }
+    } remove{root};
+    std::filesystem::create_directories(root / "assets");
+    editor::editor_scene_state state;
+    const assets::asset_reference cookie{
+        .guid = {11, 12}, .expected_type = assets::asset_types::texture_2d, .path_hint = "assets/cookie.png"};
+    const assets::asset_reference ies{
+        .guid = {13, 14}, .expected_type = assets::asset_types::photometric_profile, .path_hint = "assets/lamp.ies"};
+    for (unsigned kind = 0; kind < 3; ++kind)
+    {
+        const auto entity = state.scene.create();
+        state.scene.emplace<scene::name_component>(entity, "Fixture light");
+        state.scene.emplace<scene::transform_component>(entity);
+        if (kind == 0)
+        {
+            auto& light = state.scene.emplace<scene::directional_light_component>(entity);
+            light.cookie_asset = cookie;
+            light.cookie_size = 3.5f;
+        }
+        if (kind == 1) state.scene.emplace<scene::point_light_component>(entity).ies_profile = ies;
+        if (kind == 2)
+        {
+            auto& light = state.scene.emplace<scene::spot_light_component>(entity);
+            light.cookie_asset = cookie;
+            light.ies_profile = ies;
+        }
+    }
+    const auto saved = editor::save_scene_document(state, root, root / "fixture.arcscene");
+    INFO(saved.message);
+    REQUIRE(saved.succeeded);
+    std::ifstream stream(root / "fixture.arcscene");
+    const auto document = nlohmann::json::parse(stream);
+    REQUIRE(document["dependencies"].size() == 4);
+    for (const auto& dependency : document["dependencies"])
+    {
+        CHECK(dependency["required"] == true);
+        CHECK_FALSE(dependency["guid"].get<std::string>().empty());
+        CHECK_FALSE(dependency["ownerEntity"].get<std::string>().empty());
+    }
+    render::renderer renderer;
+    editor::editor_scene_state loaded;
+    const auto restored = editor::load_scene_document(loaded, renderer, root, root / "fixture.arcscene");
+    INFO(restored.message);
+    REQUIRE(restored.succeeded);
+    unsigned found = 0;
+    for (const auto entity : loaded.scene.entities())
+    {
+        if (const auto* light = loaded.scene.try_get<scene::directional_light_component>(entity))
+        {
+            CHECK(light->cookie_asset.guid == cookie.guid);
+            CHECK(light->cookie_size == 3.5f);
+            ++found;
+        }
+        if (const auto* light = loaded.scene.try_get<scene::point_light_component>(entity))
+        {
+            CHECK(light->ies_profile.guid == ies.guid);
+            ++found;
+        }
+        if (const auto* light = loaded.scene.try_get<scene::spot_light_component>(entity))
+        {
+            CHECK(light->cookie_asset.guid == cookie.guid);
+            CHECK(light->ies_profile.guid == ies.guid);
+            CHECK_FALSE(light->cookie_texture.valid());
+            CHECK_FALSE(light->ies_texture.valid());
+            ++found;
+        }
+    }
+    CHECK(found == 3);
+}
+
 TEST_CASE("ARC scene documents save atomically, round trip hierarchy, and reject invalid loads")
 {
     const auto root =

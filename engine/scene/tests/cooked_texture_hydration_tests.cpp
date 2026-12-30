@@ -1,4 +1,6 @@
 #include <arc/scene/cooked_texture_hydration.h>
+#include <arc/scene/light_assets.h>
+#include <arc/scene/components.h>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -20,6 +22,54 @@ arc::render::texture_data texture()
     return value;
 }
 } // namespace
+
+TEST_CASE("Light assets resolve once per GUID and rebind only within a renderer generation", "[shaping]")
+{
+    using namespace arc;
+    ecs::world world;
+    const auto first = world.create();
+    const auto second = world.create();
+    world.emplace<scene::directional_light_component>(first).cookie_asset.path_hint = "cookie.png";
+    auto& spot = world.emplace<scene::spot_light_component>(second);
+    spot.cookie_asset = {.guid = {1, 2}, .expected_type = assets::asset_types::texture_2d};
+    spot.ies_profile = {.guid = {3, 4}, .expected_type = assets::asset_types::photometric_profile};
+    unsigned calls = 0;
+    const auto decoded = scene::decode_scene_light_assets(world,
+                                                          [&](assets::asset_reference& reference)
+                                                          {
+                                                              ++calls;
+                                                              if (!reference.guid.valid()) reference.guid = {1, 2};
+                                                              return scene::light_texture_result::success(texture());
+                                                          });
+    REQUIRE(decoded);
+    CHECK(calls == 2);
+    CHECK(decoded.value().size() == 2);
+    render::renderer renderer;
+    scene::cooked_texture_residencies residency;
+    REQUIRE(scene::hydrate_cooked_scene_textures(renderer, decoded.value(), residency).empty());
+    scene::bind_scene_light_assets(world, residency);
+    const auto old = spot.cookie_texture;
+    CHECK(old.valid());
+    CHECK(spot.ies_texture.valid());
+    CHECK(world.get<scene::directional_light_component>(first).cookie_texture == old);
+    scene::release_cooked_scene_textures(renderer, residency);
+    scene::bind_scene_light_assets(world, residency);
+    CHECK_FALSE(spot.cookie_texture.valid());
+    CHECK_FALSE(spot.ies_texture.valid());
+    CHECK_FALSE(renderer.texture_alive(old));
+    REQUIRE(scene::hydrate_cooked_scene_textures(renderer, decoded.value(), residency).empty());
+    scene::bind_scene_light_assets(world, residency);
+    CHECK(spot.cookie_texture.valid());
+    CHECK(spot.cookie_texture != old);
+    const auto failed = scene::decode_scene_light_assets(
+        world, [](assets::asset_reference&) { return scene::light_texture_result::failure("missing asset"); });
+    REQUIRE_FALSE(failed);
+    CHECK(failed.error().find("missing asset") != std::string::npos);
+    spot.ies_profile.expected_type = assets::asset_types::texture_2d;
+    CHECK_FALSE(scene::decode_scene_light_assets(world, [](assets::asset_reference&)
+                                                 { return scene::light_texture_result::success(texture()); }));
+    scene::release_cooked_scene_textures(renderer, residency);
+}
 
 TEST_CASE("V3.4d.2 deduplicates cooked textures by GUID and releases renderer generation")
 {

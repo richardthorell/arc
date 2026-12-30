@@ -10,6 +10,7 @@
 #define VK_USE_PLATFORM_WIN32_KHR
 
 #include <arc/project/runtime_render_resources.h>
+#include <arc/project/runtime_light_resources.h>
 #include <arc/project/runtime_render_control.h>
 #include <arc/project/runtime_animation_service.h>
 #include <arc/render/cooked_material.h>
@@ -118,9 +119,15 @@ std::string windows_vulkan_presenter::hydrate_scene(framework::runtime_world& wo
         session_->runtime()->services().find<project::runtime_animation_service>(project::runtime_animation_service_id);
     if (!animation || !animation->attach(world, *renderer_)) return "Cannot attach runtime animation";
     resident.bindings = payload.render_bindings;
-    if (payload.render_bindings.empty()) return {};
     auto* catalog = session_->catalog();
     if (!catalog) return "Packaged runtime catalog is unavailable";
+    auto lights = project::decode_cooked_light_assets(*catalog, world.entities());
+    if (!lights) return lights.error();
+    if (auto error = scene::hydrate_cooked_scene_textures(*renderer_, lights.value(), resident.light_textures);
+        !error.empty())
+        return error;
+    scene::bind_scene_light_assets(world.entities(), resident.light_textures);
+    if (payload.render_bindings.empty()) return {};
     auto decoded = project::decode_scene_render_resources(*catalog, payload.render_bindings);
     if (!decoded) return decoded.error();
 
@@ -440,6 +447,8 @@ void windows_vulkan_presenter::release_scene(scene_residency& resident) noexcept
         static_cast<void>(renderer_->destroy_material(resident.primitive_material));
         static_cast<void>(renderer_->destroy_texture(resident.primitive_texture));
         scene::release_cooked_scene_textures(*renderer_, resident.textures);
+        scene::release_cooked_scene_textures(*renderer_, resident.light_textures);
+        if (world) scene::bind_scene_light_assets(world->entities(), {});
     }
     resident = {};
 }

@@ -447,6 +447,7 @@ bool light_value(std::string_view json, std::string_view key, host_light_snapsho
         optional_number("sourceAngleDegrees", out.source_angle_degrees) &&
         optional_number("sourceRadius", out.source_radius) && optional_number("sourceLength", out.source_length) &&
         optional_string("cookiePath", out.cookie_path) && optional_string("iesProfilePath", out.ies_profile_path) &&
+        optional_number("cookieSize", out.cookie_size) &&
         optional_number("shadowResolution", out.shadow_resolution) &&
         optional_number("shadowPriority", out.shadow_priority) &&
         optional_number("shadowStrength", out.shadow_strength) && optional_number("shadowBias", out.shadow_bias) &&
@@ -1468,7 +1469,7 @@ std::string to_json(const host_light_snapshot& light)
     stream << "{\"kind\":" << quote(kind) << ",\"unit\":" << quote(unit) << ",\"color\":" << vec3_json(light.color)
            << ",\"intensity\":" << light.intensity << ",\"range\":" << light.range
            << ",\"sourceAngleDegrees\":" << light.source_angle_degrees << ",\"sourceRadius\":" << light.source_radius
-           << ",\"sourceLength\":" << light.source_length << ",\"cookiePath\":" << quote(light.cookie_path)
+           << ",\"sourceLength\":" << light.source_length << ",\"cookieSize\":" << light.cookie_size << ",\"cookiePath\":" << quote(light.cookie_path)
            << ",\"iesProfilePath\":" << quote(light.ies_profile_path)
            << ",\"innerAngleDegrees\":" << light.inner_angle_degrees
            << ",\"outerAngleDegrees\":" << light.outer_angle_degrees << ",\"width\":" << light.width

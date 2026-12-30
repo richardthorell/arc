@@ -8,6 +8,7 @@
 #include <arc/project/runtime_boot.h>
 #include <arc/project/runtime_catalog.h>
 #include <arc/scene/runtime_scene.h>
+#include <arc/scene/light_assets.h>
 #include <arc/render/cooked_material.h>
 #include <arc/render/cooked_material_instance.h>
 #include <arc/render/cooked_material_texture_bindings.h>
@@ -61,6 +62,10 @@ public:
     {
         return mesh_bindings_;
     }
+    [[nodiscard]] const std::vector<arc::scene::cooked_texture_upload>& decoded_light_resources() const noexcept
+    {
+        return decoded_light_resources_;
+    }
 
 private:
     // Order is intentional: mount and boot context are destroyed before the
@@ -77,5 +82,6 @@ private:
     arc::scene::cooked_scene_mesh_bindings mesh_bindings_;
     // CPU-side data outlives surface generations; no Vulkan handles here.
     std::vector<decoded_scene_mesh_resources> decoded_resources_;
+    std::vector<arc::scene::cooked_texture_upload> decoded_light_resources_;
 };
 } // namespace arc::platform::android

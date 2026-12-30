@@ -36,7 +36,8 @@ bool is_forward_scene_resource(const shader_resource_descriptor& resource) noexc
            resource.name == "arcForwardLocalShadowSampler" || resource.name == "arcForwardSceneColor" ||
            resource.name == "arcForwardSceneColorSampler" || resource.name == "arcForwardShadows" ||
            resource.name == "arcForwardScene" || resource.name == "arcForwardClusterWords" ||
-           resource.name == "arcForwardLtcLookup" || resource.name == "arcVirtualShadowAddresses" ||
+           resource.name == "arcForwardLtcLookup" || resource.name == "arcForwardLightShaping" ||
+           resource.name == "arcForwardLightShapingSampler" || resource.name == "arcVirtualShadowAddresses" ||
            resource.name == "arcVirtualShadowViews" || resource.name == "arcVirtualShadowPages" ||
            resource.name == "arcVirtualShadowStaticAtlas" || resource.name == "arcVirtualShadowDynamicAtlas" ||
            resource.name == "arcVirtualShadowSampler";
@@ -101,6 +102,8 @@ bool vulkan_render_backend::ensure_forward_scene_resources()
         VkDescriptorSetLayoutBinding{8u, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1u, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
         VkDescriptorSetLayoutBinding{9u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1u, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
         VkDescriptorSetLayoutBinding{16u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1u, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+        VkDescriptorSetLayoutBinding{17u, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1u, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+        VkDescriptorSetLayoutBinding{18u, VK_DESCRIPTOR_TYPE_SAMPLER, 1u, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
         VkDescriptorSetLayoutBinding{10u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1u, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
         VkDescriptorSetLayoutBinding{11u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1u, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
         VkDescriptorSetLayoutBinding{12u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1u, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
@@ -109,13 +112,13 @@ bool vulkan_render_backend::ensure_forward_scene_resources()
         VkDescriptorSetLayoutBinding{15u, VK_DESCRIPTOR_TYPE_SAMPLER, 1u, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
     const VkDescriptorSetLayoutCreateInfo layout{
         VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0u,
-        capabilities_.virtual_shadow_sampling ? static_cast<std::uint32_t>(bindings.size()) : 11u, bindings.data()};
+        capabilities_.virtual_shadow_sampling ? static_cast<std::uint32_t>(bindings.size()) : 13u, bindings.data()};
     if (vkCreateDescriptorSetLayout(device_, &layout, nullptr, &forward_scene_descriptor_set_layout_) != VK_SUCCESS)
         return fail("scene descriptor layout");
 
     const std::array pool_sizes{VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, frame_count * 6u},
-                                VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, frame_count * 5u},
-                                VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_SAMPLER, frame_count * 4u},
+                                VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, frame_count * 6u},
+                                VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_SAMPLER, frame_count * 5u},
                                 VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, frame_count * 2u}};
     const VkDescriptorPoolCreateInfo pool{
         VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr,          0u, frame_count,
@@ -223,13 +226,13 @@ void vulkan_render_backend::update_forward_scene_resources()
                               VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL}};
     const VkDescriptorImageInfo vsm_sampler{vsm.sampler ? vsm.sampler : local_shadow_atlas_.sampler, VK_NULL_HANDLE,
                                             VK_IMAGE_LAYOUT_UNDEFINED};
-    std::array<VkWriteDescriptorSet, 17> writes{};
+    std::array<VkWriteDescriptorSet, 19> writes{};
     const auto set = forward_scene_descriptor_sets_[slot];
     for (std::uint32_t binding = 0u; binding < writes.size(); ++binding)
     {
         writes[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[binding].dstSet = set;
-        writes[binding].dstBinding = binding < 10u ? binding : (binding == 10u ? 16u : binding - 1u);
+        writes[binding].dstBinding = binding < 10u ? binding : (binding < 13u ? binding + 6u : binding - 3u);
         writes[binding].descriptorCount = 1u;
     }
     writes[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -254,20 +257,27 @@ void vulkan_render_backend::update_forward_scene_resources()
     writes[9].pBufferInfo = &clustered_info;
     writes[10].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     writes[10].pBufferInfo = &ltc_info;
+    const VkDescriptorImageInfo shaping{VK_NULL_HANDLE, light_shaping_atlas_.view,
+                                        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    const VkDescriptorImageInfo shaping_sampler{light_shaping_sampler_, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED};
+    writes[11].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+    writes[11].pImageInfo = &shaping;
+    writes[12].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
+    writes[12].pImageInfo = &shaping_sampler;
     for (std::size_t index = 0; index < vsm_buffers.size(); ++index)
     {
-        writes[11 + index].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        writes[11 + index].pBufferInfo = &vsm_buffers[index];
+        writes[13 + index].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        writes[13 + index].pBufferInfo = &vsm_buffers[index];
     }
     for (std::size_t index = 0; index < vsm_images.size(); ++index)
     {
-        writes[14 + index].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-        writes[14 + index].pImageInfo = &vsm_images[index];
+        writes[16 + index].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+        writes[16 + index].pImageInfo = &vsm_images[index];
     }
-    writes[16].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
-    writes[16].pImageInfo = &vsm_sampler;
+    writes[18].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
+    writes[18].pImageInfo = &vsm_sampler;
     vkUpdateDescriptorSets(device_,
-                           capabilities_.virtual_shadow_sampling ? static_cast<std::uint32_t>(writes.size()) : 11u,
+                           capabilities_.virtual_shadow_sampling ? static_cast<std::uint32_t>(writes.size()) : 13u,
                            writes.data(), 0u, nullptr);
 }
 

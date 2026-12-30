@@ -251,7 +251,7 @@ TEST_CASE("scene lighting data packs sorted capped light arrays")
     REQUIRE(data.directional_lights[0].shadow_identity[1] == 7u);
     REQUIRE(data.directional_lights[0].shadow_routing[0] ==
             static_cast<std::uint32_t>(arc::render::directional_shadow_representation::none));
-    STATIC_REQUIRE(sizeof(arc::render::directional_light_data) == 96);
+    STATIC_REQUIRE(sizeof(arc::render::directional_light_data) == 160);
     STATIC_REQUIRE(alignof(arc::render::directional_light_data) == 16);
     STATIC_REQUIRE(offsetof(arc::render::directional_light_data, source_shape) == 32);
     STATIC_REQUIRE(offsetof(arc::render::directional_light_data, shadow_identity) == 48);
@@ -367,6 +367,66 @@ TEST_CASE("IES parser rejects unsupported tilt and malformed distributions")
         arc::render::parse_ies_profile("IESNA:LM-63-2002\nTILT=NONE\n1 1000 1 2 1 1 1 1 1 1 1 0 10\n0 90\n0\n0 0\n");
     REQUIRE_FALSE(dark);
     REQUIRE(dark.error.find("positive intensity") != std::string::npos);
+}
+
+TEST_CASE("Type C photometry creates linear GPU data with measured hemisphere and symmetry", "[shaping]")
+{
+    using namespace arc::render;
+    photometric_profile profile{.vertical_angles_degrees = {0, 90},
+                                .horizontal_angles_degrees = {0, 90},
+                                .normalized_candela = {1, 0.5f, 0.25f, 0.0f}};
+    constexpr float pi = arc::math::pi<float>;
+    CHECK(sample_photometric_profile(profile, pi, 0) == 0);
+    CHECK(sample_photometric_profile(profile, 0, pi / 2) == Catch::Approx(0.25f));
+    CHECK(sample_photometric_profile(profile, 0, 3 * pi / 2) == Catch::Approx(0.25f));
+    CHECK(sample_photometric_profile(profile, 0, pi) == Catch::Approx(1.0f));
+    const auto generated = make_photometric_texture(profile);
+    REQUIRE(generated);
+    const auto& texture = generated.value();
+    CHECK(texture.color_space == texture_color_space::linear);
+    CHECK(texture.format == texture_format::rgba32f);
+    const auto sample = [&](unsigned x, unsigned y)
+    {
+        float value;
+        std::memcpy(&value, texture.pixels.data() + (y * texture.width + x) * sizeof(float) * 4, sizeof(value));
+        return value;
+    };
+    CHECK(sample(0, 0) == 1.0f);
+    CHECK(sample(texture.width - 1, 0) == 0.0f);
+    CHECK(sample(0, texture.height - 1) == Catch::Approx(1.0f));
+    profile.photometric_type = 2;
+    CHECK_FALSE(make_photometric_texture(profile));
+    profile.photometric_type = 1;
+    profile.vertical_angles_degrees[1] = 0;
+    CHECK_FALSE(make_photometric_texture(profile));
+    const auto huge = parse_ies_profile("IESNA:LM-63-2002\nTILT=NONE\n1 1000 1 4294967295 100 1 1 1 1 1 1 0 10\n");
+    CHECK_FALSE(huge);
+    profile = {.vertical_angles_degrees = {0, 180},
+               .horizontal_angles_degrees = {90, 270},
+               .normalized_candela = {0.2f, 0.2f, 1.0f, 1.0f}};
+    CHECK(sample_photometric_profile(profile, pi / 2, 0) == Catch::Approx(0.6f));
+    CHECK(sample_photometric_profile(profile, pi / 2, pi / 4) == Catch::Approx(0.4f));
+    CHECK(sample_photometric_profile(profile, pi / 2, 7 * pi / 4) == Catch::Approx(0.8f));
+    CHECK(make_photometric_texture(profile));
+}
+
+TEST_CASE("Light shaping packs renderer-generation identity and orientation", "[shaping]")
+{
+    using namespace arc::render;
+    directional_light_event directional{
+        .cookie_texture = {11, 3}, .position = {1, 2, 3}, .tangent = {0, 1, 0}, .cookie_size = 4};
+    point_light_event point{.ies_texture = {13, 4}, .direction = {1, 0, 0}, .tangent = {0, 0, 1}};
+    spot_light_event spot{.cookie_texture = {17, 5}, .ies_texture = {19, 6}, .tangent = {0, 1, 0}};
+    const auto packed = pack_scene_lighting({directional}, {point}, {spot}, nullptr);
+    CHECK(packed.directional_lights[0].shaping.resources[0] == 11);
+    CHECK(packed.directional_lights[0].shaping.resources[1] == 3);
+    CHECK(packed.directional_lights[0].shaping.origin_size[3] == 4);
+    CHECK(packed.point_lights[0].shaping.resources[2] == 13);
+    CHECK(packed.point_lights[0].shaping.resources[3] == 4);
+    CHECK(packed.point_lights[0].shaping.direction[0] == 1);
+    CHECK(packed.spot_lights[0].shaping.resources[0] == 17);
+    CHECK(packed.spot_lights[0].shaping.resources[2] == 19);
+    CHECK(packed.spot_lights[0].shaping.tangent[1] == 1);
 }
 
 TEST_CASE("light unit and temperature helpers provide stable defaults")

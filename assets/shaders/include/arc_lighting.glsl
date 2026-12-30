@@ -11,6 +11,14 @@
 #define ARC_LTC_LOOKUP_BINDING 23
 #endif
 
+struct arc_light_shaping_data
+{
+    vec4 origin_size;
+    vec4 direction;
+    vec4 tangent;
+    uvec4 resources;
+};
+
 struct directional_light_data
 {
     vec4 direction_intensity;
@@ -19,6 +27,7 @@ struct directional_light_data
     uvec4 shadow_identity;
     uvec4 shadow_routing;
     vec4 shadow_parameters;
+    arc_light_shaping_data shaping;
 };
 
 struct point_light_data
@@ -28,6 +37,7 @@ struct point_light_data
     vec4 object_id_shadow;
     vec4 shadow_parameters;
     vec4 source_shape;
+    arc_light_shaping_data shaping;
 };
 
 struct spot_light_data
@@ -39,6 +49,7 @@ struct spot_light_data
     vec4 object_id_shadow;
     vec4 shadow_parameters;
     vec4 source_shape;
+    arc_light_shaping_data shaping;
 };
 
 struct local_shadow_face_data
@@ -91,6 +102,16 @@ layout(std430, set = 0, binding = ARC_LTC_LOOKUP_BINDING) readonly buffer arc_lt
 } arc_ltc_lookup;
 
 layout(set = 0, binding = ARC_LOCAL_SHADOW_BINDING) uniform sampler2DShadow arc_local_shadow_atlas;
+
+#ifndef ARC_LIGHT_SHAPING_BINDING
+#define ARC_LIGHT_SHAPING_BINDING 24
+#endif
+layout(set = 0, binding = ARC_LIGHT_SHAPING_BINDING) uniform sampler2DArray arc_light_shaping_atlas;
+#define ARC_SHAPING_FETCH(uv, layer, dx, dy) textureGrad(arc_light_shaping_atlas, vec3(uv, float(layer)), dx, dy)
+#define ARC_SHAPING_ATAN2(y, x) atan(y, x)
+#define ARC_SHAPING_SIZE vec2(textureSize(arc_light_shaping_atlas, 0).xy)
+#define ARC_SHAPING_PI ARC_PI
+#include "arc_light_shaping.shared"
 
 float arc_sample_local_shadow_face(uint face_index, vec3 world_position, float filter_scale)
 {
@@ -202,12 +223,15 @@ vec3 arc_evaluate_scene_lights(
     vec3 world_position,
     vec4 directional_visibility)
 {
+    vec3 world_dx = dFdx(world_position);
+    vec3 world_dy = dFdy(world_position);
     vec3 direct = vec3(0.0);
     for (uint index = 0u; index < min(lights.directional_count, 4u); ++index)
     {
         vec3 direction_to_light = normalize(-lights.directional_lights[index].direction_intensity.xyz);
         vec3 radiance = lights.directional_lights[index].color_flags.rgb *
-            lights.directional_lights[index].direction_intensity.w;
+            lights.directional_lights[index].direction_intensity.w *
+            arc_light_shaping(lights.directional_lights[index].shaping, 0u, 0.0, world_position, world_dx, world_dy);
         float source_angle = 0.5 * max(lights.directional_lights[index].source_shape.x, 0.0);
         direct += arc_evaluate_surface_light(
             arc_surface_for_extended_source(surface, source_angle),
@@ -225,7 +249,8 @@ vec3 arc_evaluate_scene_lights(
             distance_to_light / max(lights.point_lights[index].position_range.w, 1.0e-4), 0.0, 1.0);
         float cutoff = 1.0 - pow(normalized_range, 4.0);
         vec3 radiance = lights.point_lights[index].color_intensity.rgb *
-            lights.point_lights[index].color_intensity.w * cutoff * cutoff / distance_squared;
+            lights.point_lights[index].color_intensity.w * cutoff * cutoff / distance_squared *
+            arc_light_shaping(lights.point_lights[index].shaping, 1u, 0.0, world_position, world_dx, world_dy);
         float source_radius = max(
             max(lights.point_lights[index].source_shape.x, 0.0),
             0.5 * max(lights.point_lights[index].source_shape.y, 0.0));
@@ -251,7 +276,8 @@ vec3 arc_evaluate_scene_lights(
             cos(lights.spot_lights[index].direction_inner_angle.w),
             dot(-direction_to_light, normalize(lights.spot_lights[index].direction_inner_angle.xyz)));
         vec3 radiance = lights.spot_lights[index].color_intensity.rgb *
-            lights.spot_lights[index].color_intensity.w * cutoff * cutoff * cone / distance_squared;
+            lights.spot_lights[index].color_intensity.w * cutoff * cutoff * cone / distance_squared *
+            arc_light_shaping(lights.spot_lights[index].shaping, 2u, lights.spot_lights[index].params.x, world_position, world_dx, world_dy);
         float source_radius = max(
             max(lights.spot_lights[index].source_shape.x, 0.0),
             0.5 * max(lights.spot_lights[index].source_shape.y, 0.0));

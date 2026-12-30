@@ -290,6 +290,7 @@ struct directional_light_component
     float source_angle{0.0f};
     /** Optional authored 2D cookie texture used by directional projection. */
     assets::asset_reference cookie_asset{.expected_type = assets::asset_types::texture_2d};
+    float cookie_size{10.0f};
 };
 
 /**
@@ -313,6 +314,8 @@ struct point_light_component
     float source_length{0.0f};
     /** Optional authored IES photometric profile. Point cookies remain explicitly unsupported. */
     assets::asset_reference ies_profile{.expected_type = assets::asset_types::photometric_profile};
+    /** Transient renderer-generation handle, never serialized. */
+    render::texture_handle ies_texture{};
 };
 
 /**
@@ -340,6 +343,8 @@ struct spot_light_component
     assets::asset_reference cookie_asset{.expected_type = assets::asset_types::texture_2d};
     /** Optional authored IES photometric profile. */
     assets::asset_reference ies_profile{.expected_type = assets::asset_types::photometric_profile};
+    /** Transient renderer-generation handle, never serialized. */
+    render::texture_handle ies_texture{};
 };
 
 /**

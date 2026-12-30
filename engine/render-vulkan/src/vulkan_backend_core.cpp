@@ -210,6 +210,11 @@ vulkan_render_backend::~vulkan_render_backend()
         destroy_buffer(buffer.vertices);
     destroy_buffer(light_buffer_);
     destroy_buffer(ltc_lookup_buffer_);
+    destroy_light_shaping_atlas();
+    if (light_shaping_pipeline_) vkDestroyPipeline(device_, light_shaping_pipeline_, nullptr);
+    if (light_shaping_pipeline_layout_) vkDestroyPipelineLayout(device_, light_shaping_pipeline_layout_, nullptr);
+    if (light_shaping_layout_) vkDestroyDescriptorSetLayout(device_, light_shaping_layout_, nullptr);
+    if (light_shaping_sampler_) vkDestroySampler(device_, light_shaping_sampler_, nullptr);
     destroy_buffer(clustered_light_buffer_);
     clustered_light_buffer_size_ = 0u;
     destroy_buffer(exposure_buffer_);
@@ -1415,9 +1420,10 @@ bool vulkan_render_backend::submit_upload_commands(VkCommandBuffer command_buffe
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &command_buffer;
     const VkResult submit_result = vkQueueSubmit(queue_, 1, &submit, fence);
-    if (submit_result == VK_SUCCESS) vkWaitForFences(device_, 1, &fence, VK_TRUE, UINT64_MAX);
+    const VkResult completed =
+        submit_result == VK_SUCCESS ? vkWaitForFences(device_, 1, &fence, VK_TRUE, UINT64_MAX) : submit_result;
     vkDestroyFence(device_, fence, nullptr);
-    return submit_result == VK_SUCCESS;
+    return completed == VK_SUCCESS;
 }
 
 void vulkan_render_backend::destroy_upload_objects() noexcept

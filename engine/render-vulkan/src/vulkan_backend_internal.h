@@ -64,7 +64,8 @@ constexpr std::uint32_t material_virtual_shadow_page_table_binding = 20u;
 constexpr std::uint32_t material_virtual_shadow_static_binding = 21u;
 constexpr std::uint32_t material_virtual_shadow_dynamic_binding = 22u;
 constexpr std::uint32_t material_ltc_lookup_binding = 23u;
-constexpr std::uint32_t material_binding_count = 24u;
+constexpr std::uint32_t material_light_shaping_binding = 24u;
+constexpr std::uint32_t material_binding_count = 25u;
 constexpr std::uint32_t material_descriptor_set_capacity = 12288u;
 constexpr std::uint32_t directional_shadow_layer_count = directional_shadow_cascade_count * 2u;
 constexpr VkDeviceSize upload_staging_capacity = 64u * 1024u * 1024u;
@@ -1629,6 +1630,25 @@ private:
     bool frame_fxaa_enabled_{};
     gpu_buffer light_buffer_;
     gpu_buffer ltc_lookup_buffer_;
+    struct light_shaping_source
+    {
+        texture_handle handle;
+        VkImageView view{};
+        bool ies{};
+        bool operator==(const light_shaping_source&) const = default;
+    };
+    graph_image light_shaping_atlas_;
+    std::vector<VkImageView> light_shaping_mip_views_;
+    std::vector<light_shaping_source> light_shaping_sources_;
+    VkSampler light_shaping_sampler_{};
+    VkDescriptorSetLayout light_shaping_layout_{};
+    VkDescriptorPool light_shaping_pool_{};
+    VkPipelineLayout light_shaping_pipeline_layout_{};
+    VkPipeline light_shaping_pipeline_{};
+    bool light_shaping_dirty_{};
+    bool prepare_light_shaping();
+    bool rebuild_light_shaping_atlas(const std::vector<light_shaping_source>& sources);
+    void destroy_light_shaping_atlas() noexcept;
     gpu_buffer clustered_light_buffer_;
     VkDeviceSize clustered_light_buffer_size_{};
     VkDescriptorSetLayout forward_scene_descriptor_set_layout_{};

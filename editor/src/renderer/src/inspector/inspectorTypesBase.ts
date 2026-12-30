@@ -41,6 +41,7 @@ export type InspectorLight = {
   sourceRadius: number;
   sourceLength: number;
   cookiePath: string;
+  cookieSize: number;
   iesProfilePath: string;
   innerAngleDegrees: number;
   outerAngleDegrees: number;
@@ -281,6 +282,7 @@ const hostSelectedEntitySchema = z.object({
       sourceRadius: finiteNumber.nonnegative().default(0),
       sourceLength: finiteNumber.nonnegative().default(0),
       cookiePath: z.string().default(''),
+      cookieSize: finiteNumber.positive().default(10),
       iesProfilePath: z.string().default(''),
       innerAngleDegrees: finiteNumber.nonnegative(),
       outerAngleDegrees: finiteNumber.positive(),

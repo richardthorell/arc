@@ -419,6 +419,18 @@ export const inspectorComponentSchemas: ReadonlyArray<InspectorComponentSchema> 
           'Optional 2D grayscale/color mask projected by the light. Point-light cookies are intentionally unsupported.',
       },
       {
+        id: 'cookieSize',
+        label: 'Cookie Size',
+        path: 'light.cookieSize',
+        type: 'number',
+        precision: 3,
+        scrubSensitivity: 0.02,
+        min: 0.001,
+        step: 0.1,
+        unit: 'm',
+        tooltip: 'Width and height of the tiled directional projection, anchored to the light transform.',
+      },
+      {
         id: 'sourceAngle',
         label: 'Source Angle',
         path: 'light.sourceAngleDegrees',
@@ -506,7 +518,8 @@ export const inspectorComponentSchemas: ReadonlyArray<InspectorComponentSchema> 
         assetTypeLabel: 'IES Profile',
         allowedExtensions: ['.ies'],
         allowEmpty: true,
-        tooltip: 'LM-63 photometric distribution. Runtime normalization preserves the authored light intensity.',
+        tooltip:
+          'Type C IES distribution, normalized to peak 1. Multiplies the authored intensity; lumens are nominal before shaping.',
       },
       {
         id: 'range',
@@ -574,7 +587,8 @@ export const inspectorComponentSchemas: ReadonlyArray<InspectorComponentSchema> 
         assetTypeLabel: 'IES Profile',
         allowedExtensions: ['.ies'],
         allowEmpty: true,
-        tooltip: 'LM-63 photometric distribution. Runtime normalization preserves the authored light intensity.',
+        tooltip:
+          'Type C IES distribution, normalized to peak 1. Multiplies the authored intensity; lumens are nominal before shaping.',
       },
       {
         id: 'range',

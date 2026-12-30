@@ -349,6 +349,72 @@ TEST_CASE("Cooked scene retains renderer-owned primitive bindings")
     CHECK_FALSE(bindings.front().source.resolved());
 }
 
+TEST_CASE("Cooked light components restore shaping identity and local photometric settings", "[shaping]")
+{
+    using namespace arc;
+    auto document = authored_scene(false);
+    const auto make_light = [&]<class Light>(std::string name)
+    {
+        persistence::archive_component_record record;
+        record.type = ecs::component_metadata<Light>().id;
+        record.schema_version = ecs::component_metadata<Light>().schema_version;
+        record.name = std::move(name);
+        const auto number = [&](std::string field, double value)
+        {
+            persistence::archive_value encoded;
+            encoded.kind = persistence::archive_value_kind::floating_point;
+            encoded.floating_point = value;
+            record.fields.push_back({0, std::move(field), encoded, false});
+        };
+        number("intensity", 812);
+        number("range", 13);
+        number("sourceRadius", 0.3);
+        number("innerAngle", 0.2);
+        number("outerAngle", 0.7);
+        document.entities.front().components.push_back(record);
+    };
+    make_light.operator()<scene::point_light_component>("PointLight");
+    make_light.operator()<scene::spot_light_component>("SpotLight");
+    const assets::asset_reference cookie{.guid = {11, 12}, .expected_type = assets::asset_types::texture_2d};
+    const assets::asset_reference ies{.guid = {13, 14}, .expected_type = assets::asset_types::photometric_profile};
+    document.dependencies.push_back({.reference = ies,
+                                     .owner_entity = {3, 4},
+                                     .owner_component = ecs::component_metadata<scene::point_light_component>().id,
+                                     .owner_field = 2,
+                                     .required = true});
+    document.dependencies.push_back({.reference = ies,
+                                     .owner_entity = {3, 4},
+                                     .owner_component = ecs::component_metadata<scene::spot_light_component>().id,
+                                     .owner_field = 2,
+                                     .required = true});
+    document.dependencies.push_back({.reference = cookie,
+                                     .owner_entity = {3, 4},
+                                     .owner_component = ecs::component_metadata<scene::spot_light_component>().id,
+                                     .owner_field = 1,
+                                     .required = true});
+    ecs::world world;
+    const auto error = scene::materialize_cooked_scene(world, cooked_bytes(document));
+    INFO(error);
+    REQUIRE(error.empty());
+    const auto entity = world.entities().front();
+    const auto& point = world.get<scene::point_light_component>(entity);
+    CHECK(point.intensity == 812);
+    CHECK(point.range == 13);
+    CHECK(point.source_radius == 0.3f);
+    CHECK(point.ies_profile.guid == ies.guid);
+    CHECK_FALSE(point.ies_texture.valid());
+    const auto& spot = world.get<scene::spot_light_component>(entity);
+    CHECK(spot.inner_angle == 0.2f);
+    CHECK(spot.outer_angle == 0.7f);
+    CHECK(spot.ies_profile.guid == ies.guid);
+    CHECK(spot.cookie_asset.guid == cookie.guid);
+    CHECK_FALSE(spot.cookie_texture.valid());
+    document.dependencies.back().reference.expected_type = assets::asset_types::photometric_profile;
+    ecs::world invalid;
+    CHECK_FALSE(scene::materialize_cooked_scene(invalid, cooked_bytes(document)).empty());
+    CHECK(invalid.live_count() == 0);
+}
+
 TEST_CASE("Cooked default environment expands authored sky policy and light components")
 {
     auto document = authored_scene(false);

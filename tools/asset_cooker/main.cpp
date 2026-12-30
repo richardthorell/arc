@@ -4,6 +4,7 @@
 #include <arc/assets/audio_cook.h>
 #include <arc/render/animation_asset.h>
 #include <arc/persistence/data_asset.h>
+#include <arc/scene/photometric_asset.h>
 #include <arc/framework/service.h>
 #include <arc/io/io.h>
 #include <arc/memory/memory.h>
@@ -294,6 +295,58 @@ public:
                                .gpu_compressed = texture.compressed,
                                .bytes = std::move(bytes)}},
                 .diagnostics = std::move(diagnostics)};
+    }
+
+private:
+    asset_cook_processor_descriptor descriptor_;
+};
+
+class photometric_processor final : public asset_cook_processor
+{
+public:
+    photometric_processor()
+    {
+        descriptor_.id = cook_processor_ids::photometric_profile;
+        descriptor_.name = "ARC Type C Photometry";
+        descriptor_.schema = artifact_schemas::photometric_profile;
+        descriptor_.input_types = {asset_types::photometric_profile};
+    }
+    const asset_cook_processor_descriptor& descriptor() const noexcept override
+    {
+        return descriptor_;
+    }
+    std::string toolchain_fingerprint() const override
+    {
+        return "arc.photometric-cooker/1;peak-normalized-type-c";
+    }
+    asset_cook_result cook(const asset_cook_context& context) override
+    {
+        const std::string_view source(reinterpret_cast<const char*>(context.source.bytes.data()),
+                                      context.source.bytes.size());
+        auto parsed = render::parse_ies_profile(source);
+        if (!parsed || parsed.profile.photometric_type != 1u)
+            return {.error = {.code = asset_error_code::import_failed,
+                              .guid = context.asset.guid,
+                              .path = context.source.source_path,
+                              .message = !parsed ? parsed.error
+                                                 : "Only Type C IES profiles have an executable lighting path"}};
+        auto bytes = scene::encode_photometric_profile_artifact(parsed.profile);
+        const auto gpu_data = render::make_photometric_texture(parsed.profile);
+        if (!gpu_data)
+            return {.error = {.code = asset_error_code::import_failed,
+                              .guid = context.asset.guid,
+                              .path = context.source.source_path,
+                              .message = gpu_data.error()}};
+        if (bytes.empty())
+            return {.error = {.code = asset_error_code::import_failed,
+                              .guid = context.asset.guid,
+                              .path = context.source.source_path,
+                              .message = "Invalid normalized IES profile"}};
+        return {.artifacts = {{.name = context.source.source_path.stem().string(),
+                               .extension = ".arcies",
+                               .schema = descriptor_.schema,
+                               .schema_version = descriptor_.schema_version,
+                               .bytes = std::move(bytes)}}};
     }
 
 private:
@@ -742,6 +795,7 @@ void register_processors(asset_cooker& cooker)
     cooker.register_processor(std::make_unique<source_processor>());
     cooker.register_processor(std::make_unique<mesh_processor>());
     cooker.register_processor(std::make_unique<texture_processor>());
+    cooker.register_processor(std::make_unique<photometric_processor>());
     cooker.register_processor(std::make_unique<shader_processor>());
     cooker.register_processor(arc::tools::make_material_processor());
     cooker.register_processor(arc::tools::make_material_function_processor());

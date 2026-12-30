@@ -91,6 +91,7 @@ private:
         scene::cooked_mesh_residencies meshes;
         scene::cooked_material_residencies materials;
         scene::cooked_texture_residencies textures;
+        scene::cooked_texture_residencies light_textures;
         scene::cooked_scene_mesh_bindings bindings;
         render::texture_handle primitive_texture{};
         render::material_handle primitive_material{};

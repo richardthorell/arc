@@ -104,6 +104,7 @@ TEST_CASE("physical light snapshots edit atomically and round trip through JSON"
     updated.shadow_distance = 180.0f;
     updated.cascade_split_lambda = 0.7f;
     updated.cascade_blend_fraction = 0.1f;
+    updated.cookie_size = 4.5f;
     REQUIRE(host->execute(arc::editor::host_set_light_command{.entity = sun_id, .light = updated}).succeeded);
     REQUIRE(*host->selected_entity_snapshot().light == updated);
     REQUIRE(host->execute(arc::editor::host_set_mobility_command{.entity = sun_id,
@@ -122,6 +123,7 @@ TEST_CASE("physical light snapshots edit atomically and round trip through JSON"
     std::string error;
     REQUIRE(arc::editor::from_json(arc::editor::to_json(source), parsed, error));
     REQUIRE(arc::editor::command_type(parsed.payload) == "entity.setLight");
+    CHECK(std::get<arc::editor::host_set_light_command>(parsed.payload).light.cookie_size == 4.5f);
     const auto selected_json = arc::editor::to_json(host->selected_entity_snapshot());
     REQUIRE(selected_json.find("\"light\":{") != std::string::npos);
     REQUIRE(selected_json.find("\"shadowResolution\":3072") != std::string::npos);

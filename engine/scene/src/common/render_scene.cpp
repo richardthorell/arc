@@ -925,7 +925,11 @@ render_scene_result render_scene(ecs::world& scene, render::renderer& renderer, 
                  .cascades = light.cascades,
                  .mobility = entity_mobility(scene, value),
                  .label = entity_label(scene, value),
-                 .source_angle = light.source_angle});
+                 .source_angle = light.source_angle,
+                 .position = world_position(transform),
+                 .tangent =
+                     math::normalize(math::cross(world_forward_direction(transform), world_up_direction(transform))),
+                 .cookie_size = light.cookie_size});
             ++result.directional_light_count;
         });
 
@@ -949,7 +953,11 @@ render_scene_result render_scene(ecs::world& scene, render::renderer& renderer, 
                  .mobility = entity_mobility(scene, value),
                  .label = entity_label(scene, value),
                  .source_radius = light.source_radius,
-                 .source_length = light.source_length});
+                 .source_length = light.source_length,
+                 .ies_texture = light.ies_texture,
+                 .direction = world_forward_direction(transform),
+                 .tangent =
+                     math::normalize(math::cross(world_forward_direction(transform), world_up_direction(transform)))});
             ++result.point_light_count;
         });
 
@@ -976,7 +984,10 @@ render_scene_result render_scene(ecs::world& scene, render::renderer& renderer, 
                  .mobility = entity_mobility(scene, value),
                  .label = entity_label(scene, value),
                  .source_radius = light.source_radius,
-                 .source_length = light.source_length});
+                 .source_length = light.source_length,
+                 .ies_texture = light.ies_texture,
+                 .tangent =
+                     math::normalize(math::cross(world_forward_direction(transform), world_up_direction(transform)))});
             ++result.spot_light_count;
         });
 

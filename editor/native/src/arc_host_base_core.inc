@@ -28,6 +28,7 @@
 #include <arc/render/render.h>
 #include <arc/render_tools/texture_cooker.h>
 #include <arc/scene/scene.h>
+#include <arc/scene/light_assets.h>
 
 #include <algorithm>
 #include <array>
@@ -204,6 +205,13 @@ void resolve_editor_asset_bindings(editor_scene_state& state, assets::asset_mana
     }
     for (const auto entity : state.scene.entities())
     {
+        if (auto* light = state.scene.try_get<scene::directional_light_component>(entity)) resolve(light->cookie_asset);
+        if (auto* light = state.scene.try_get<scene::point_light_component>(entity)) resolve(light->ies_profile);
+        if (auto* light = state.scene.try_get<scene::spot_light_component>(entity))
+        {
+            resolve(light->cookie_asset);
+            resolve(light->ies_profile);
+        }
         if (auto* water = state.scene.try_get<scene::water_component>(entity))
         {
             resolve(water->preset);
@@ -867,6 +875,7 @@ host_light_snapshot to_host_light(const scene::directional_light_component& ligh
                                .intensity = light.intensity,
                                .source_angle_degrees = math::to_degrees(light.source_angle),
                                .cookie_path = light.cookie_asset.path_hint,
+                               .cookie_size = light.cookie_size,
                                .enabled = light.enabled,
                                .casts_shadows = light.casts_shadows,
                                .use_color_temperature = light.use_color_temperature,
@@ -943,7 +952,7 @@ bool valid_light(const host_light_snapshot& light) noexcept
     const bool color_valid =
         finite_nonnegative(light.color.x) && finite_nonnegative(light.color.y) && finite_nonnegative(light.color.z);
     const bool common_valid =
-        color_valid && finite_nonnegative(light.intensity) && finite_nonnegative(light.source_angle_degrees) &&
+        color_valid && finite_nonnegative(light.intensity) && std::isfinite(light.cookie_size) && light.cookie_size > 0.0f && finite_nonnegative(light.source_angle_degrees) &&
         light.source_angle_degrees <= 45.0f && finite_nonnegative(light.source_radius) &&
         finite_nonnegative(light.source_length) && std::isfinite(light.temperature_kelvin) &&
         light.temperature_kelvin >= 1000.0f && light.temperature_kelvin <= 40000.0f &&
@@ -2510,6 +2519,9 @@ struct arc_host::state
     }
 
     std::unique_ptr<render::renderer> renderer;
+    scene::cooked_texture_residencies light_textures;
+    std::vector<std::pair<assets::asset_guid, std::uint64_t>> light_asset_revisions;
+    std::string light_asset_error;
     editor_preview_application simulation_application;
     framework::runtime simulation;
     std::unique_ptr<io::async_file_service> asset_files;
@@ -4175,6 +4187,7 @@ host_response arc_host::execute(const host_command_envelope& command)
                         directional_light->color = color;
                         directional_light->intensity = payload.light.intensity;
                         directional_light->source_angle = math::to_radians(payload.light.source_angle_degrees);
+                        directional_light->cookie_size = payload.light.cookie_size;
                         directional_light->cookie_asset = {.expected_type = assets::asset_types::texture_2d,
                                                            .path_hint = payload.light.cookie_path};
                         directional_light->intensity_unit = unit;
@@ -7031,6 +7044,11 @@ host_response arc_host::query(const host_query_envelope& query) const
                     ",\"validationErrors\":" + std::to_string(capture.profile.validation_error_count) +
                     ",\"compiledGbufferDraws\":" + std::to_string(capture.profile.compiled_gbuffer_draws) +
                     ",\"compiledForwardDraws\":" + std::to_string(capture.profile.compiled_forward_draws) +
+                    ",\"lightShaping\":" + nlohmann::json{{"cookies", capture.profile.light_shaping.cookies},
+                        {"iesProfiles", capture.profile.light_shaping.ies_profiles},
+                        {"residentLayers", capture.profile.light_shaping.resident_layers},
+                        {"diagnostics", capture.profile.light_shaping.diagnostics},
+                        {"assetDiagnostic", state_->light_asset_error}}.dump() +
                     ",\"renderPath\":" + to_json_string(capture.profile.configuration.path == render::render_path::deferred ? "deferred" : "forwardPlus") +
                     ",\"temporalHistoryValid\":" + std::string(capture.profile.temporal.history_valid ? "true" : "false") +
                     ",\"camera\":{\"position\":[" +

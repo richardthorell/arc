@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <cstring>
 #include <functional>
 #include <sstream>
 
@@ -79,7 +80,9 @@ photometric_profile_parse_result parse_ies_profile(std::string_view source)
     (void)ballast_factor;
     (void)future_use;
     (void)input_watts;
-    if (lamp_count == 0u || vertical_count < 2u || horizontal_count == 0u || photometric_type < 1u ||
+    if (lamp_count == 0u || vertical_count < 2u || horizontal_count == 0u || vertical_count > 65536u ||
+        horizontal_count > 65536u ||
+        static_cast<std::uint64_t>(vertical_count) * horizontal_count > 16u * 1024u * 1024u || photometric_type < 1u ||
         photometric_type > 3u || !std::isfinite(lumens_per_lamp) || !std::isfinite(candela_multiplier) ||
         candela_multiplier <= 0.0f)
     {
@@ -105,7 +108,7 @@ photometric_profile_parse_result parse_ies_profile(std::string_view source)
         }
 
     const auto strictly_non_decreasing = [](const std::vector<float>& values)
-    { return std::adjacent_find(values.begin(), values.end(), std::greater<float>{}) == values.end(); };
+    { return std::adjacent_find(values.begin(), values.end(), std::greater_equal<float>{}) == values.end(); };
     if (!strictly_non_decreasing(out.vertical_angles_degrees) ||
         !strictly_non_decreasing(out.horizontal_angles_degrees))
     {
@@ -127,7 +130,7 @@ photometric_profile_parse_result parse_ies_profile(std::string_view source)
         value *= candela_multiplier;
         peak = std::max(peak, value);
     }
-    if (!(peak > 0.0f))
+    if (!(peak > 0.0f) || !std::isfinite(peak))
     {
         error = "IES candela distribution has no positive intensity";
         out = {};
@@ -151,12 +154,18 @@ float sample_photometric_profile(const photometric_profile& profile, float verti
         return 1.0f;
 
     const float radians_to_degrees = 180.0f / math::pi<float>;
-    float vertical = std::clamp(std::abs(vertical_angle_radians) * radians_to_degrees,
-                                profile.vertical_angles_degrees.front(), profile.vertical_angles_degrees.back());
+    float vertical = std::abs(vertical_angle_radians) * radians_to_degrees;
+    if (!std::isfinite(vertical) || !std::isfinite(horizontal_angle_radians)) return 0.0f;
+    // Unmeasured hemispheres are dark, not a copy of the last measured angle.
+    if (vertical < profile.vertical_angles_degrees.front() - 0.0001f ||
+        vertical > profile.vertical_angles_degrees.back() + 0.0001f)
+        return 0.0f;
+    vertical = std::clamp(vertical, profile.vertical_angles_degrees.front(), profile.vertical_angles_degrees.back());
     float horizontal = std::fmod(horizontal_angle_radians * radians_to_degrees, 360.0f);
     if (horizontal < 0.0f) horizontal += 360.0f;
 
     const float horizontal_max = profile.horizontal_angles_degrees.back();
+    const float horizontal_min = profile.horizontal_angles_degrees.front();
     if (profile.horizontal_angles_degrees.size() == 1u)
         horizontal = profile.horizontal_angles_degrees.front();
     else if (horizontal_max <= 90.0001f)
@@ -166,6 +175,11 @@ float sample_photometric_profile(const photometric_profile& profile, float verti
     }
     else if (horizontal_max <= 180.0001f && horizontal > 180.0f)
         horizontal = 360.0f - horizontal;
+    else if (horizontal_min >= 89.9999f && horizontal_max <= 270.0001f)
+    {
+        if (horizontal < 90.0f) horizontal = 180.0f - horizontal;
+        if (horizontal > 270.0f) horizontal = 540.0f - horizontal;
+    }
     horizontal = std::clamp(horizontal, profile.horizontal_angles_degrees.front(), horizontal_max);
 
     const auto bracket = [](const std::vector<float>& values, float value)
@@ -187,6 +201,57 @@ float sample_photometric_profile(const photometric_profile& profile, float verti
     const float low = sample(h0, v0) + (sample(h0, v1) - sample(h0, v0)) * tv;
     const float high = sample(h1, v0) + (sample(h1, v1) - sample(h1, v0)) * tv;
     return std::clamp(low + (high - low) * th, 0.0f, 1.0f);
+}
+
+core::result<texture_data, std::string> make_photometric_texture(const photometric_profile& profile)
+{
+    using result = core::result<texture_data, std::string>;
+    if (profile.photometric_type != 1u)
+        return result::failure(
+            "Only Type C IES profiles have an executable angular projection; Type A/B are unsupported");
+    if (profile.vertical_angles_degrees.size() < 2 || profile.horizontal_angles_degrees.empty() ||
+        profile.normalized_candela.size() !=
+            profile.vertical_angles_degrees.size() * profile.horizontal_angles_degrees.size())
+        return result::failure("IES profile has invalid angle/sample dimensions");
+    const auto angles_valid = [](const std::vector<float>& angles, float maximum)
+    {
+        return std::all_of(angles.begin(), angles.end(),
+                           [=](float a) { return std::isfinite(a) && a >= 0 && a <= maximum; }) &&
+               std::adjacent_find(angles.begin(), angles.end(), std::greater_equal<float>{}) == angles.end();
+    };
+    if (!angles_valid(profile.vertical_angles_degrees, 180.0f) ||
+        !angles_valid(profile.horizontal_angles_degrees, 360.0f) ||
+        !std::all_of(profile.normalized_candela.begin(), profile.normalized_candela.end(),
+                     [](float c) { return std::isfinite(c) && c >= 0 && c <= 1; }))
+        return result::failure("IES profile has invalid angles or normalized intensity");
+    const auto near = [](float a, float b) { return std::abs(a - b) < 0.0001f; };
+    const auto first = profile.horizontal_angles_degrees.front();
+    const auto last = profile.horizontal_angles_degrees.back();
+    const bool coverage = (near(first, 0) && (profile.horizontal_angles_degrees.size() == 1u || near(last, 90) ||
+                                              near(last, 180) || near(last, 360))) ||
+                          (near(first, 90) && near(last, 270));
+    if (!coverage)
+        return result::failure(
+            "Unsupported Type C horizontal coverage; expected axial, quadrant, hemisphere or full rotation");
+    texture_data texture;
+    texture.name = "Peak-normalized Type C IES";
+    texture.width = 256;
+    texture.height = 512;
+    texture.format = texture_format::rgba32f;
+    texture.color_space = texture_color_space::linear;
+    texture.pixels.resize(texture.width * texture.height * sizeof(float) * 4);
+    for (std::uint32_t y = 0; y < texture.height; ++y)
+        for (std::uint32_t x = 0; x < texture.width; ++x)
+        {
+            const float value = sample_photometric_profile(profile, math::pi<float> * x / (texture.width - 1),
+                                                           2.0f * math::pi<float> * y / (texture.height - 1));
+            if (!std::isfinite(value)) return result::failure("IES profile has non-finite samples");
+            const float pixel[]{value, value, value, 1.0f};
+            std::memcpy(texture.pixels.data() + (y * texture.width + x) * sizeof(pixel), pixel, sizeof(pixel));
+        }
+    texture.mips.push_back(
+        {.width = texture.width, .height = texture.height, .offset = 0, .size = texture.pixels.size()});
+    return result::success(std::move(texture));
 }
 
 math::vector3f color_temperature_rgb(float kelvin) noexcept
@@ -358,6 +423,18 @@ float estimate_light_contribution(const area_light_event& light) noexcept
            std::max(area, 0.001f);
 }
 
+namespace
+{
+light_shaping_data pack_shaping(math::vector3f origin, float size, math::vector3f direction, math::vector3f tangent,
+                                texture_handle cookie, texture_handle ies)
+{
+    return {.origin_size = {origin[0], origin[1], origin[2], size},
+            .direction = {direction[0], direction[1], direction[2], 0.0f},
+            .tangent = {tangent[0], tangent[1], tangent[2], 0.0f},
+            .resources = {cookie.index, cookie.generation, ies.index, ies.generation}};
+}
+} // namespace
+
 scene_lighting_data pack_scene_lighting(const std::vector<directional_light_event>& directional,
                                         const std::vector<point_light_event>& point,
                                         const std::vector<spot_light_event>& spot,
@@ -402,7 +479,9 @@ scene_lighting_data pack_scene_lighting(const std::vector<directional_light_even
                                static_cast<std::uint32_t>(light.shadow.filter),
                                std::numeric_limits<std::uint32_t>::max(), 0u},
             .shadow_parameters = {std::clamp(light.shadow.strength, 0.0f, 1.0f), std::max(light.shadow.bias, 0.0f),
-                                  std::max(light.shadow.normal_bias, 0.0f), 0.0f}};
+                                  std::max(light.shadow.normal_bias, 0.0f), 0.0f},
+            .shaping = pack_shaping(light.position, light.cookie_size, light.direction, light.tangent,
+                                    light.cookie_texture, {})};
     }
 
     for (std::uint32_t index = 0; index < data.point_count; ++index)
@@ -415,7 +494,9 @@ scene_lighting_data pack_scene_lighting(const std::vector<directional_light_even
             .object_id_shadow = {static_cast<float>(light.object_id.index),
                                  static_cast<float>(light.object_id.generation), -1.0f, 0.0f},
             .shadow_parameters = {-1.0f, 0.0f, 0.0f, 0.0f},
-            .source_shape = {std::max(light.source_radius, 0.0f), std::max(light.source_length, 0.0f), 0.0f, 0.0f}};
+            .source_shape = {std::max(light.source_radius, 0.0f), std::max(light.source_length, 0.0f), 0.0f, 0.0f},
+            .shaping = pack_shaping(light.position, 0.0f, light.direction, light.tangent, light.cookie_texture,
+                                    light.ies_texture)};
     }
 
     for (std::uint32_t index = 0; index < data.spot_count; ++index)
@@ -433,7 +514,9 @@ scene_lighting_data pack_scene_lighting(const std::vector<directional_light_even
             .object_id_shadow = {static_cast<float>(light.object_id.index),
                                  static_cast<float>(light.object_id.generation), -1.0f, 0.0f},
             .shadow_parameters = {-1.0f, 0.0f, 0.0f, 0.0f},
-            .source_shape = {std::max(light.source_radius, 0.0f), std::max(light.source_length, 0.0f), 0.0f, 0.0f}};
+            .source_shape = {std::max(light.source_radius, 0.0f), std::max(light.source_length, 0.0f), 0.0f, 0.0f},
+            .shaping = pack_shaping(light.position, 0.0f, light.direction, light.tangent, light.cookie_texture,
+                                    light.ies_texture)};
     }
 
     for (std::uint32_t index = 0; index < data.area_count; ++index)
