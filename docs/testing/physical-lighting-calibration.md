@@ -31,6 +31,8 @@ HDRI texels are scene-linear RGB. Their absolute luminance is only meaningful
 when the source is calibrated; `radiance_intensity` is the authored conversion
 or multiplier. Constant and HDRI backgrounds do not receive procedural sun,
 moon, stars, clouds, or the physical atmosphere's exposure multiplier.
+The inspector exposes night-sky/cloud controls only for Physical Atmosphere;
+switching sources preserves those settings for a later return to that source.
 
 ## Exposure and output contract
 
@@ -99,7 +101,10 @@ using a known uniform luminance step. Manual EV is intentionally immediate.
 
 Windows / RTX 5070 Ti, Medium, native 64×64, AA disabled, synchronization
 validation enabled. The five calibration cases passed 1,206,638 assertions with
-zero validation errors. Shader bundle:
+zero validation errors. The full Vulkan suite passed 33 cases / 6,986,314
+assertions; the renderer passed 261 cases, material UI 232 tests, and environment
+UI 2 tests. TypeScript, formatting/lint and all 59 built-in shader compilation /
+SPIR-V checks passed. Shader bundle:
 `9a18caff2f11eab8e1a65a922d93bf04b0f96297a9511459ab8ca2918b3c30e8`.
 
 | Specimen | Mean luminance (nit) | Center luminance (nit) | Resolved EV100 |
