@@ -68,6 +68,19 @@ TEST_CASE("Light assets resolve once per GUID and rebind only within a renderer 
     spot.ies_profile.expected_type = assets::asset_types::texture_2d;
     CHECK_FALSE(scene::decode_scene_light_assets(world, [](assets::asset_reference&)
                                                  { return scene::light_texture_result::success(texture()); }));
+    // A malformed scene can assign one GUID to both typed fields. Deduplication
+    // must not bypass the registry's type check for the second use.
+    spot.ies_profile = {.guid = spot.cookie_asset.guid, .expected_type = assets::asset_types::photometric_profile};
+    const auto conflicting =
+        scene::decode_scene_light_assets(world,
+                                         [](assets::asset_reference& reference)
+                                         {
+                                             if (reference.expected_type == assets::asset_types::photometric_profile)
+                                                 return scene::light_texture_result::failure("registry type mismatch");
+                                             return scene::light_texture_result::success(texture());
+                                         });
+    REQUIRE_FALSE(conflicting);
+    CHECK(conflicting.error().find("type") != std::string::npos);
     scene::release_cooked_scene_textures(renderer, residency);
 }
 

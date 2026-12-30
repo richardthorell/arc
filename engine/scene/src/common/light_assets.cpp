@@ -1,7 +1,7 @@
 #include <arc/scene/light_assets.h>
 #include <arc/scene/components.h>
 
-#include <set>
+#include <map>
 
 namespace arc::scene
 {
@@ -27,7 +27,7 @@ template <class Visitor> void visit(ecs::world& world, Visitor&& visitor)
 light_assets_result decode_scene_light_assets(ecs::world& world, const light_texture_loader& loader)
 {
     std::vector<cooked_texture_upload> uploads;
-    std::set<assets::asset_guid> loaded;
+    std::map<assets::asset_guid, assets::asset_type_id> loaded;
     std::string error;
     visit(world,
           [&](assets::asset_reference& reference, render::texture_handle&, assets::asset_type_id expected)
@@ -39,7 +39,14 @@ light_assets_result decode_scene_light_assets(ecs::world& world, const light_tex
                   return;
               }
               reference.expected_type = expected;
-              if (reference.guid.valid() && loaded.contains(reference.guid)) return;
+              const auto already_loaded = [&]
+              {
+                  const auto found = loaded.find(reference.guid);
+                  if (found == loaded.end()) return false;
+                  if (found->second != expected) error = "Light-shaping GUID has conflicting asset types";
+                  return true;
+              };
+              if (reference.guid.valid() && already_loaded()) return;
               auto texture = loader(reference);
               if (!texture)
               {
@@ -51,6 +58,8 @@ light_assets_result decode_scene_light_assets(ecs::world& world, const light_tex
                   error = "Light-shaping loader did not resolve a stable asset GUID";
                   return;
               }
+              // A path-only reference may resolve to a previously decoded GUID.
+              if (already_loaded()) return;
               auto& data = texture.value();
               if (data.dimension != render::texture_dimension::texture_2d || data.array_layers != 1u || !data.width ||
                   !data.height)
@@ -61,7 +70,8 @@ light_assets_result decode_scene_light_assets(ecs::world& world, const light_tex
               if (data.mips.empty() && data.has_pixels())
                   data.mips.push_back(
                       {.width = data.width, .height = data.height, .offset = 0, .size = data.pixels.size()});
-              if (loaded.insert(reference.guid).second) uploads.push_back({reference.guid, std::move(texture).value()});
+              loaded.emplace(reference.guid, expected);
+              uploads.push_back({reference.guid, std::move(texture).value()});
           });
     if (!error.empty()) return light_assets_result::failure(std::move(error));
     return light_assets_result::success(std::move(uploads));
