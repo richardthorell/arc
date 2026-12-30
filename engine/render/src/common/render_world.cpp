@@ -301,11 +301,13 @@ render_graph make_scene_draw_graph(std::string_view target_name, const resolved_
                                            .height_scale = config.render_scale,
                                            .format = render_format::d32_float,
                                            .persistent = true});
+    const auto radiance_format =
+        config.features.full_range_hdr ? render_format::rgba32_float : render_format::rgba16_float;
     const auto scene_color = graph.add_resource({.name = "scene_color",
                                                  .kind = render_resource_kind::color_texture,
                                                  .width_scale = config.render_scale,
                                                  .height_scale = config.render_scale,
-                                                 .format = render_format::rgba16_float,
+                                                 .format = radiance_format,
                                                  .persistent = true});
     const auto directional_static_shadows =
         graph.add_resource({.name = "directional_static_shadows",
@@ -1707,7 +1709,7 @@ render_graph make_scene_draw_graph(std::string_view target_name, const resolved_
                                                   .kind = render_resource_kind::color_texture,
                                                   .width_scale = config.render_scale,
                                                   .height_scale = config.render_scale,
-                                                  .format = render_format::rgba16_float});
+                                                  .format = radiance_format});
         lighting_albedo = albedo;
         lighting_normal = normal;
         lighting_material = material;
@@ -2349,7 +2351,7 @@ render_graph make_scene_draw_graph(std::string_view target_name, const resolved_
         const auto color_history = graph.add_resource({.name = "temporal_color_history",
                                                        .kind = render_resource_kind::color_texture,
                                                        .extent_mode = render_extent_mode::relative_to_output,
-                                                       .format = render_format::rgba16_float,
+                                                       .format = radiance_format,
                                                        .persistent_key = "view.temporal_color",
                                                        .history_length = 2,
                                                        .history_reset = history_reset});
@@ -2482,7 +2484,7 @@ render_graph make_scene_draw_graph(std::string_view target_name, const resolved_
             const auto sharpened = graph.add_resource({.name = "temporal_sharpened",
                                                        .kind = render_resource_kind::color_texture,
                                                        .extent_mode = render_extent_mode::relative_to_output,
-                                                       .format = render_format::rgba16_float});
+                                                       .format = radiance_format});
             graph.add_pass({.name = "temporal sharpen",
                             .queue = compute_queue,
                             .kind = render_pass_kind::compute,
@@ -2500,7 +2502,9 @@ render_graph make_scene_draw_graph(std::string_view target_name, const resolved_
 
     const auto luminance_histogram = graph.add_resource({.name = "luminance_histogram",
                                                          .kind = render_resource_kind::buffer,
-                                                         .extent = {low_quality ? 64u : 256u, 1, 1}});
+                                                         .extent = {512u, 1, 1},
+                                                         .byte_size = 512u * sizeof(std::uint32_t),
+                                                         .element_stride = sizeof(std::uint32_t)});
     const auto exposure = graph.add_resource(
         {.name = "view_exposure", .kind = render_resource_kind::buffer, .extent = {1, 1, 1}, .persistent = true});
     graph.add_pass({.name = "luminance histogram",

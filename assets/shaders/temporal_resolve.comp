@@ -1,5 +1,11 @@
 #version 450
 
+#ifdef ARC_FULL_RANGE_HDR
+#define ARC_RADIANCE_FORMAT rgba32f
+#else
+#define ARC_RADIANCE_FORMAT rgba16f
+#endif
+
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 layout(set = 0, binding = 0) uniform sampler2D current_color;
@@ -10,7 +16,7 @@ layout(set = 0, binding = 4) uniform sampler2D disocclusion_mask;
 layout(set = 0, binding = 5) uniform sampler2D current_depth;
 layout(set = 0, binding = 6) uniform sampler2D previous_moments;
 layout(set = 0, binding = 7) uniform sampler2D previous_confidence;
-layout(rgba16f, set = 0, binding = 8) uniform writeonly image2D resolved_color;
+layout(ARC_RADIANCE_FORMAT, set = 0, binding = 8) uniform writeonly image2D resolved_color;
 layout(r32f, set = 0, binding = 9) uniform writeonly image2D resolved_depth;
 layout(rg16f, set = 0, binding = 10) uniform writeonly image2D resolved_moments;
 layout(r8, set = 0, binding = 11) uniform writeonly image2D resolved_confidence;
@@ -23,6 +29,8 @@ layout(push_constant) uniform temporal_constants
     float base_history_weight;
 } constants;
 
+// Moments store log2(1 + luminance_nits) and its square, not raw luminance.
+// This keeps both statistics finite in RG16F throughout the float32 color range.
 vec3 rgb_to_ycocg(vec3 value)
 {
     return vec3(value.r * 0.25 + value.g * 0.5 + value.b * 0.25,
@@ -51,7 +59,7 @@ void main()
         any(isnan(previous_uv)) || any(isinf(previous_uv)) ||
         any(lessThan(previous_uv, vec2(0.0))) || any(greaterThanEqual(previous_uv, vec2(1.0))))
     {
-        float luminance = dot(current, vec3(0.2126, 0.7152, 0.0722));
+        float luminance = log2(1.0 + dot(max(current, vec3(0.0)), vec3(0.2126, 0.7152, 0.0722)));
         imageStore(resolved_color, pixel, vec4(max(current, vec3(0.0)), 1.0));
         imageStore(resolved_depth, pixel, vec4(textureLod(current_depth, uv, 0.0).r));
         imageStore(resolved_moments, pixel, vec4(luminance, luminance * luminance, 0.0, 0.0));
@@ -79,7 +87,7 @@ void main()
     history_weight *= mix(0.5, 1.0, previous_lock);
     history_weight = clamp(history_weight, 0.0, 0.98);
     vec3 resolved = mix(current, history, history_weight);
-    float luminance = dot(resolved, vec3(0.2126, 0.7152, 0.0722));
+    float luminance = log2(1.0 + dot(max(resolved, vec3(0.0)), vec3(0.2126, 0.7152, 0.0722)));
     vec2 old_moments = textureLod(previous_moments, previous_uv, 0.0).rg;
     vec2 moments = mix(vec2(luminance, luminance * luminance), old_moments, history_weight);
     float confidence = clamp(previous_lock + 1.0 / 16.0, 0.0, 1.0) * (1.0 - disoccluded);

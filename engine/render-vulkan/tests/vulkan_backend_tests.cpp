@@ -4,6 +4,7 @@
 #include <arc/math/constants.h>
 
 #include "vulkan_sky_constants.h"
+#include "vulkan_hdr_format.h"
 #include "vulkan_pick_utils.h"
 
 #include <catch2/catch_approx.hpp>
@@ -229,4 +230,16 @@ TEST_CASE("Vulkan compatibility override leaves optional device paths disabled")
     {
         REQUIRE_FALSE(result.error().message.empty());
     }
+}
+
+TEST_CASE("Full range HDR requires every format operation used by the radiance path", "[hdr]")
+{
+    using namespace arc::render::vulkan::backend_detail;
+    REQUIRE(supports_full_range_hdr(hdr_color_features));
+    REQUIRE_FALSE(supports_full_range_hdr(0));
+    for (const auto feature :
+         {VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT, VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT,
+          VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT, VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT,
+          VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT, VK_FORMAT_FEATURE_TRANSFER_SRC_BIT, VK_FORMAT_FEATURE_TRANSFER_DST_BIT})
+        REQUIRE_FALSE(supports_full_range_hdr(hdr_color_features & ~feature));
 }

@@ -3,6 +3,7 @@
 #include <arc/diagnostics/log.h>
 
 #include "vulkan_backend_internal.h"
+#include "vulkan_hdr_format.h"
 
 #include <volk.h>
 #include <vk_mem_alloc.h>
@@ -319,6 +320,9 @@ render_capabilities query_capabilities(VkPhysicalDevice physical_device, VkSurfa
         vkGetPhysicalDeviceFormatProperties(physical_device, format, &format_properties);
         return (format_properties.optimalTilingFeatures & required) == required;
     };
+    VkFormatProperties hdr_format{};
+    vkGetPhysicalDeviceFormatProperties(physical_device, VK_FORMAT_R32G32B32A32_SFLOAT, &hdr_format);
+    capabilities.full_range_hdr = backend_detail::supports_full_range_hdr(hdr_format.optimalTilingFeatures);
     capabilities.atomics = {.storage_buffer_int32 = capabilities.compute_shaders && capabilities.storage_buffers,
                             .storage_image_r32_uint = supports_storage_atomic(VK_FORMAT_R32_UINT),
                             .storage_image_r32_sint = supports_storage_atomic(VK_FORMAT_R32_SINT)};
@@ -759,6 +763,7 @@ render_backend_create_result create_vulkan_backend(const vulkan_backend_config& 
     if (config.force_disable_optional_features)
         arc::diagnostics::info("render.vulkan",
                                "Developer compatibility override left all non-required Vulkan features disabled");
+    if (config.force_half_precision_hdr) selected_capabilities.full_range_hdr = false;
     arc::diagnostics::info("render.vulkan", "Created Vulkan backend");
     return render_backend_create_result::success(std::make_unique<backend_detail::vulkan_render_backend>(
         instance, surface, selected_device, device, queue, allocator, graphics_queue_family, selected_capabilities,

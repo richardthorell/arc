@@ -1,4 +1,10 @@
 #version 450
+
+#ifdef ARC_FULL_RANGE_HDR
+#define ARC_RADIANCE_FORMAT rgba32f
+#else
+#define ARC_RADIANCE_FORMAT rgba16f
+#endif
 #extension GL_GOOGLE_include_directive : require
 #include "include/arc_vertex_frame.glsl"
 #extension GL_EXT_nonuniform_qualifier : require
@@ -107,7 +113,7 @@ layout(std140, set = 0, binding = 10) uniform frame_buffer
 layout(set = 0, binding = 11, rgba16f) writeonly uniform image2D out_albedo;
 layout(set = 0, binding = 12, rgba16f) writeonly uniform image2D out_normal;
 layout(set = 0, binding = 13, rgba16f) writeonly uniform image2D out_material;
-layout(set = 0, binding = 14, rgba16f) writeonly uniform image2D out_emissive;
+layout(set = 0, binding = 14, ARC_RADIANCE_FORMAT) writeonly uniform image2D out_emissive;
 layout(set = 0, binding = 15, rg16f) writeonly uniform image2D out_motion;
 layout(set = 0, binding = 16, r32ui) writeonly uniform uimage2D out_object_id;
 layout(set = 0, binding = 17) uniform sampler2D material_textures[];

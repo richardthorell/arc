@@ -145,6 +145,10 @@ vulkan_render_backend::vulkan_render_backend(VkInstance instance, VkSurfaceKHR s
       allocator_(allocator), graphics_queue_family_(graphics_queue_family), capabilities_(capabilities),
       configured_viewport_output_(viewport_output)
 {
+    scene_color_format_ = capabilities_.full_range_hdr ? VK_FORMAT_R32G32B32A32_SFLOAT : VK_FORMAT_R16G16B16A16_SFLOAT;
+    if (!capabilities_.full_range_hdr)
+        arc::diagnostics::warn("render.vulkan",
+                               "Full-range HDR is unavailable; radiance uses RGBA16F with a 65504-nit component limit");
     frame_fault_ = frame_fault;
     frame_fault_user_data_ = frame_fault_user_data;
     if (validation && vkCreateDebugUtilsMessengerEXT)
@@ -1611,6 +1615,8 @@ vulkan_render_backend::capture_format_for(VkFormat format)
             return std::pair{render_capture_format::bgra8_unorm, 4u};
         case VK_FORMAT_R16G16B16A16_SFLOAT:
             return std::pair{render_capture_format::rgba16_float, 8u};
+        case VK_FORMAT_R32G32B32A32_SFLOAT:
+            return std::pair{render_capture_format::rgba32_float, 16u};
         case VK_FORMAT_R32_SFLOAT:
         case VK_FORMAT_D32_SFLOAT:
             return std::pair{render_capture_format::r32_float, 4u};
@@ -1637,6 +1643,9 @@ void vulkan_render_backend::record_frame_capture(VkCommandBuffer command_buffer)
     readback.profile = last_frame_profile();
     readback.presentation_delta_seconds = presentation_delta_seconds_;
     readback.exposure_settings_used = frame_camera_.exposure;
+    if (!capabilities_.full_range_hdr)
+        readback.diagnostics.emplace_back(
+            "Full-range HDR unavailable: RGBA16F radiance is limited to 65504 per component");
     readback.camera = {.view_projection = frame_camera_.view_projection,
                        .inverse_view_projection = frame_camera_.inverse_view_projection,
                        .projection = frame_camera_.projection,
@@ -1706,15 +1715,17 @@ void vulkan_render_backend::record_frame_capture(VkCommandBuffer command_buffer)
     append_deferred_channel(render_capture_channel::emissive, gbuffer_emissive_, "Emissive");
     append_deferred_channel(render_capture_channel::motion_vectors, gbuffer_motion_, "Motion-vector");
     const auto generation = static_cast<std::uint32_t>(last_profile_.frame_index % 2u);
-    if (capture_channel_requested(readback.request, render_capture_channel::temporal_confidence))
+    const auto append_temporal_channel = [&](render_capture_channel channel, const graph_image& image)
     {
-        const auto& confidence = temporal_confidence_history_[generation];
+        if (!capture_channel_requested(readback.request, channel)) return;
         if (last_profile_.temporal.enabled)
-            append_image(render_capture_channel::temporal_confidence, confidence.format, confidence.width,
-                         confidence.height);
+            append_image(channel, image.format, image.width, image.height);
         else
-            readback.diagnostics.emplace_back("Temporal-confidence capture requires an executed temporal resolve");
-    }
+            readback.diagnostics.emplace_back("Temporal capture requires an executed temporal resolve");
+    };
+    append_temporal_channel(render_capture_channel::temporal_confidence, temporal_confidence_history_[generation]);
+    append_temporal_channel(render_capture_channel::temporal_color, temporal_color_history_[generation]);
+    append_temporal_channel(render_capture_channel::temporal_moments, temporal_moments_history_[generation]);
     const std::array unsupported_lighting_channels{
         render_capture_channel::indirect_diffuse, render_capture_channel::reflections,
         render_capture_channel::trace_source, render_capture_channel::mesh_distance_field};
@@ -1801,6 +1812,16 @@ void vulkan_render_backend::record_frame_capture(VkCommandBuffer command_buffer)
                 transition_graph_image(command_buffer, temporal_confidence_history_[generation],
                                        VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
                 source = temporal_confidence_history_[generation].image;
+                break;
+            case render_capture_channel::temporal_color:
+                transition_graph_image(command_buffer, temporal_color_history_[generation],
+                                       VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+                source = temporal_color_history_[generation].image;
+                break;
+            case render_capture_channel::temporal_moments:
+                transition_graph_image(command_buffer, temporal_moments_history_[generation],
+                                       VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+                source = temporal_moments_history_[generation].image;
                 break;
             case render_capture_channel::indirect_diffuse:
             case render_capture_channel::reflections:

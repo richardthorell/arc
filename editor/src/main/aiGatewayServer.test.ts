@@ -1,7 +1,14 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { gunzipSync } from 'node:zlib';
+
+vi.mock('electron', () => ({
+  nativeImage: {
+    createFromBitmap: (bitmap: Buffer) => ({ toPNG: () => Buffer.from(bitmap) }),
+  },
+}));
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { z } from 'zod';
@@ -70,6 +77,65 @@ describe('AiGatewayServer security adapters', () => {
       });
       const saveBody = (await save.json()) as { error?: { message?: string } };
       expect(saveBody.error?.message).toMatch(/Unsupported agent harness method/);
+    } finally {
+      await server.stop();
+    }
+  });
+
+  it('exports float32 HDR bytes unchanged and converts only the preview', async () => {
+    const directory = mkdtempSync(path.join(os.tmpdir(), 'arc-ai-gateway-'));
+    temporaryDirectories.push(directory);
+    const raw = Buffer.from(new Float32Array([1e9, 0.25, 0.125, 1]).buffer);
+    const core = new EditorAgentHarness(new ServerHost());
+    core.registerOperation({
+      id: 'test.hdr',
+      version: 1,
+      domain: 'test',
+      description: 'HDR artifact fixture',
+      permissions: ['editor.read'],
+      requiredCapabilities: [],
+      effects: { reads: ['viewport'], writes: [] },
+      concurrency: 'independent-read',
+      cache: 'revision',
+      transaction: 'none',
+      references: [],
+      creates: [],
+      input: z.object({}).strict(),
+      output: z.unknown(),
+      execute: () => ({
+        images: [{ channel: 'sceneColor', format: 'rgba32f', width: 1, height: 1, data: raw.toString('base64') }],
+      }),
+    });
+    const server = new AiGatewayServer(core, { appDataPath: directory });
+    await server.start();
+    const headers = {
+      authorization: `Bearer ${server.token}`,
+      'content-type': 'application/json',
+      'x-arc-client-id': 'hdr-test',
+    };
+    try {
+      const response = await fetch(`${server.status().endpoint}/api/v1/operations/test.hdr`, {
+        method: 'POST',
+        headers,
+        body: '{}',
+      });
+      const result = (await response.json()) as {
+        result: {
+          images: Array<{
+            format: string;
+            artifact: { url: string };
+            rawArtifact: { url: string; elementType: string; byteLength: number };
+          }>;
+        };
+      };
+      const image = result.result.images[0];
+      expect(image.format).toBe('rgba32f');
+      expect(image.rawArtifact).toMatchObject({ elementType: 'float32x4-le', byteLength: 16 });
+      const archived = Buffer.from(await (await fetch(image.rawArtifact.url, { headers })).arrayBuffer());
+      expect(gunzipSync(archived)).toEqual(raw);
+      const preview = Buffer.from(await (await fetch(image.artifact.url, { headers })).arrayBuffer());
+      // The native-image test adapter returns its input BGRA bitmap.
+      expect(preview).toEqual(Buffer.from([32, 64, 255, 255]));
     } finally {
       await server.stop();
     }

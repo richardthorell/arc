@@ -26,8 +26,12 @@ vec3 arc_aces_fitted(vec3 scene_linear)
         -0.53108,  1.10813, -0.07276,
         -0.07367, -0.00605,  1.07602);
     vec3 color = input_transform * max(scene_linear, vec3(0.0));
-    vec3 numerator = color * (color + 0.0245786) - 0.000090537;
-    vec3 denominator = color * (0.983729 * color + 0.4329510) + 0.238081;
+    vec3 inverse_scale = 1.0 / max(color, vec3(1.0));
+    vec3 scaled = color * inverse_scale;
+    vec3 numerator = scaled * (scaled + 0.0245786 * inverse_scale) -
+                     0.000090537 * inverse_scale * inverse_scale;
+    vec3 denominator = scaled * (0.983729 * scaled + 0.4329510 * inverse_scale) +
+                       0.238081 * inverse_scale * inverse_scale;
     return clamp(output_transform * (numerator / denominator), 0.0, 1.0);
 }
 

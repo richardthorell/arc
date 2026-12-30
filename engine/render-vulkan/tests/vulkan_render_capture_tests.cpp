@@ -50,7 +50,7 @@ struct capture_fixture
     }
 
     explicit capture_fixture(bool gpu_driven = false, anti_aliasing_method aa = anti_aliasing_method::taa,
-                             render_quality_tier quality = render_quality_tier::medium)
+                             render_quality_tier quality = render_quality_tier::medium, bool half_precision = false)
         : service(renderer_config{.quality = quality,
                                   .path = render_path::deferred,
                                   .anti_aliasing = aa,
@@ -61,6 +61,7 @@ struct capture_fixture
         REQUIRE(window != nullptr);
         vulkan::vulkan_backend_config config;
         config.enable_validation = true;
+        config.force_half_precision_hdr = half_precision;
         config.instance_extensions = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME};
         config.create_surface = create_surface;
         config.surface_user_data = window;
@@ -154,7 +155,13 @@ struct capture_fixture
             {
                 REQUIRE(result.succeeded);
                 REQUIRE(result.images.size() == channels.size());
-                REQUIRE(result.diagnostics.empty());
+                if (service.backend()->capabilities().full_range_hdr)
+                    REQUIRE(result.diagnostics.empty());
+                else
+                {
+                    REQUIRE(result.diagnostics.size() == 1);
+                    REQUIRE(result.diagnostics[0].find("Full-range HDR unavailable") != std::string::npos);
+                }
                 REQUIRE(result.builtin_shader_bundle.size() == 64);
                 REQUIRE(result.profile.frame_index == result.frame_index);
                 REQUIRE(result.exposure_valid);
@@ -184,6 +191,24 @@ float half(const std::byte* bytes)
     float value = exponent ? std::ldexp(1.0f + (bits & 1023u) / 1024.0f, static_cast<int>(exponent) - 15)
                            : std::ldexp(static_cast<float>(bits & 1023u), -24);
     return (bits & 32768u) ? -value : value;
+}
+
+arc::math::vector3f hdr_pixel(const render_frame_capture_result& capture, std::size_t pixel,
+                              render_capture_channel requested = render_capture_channel::scene_color)
+{
+    const auto& image = channel(capture, requested);
+    REQUIRE(pixel < static_cast<std::size_t>(image.width) * image.height);
+    if (image.format == render_capture_format::rgba32_float)
+    {
+        std::array<float, 4> rgba;
+        std::memcpy(rgba.data(), image.data.data() + pixel * sizeof(rgba), sizeof(rgba));
+        for (const float component : rgba)
+            REQUIRE(std::isfinite(component));
+        return {rgba[0], rgba[1], rgba[2]};
+    }
+    REQUIRE(image.format == render_capture_format::rgba16_float);
+    return {half(image.data.data() + pixel * 8), half(image.data.data() + pixel * 8 + 2),
+            half(image.data.data() + pixel * 8 + 4)};
 }
 
 std::vector<std::size_t> object_pixels(const render_frame_capture_result& capture)
@@ -290,12 +315,13 @@ std::vector<float> area_pixels(capture_fixture& fixture, bool compiled_forward, 
     CHECK(captured.profile.compiled_gbuffer_draws == 0u);
     const auto& hdr = channel(captured, render_capture_channel::scene_color);
     std::vector<float> result;
-    for (std::size_t index = 0; index < hdr.data.size(); index += 8)
+    for (std::size_t index = 0; index < static_cast<std::size_t>(hdr.width) * hdr.height; ++index)
     {
-        const float red = half(hdr.data.data() + index);
+        const auto rgb = hdr_pixel(captured, index);
+        const float red = rgb[0];
         CHECK(red >= 0.0f);
-        CHECK(half(hdr.data.data() + index + 2) == Catch::Approx(red).margin(0.002f));
-        CHECK(half(hdr.data.data() + index + 4) == Catch::Approx(red).margin(0.002f));
+        CHECK(rgb[1] == Catch::Approx(red).margin(0.002f));
+        CHECK(rgb[2] == Catch::Approx(red).margin(0.002f));
         result.push_back(red);
     }
     return result;
@@ -314,8 +340,8 @@ TEST_CASE("Vulkan captures reset temporal history on first frame resize cut and 
         CHECK(std::all_of(confidence.data.begin(), confidence.data.end(),
                           [](auto value) { return value == std::byte{}; }));
         const auto& hdr = channel(result, render_capture_channel::scene_color);
-        for (std::size_t i = 0; i < hdr.data.size(); i += 2)
-            (void)half(hdr.data.data() + i);
+        for (std::size_t i = 0; i < static_cast<std::size_t>(hdr.width) * hdr.height; ++i)
+            (void)hdr_pixel(result, i);
     };
     check_reset(fixture.capture());
     CHECK(fixture.capture().profile.temporal.history_valid);
@@ -839,12 +865,11 @@ TEST_CASE("Vulkan Type C IES orientation and modulation match both lighting path
             colored.pixels = {std::byte{128}, std::byte{64}, std::byte{0}, std::byte{255}};
             fixture.world.spot_lights[0].cookie_texture = fixture.service.create_texture(std::move(colored));
             const auto combined = fixture.capture(0.0f, true);
-            const auto& hdr = channel(combined, render_capture_channel::scene_color);
+            const auto rgb = hdr_pixel(combined, center);
             // The cookie is sRGB, while IES and accumulated light are linear.
-            CHECK(half(hdr.data.data() + center * 8) / spot_shaped[center] == Catch::Approx(0.21586f).margin(0.004f));
-            CHECK(half(hdr.data.data() + center * 8 + 2) / spot_shaped[center] ==
-                  Catch::Approx(0.05127f).margin(0.003f));
-            CHECK(half(hdr.data.data() + center * 8 + 4) == 0.0f);
+            CHECK(rgb[0] / spot_shaped[center] == Catch::Approx(0.21586f).margin(0.004f));
+            CHECK(rgb[1] / spot_shaped[center] == Catch::Approx(0.05127f).margin(0.003f));
+            CHECK(rgb[2] == 0.0f);
             CHECK(combined.profile.light_shaping.cookies == 1u);
             CHECK(combined.profile.light_shaping.ies_profiles == 1u);
             CHECK(combined.profile.light_shaping.resident_layers == 2u);
@@ -857,15 +882,6 @@ render_frame_capture_result calibration_capture(capture_fixture& fixture, bool e
     std::vector channels{render_capture_channel::scene_color, render_capture_channel::output_color};
     if (emissive_channel) channels.push_back(render_capture_channel::emissive);
     return fixture.capture(0.0f, false, std::move(channels));
-}
-
-arc::math::vector3f hdr_pixel(const render_frame_capture_result& capture, std::size_t pixel,
-                              render_capture_channel requested = render_capture_channel::scene_color)
-{
-    const auto& image = channel(capture, requested);
-    REQUIRE(image.format == render_capture_format::rgba16_float);
-    return {half(image.data.data() + pixel * 8), half(image.data.data() + pixel * 8 + 2),
-            half(image.data.data() + pixel * 8 + 4)};
 }
 
 float luminance(arc::math::vector3f rgb)
@@ -898,7 +914,7 @@ void report_calibration(const char* name, const render_frame_capture_result& cap
     const auto& hdr = channel(capture, render_capture_channel::scene_color);
     double mean = 0.0;
     float peak = 0.0f;
-    for (std::size_t pixel = 0; pixel < hdr.data.size() / 8; ++pixel)
+    for (std::size_t pixel = 0; pixel < static_cast<std::size_t>(hdr.width) * hdr.height; ++pixel)
     {
         const float value = luminance(hdr_pixel(capture, pixel));
         REQUIRE(value >= 0.0f);
@@ -953,12 +969,16 @@ TEST_CASE("Vulkan HDR backgrounds meter in nits and apply exposure and output ex
         capture_fixture fixture(false, anti_aliasing_method::disabled, quality);
         constant_background(fixture, 1.0f);
         fixture.world.camera.exposure.mode = exposure_mode::automatic;
+        fixture.world.camera.exposure.maximum_ev100 = 40.0f;
+        fixture.world.camera.exposure.minimum_ev100 = -20.0f;
+        REQUIRE(fixture.service.backend()->capabilities().full_range_hdr);
         // Defaults intentionally leave celestial bodies enabled; they must not contaminate authored backgrounds.
         fixture.world.environment.clouds.enabled = true;
         fixture.world.environment.clouds.cumulus = {.enabled = true, .coverage = 1.0f, .density = 1.0f};
         fixture.world.environment.atmosphere.exposure = 7.0f;
         for (const bool hdri : {false, true})
-            for (const float value : {0.001f, 0.125f, 1.0f, 100.0f, 1000.0f, 60000.0f})
+            for (const float value :
+                 {0.000001f, 0.001f, 0.125f, 1.0f, 100.0f, 1000.0f, 60000.0f, 1000000.0f, 1000000000.0f})
             {
                 CAPTURE(hdri, value, quality);
                 auto& environment = fixture.world.environment;
@@ -1172,5 +1192,160 @@ TEST_CASE("Vulkan day and night calibration audit records sky and follow sky rec
         }
     }
 }
+
+TEST_CASE("Vulkan full range radiance survives material paths and transparent blending",
+          "[gpu][capture][calibration][hdr]")
+{
+    for (unsigned path = 0; path < 5; ++path)
+    {
+        const bool gpu = path == 4;
+        const bool compiled = path == 1 || path == 2 || path == 3;
+        const bool forward = path == 2 || path == 3;
+        const bool transparent = path == 3;
+        capture_fixture fixture(gpu, anti_aliasing_method::disabled);
+        REQUIRE(fixture.service.backend()->capabilities().full_range_hdr);
+        area_receiver(fixture);
+        fixture.world.area_lights.clear();
+        fixture.world.environment.sky_visible = true;
+        fixture.world.environment.source = sky_source_mode::solid_color;
+        fixture.world.environment.solid_color = {100000.0f, 100000.0f, 100000.0f};
+        fixture.world.camera.exposure.manual_ev100 = 25.0f;
+        fixture.world.camera.exposure.maximum_ev100 = 40.0f;
+        for (const float value : {60000.0f, 1000000.0f, 1000000000.0f})
+        {
+            CAPTURE(path, value);
+            material_descriptor emitter;
+            emitter.base_color = {0.0f, 0.0f, 0.0f, transparent ? 0.25f : 1.0f};
+            emitter.emissive_factor = {value, value, value};
+            if (transparent) emitter.alpha_mode = material_alpha_mode::blend;
+            if (forward)
+            {
+                emitter.render_path = material_render_path::clustered_forward;
+                emitter.deferred_compatible = false;
+            }
+            if (compiled)
+                emitter = compile_capture_material(
+                    emitter,
+                    "ArcSurfaceData arc_evaluate_material(ArcSurfaceInput input) { "
+                    "ArcSurfaceData s = arcDefaultSurface(input.normalWS); s.baseColor = float3(0.0); "
+                    "s.opacity = " +
+                        std::string(transparent ? "0.25" : "1.0") + "; s.emissiveRadiance = float3(" +
+                        std::to_string(value) + "); return s; }",
+                    forward ? material_pass::forward : material_pass::gbuffer);
+            fixture.world.items[0].transparent = transparent;
+            fixture.world.items[0].material = fixture.service.create_material(emitter);
+            const auto result = calibration_capture(fixture, !forward);
+            REQUIRE(channel(result, render_capture_channel::scene_color).format == render_capture_format::rgba32_float);
+            CHECK(result.profile.compiled_gbuffer_draws == (path == 1 ? 1u : 0u));
+            CHECK(result.profile.compiled_forward_draws == (forward ? 1u : 0u));
+            if (gpu)
+            {
+                REQUIRE(result.profile.gpu_scene.enabled);
+                REQUIRE(result.profile.gpu_scene.binding_model == gpu_resource_binding_model::bindless);
+                REQUIRE(result.profile.gpu_scene.fallback_reason.empty());
+            }
+            const float expected = transparent ? value * 0.25f + 100000.0f * 0.75f : value;
+            const auto rgb = hdr_pixel(result, 2080);
+            for (unsigned component = 0; component < 3; ++component)
+                CHECK(rgb[component] == Catch::Approx(expected).epsilon(0.0001f));
+            if (!forward)
+                CHECK(hdr_pixel(result, 2080, render_capture_channel::emissive)[0] ==
+                      Catch::Approx(value).epsilon(0.0001f));
+            check_neutral_output(result, 2080, expected);
+        }
+    }
+}
+
+TEST_CASE("Vulkan temporal radiance and log moments remain finite across bright and dim resets",
+          "[gpu][capture][calibration][hdr]")
+{
+    capture_fixture fixture;
+    REQUIRE(fixture.service.backend()->capabilities().full_range_hdr);
+    area_receiver(fixture);
+    fixture.world.area_lights.clear();
+    fixture.world.camera.exposure.minimum_ev100 = -20.0f;
+    fixture.world.camera.exposure.maximum_ev100 = 40.0f;
+    for (const float value : {1000000000.0f, 1000.0f, 0.001f})
+    {
+        CAPTURE(value);
+        material_descriptor emitter;
+        emitter.base_color = {0.0f, 0.0f, 0.0f, 1.0f};
+        emitter.emissive_factor = {value, value, value};
+        fixture.world.items[0].material = fixture.service.create_material(emitter);
+        fixture.world.camera.exposure.manual_ev100 = std::log2(value * 8.0f);
+        ++fixture.world.world_epoch;
+        for (unsigned frame = 0; frame < 3; ++frame)
+        {
+            const auto result =
+                fixture.capture(0.0f, false,
+                                {render_capture_channel::scene_color, render_capture_channel::output_color,
+                                 render_capture_channel::temporal_color, render_capture_channel::temporal_moments,
+                                 render_capture_channel::temporal_confidence});
+            CHECK(result.profile.temporal.history_valid == (frame != 0));
+            const auto& moments = channel(result, render_capture_channel::temporal_moments);
+            REQUIRE(moments.format == render_capture_format::rg16_float);
+            const float log_luminance = std::log2(1.0f + value);
+            CHECK(half(moments.data.data() + 2080 * 4) == Catch::Approx(log_luminance).epsilon(0.002f));
+            CHECK(half(moments.data.data() + 2080 * 4 + 2) ==
+                  Catch::Approx(log_luminance * log_luminance).epsilon(0.002f).margin(0.0000001f));
+            for (std::size_t pixel = 0; pixel < static_cast<std::size_t>(moments.width) * moments.height; ++pixel)
+            {
+                (void)half(moments.data.data() + pixel * 4);
+                (void)half(moments.data.data() + pixel * 4 + 2);
+                const auto rgb = hdr_pixel(result, pixel, render_capture_channel::temporal_color);
+                CHECK(rgb[0] == Catch::Approx(value).epsilon(0.0001f));
+            }
+            check_neutral_output(result, 2080, value);
+        }
+    }
+    // Exposure changes do not rescale raw temporal history, and the ACES curve
+    // must saturate finite extreme highlights without inf/inf producing black.
+    material_descriptor extreme;
+    extreme.base_color = {0.0f, 0.0f, 0.0f, 1.0f};
+    extreme.emissive_factor = {1.0e20f, 1.0e20f, 1.0e20f};
+    fixture.world.items[0].material = fixture.service.create_material(extreme);
+    fixture.world.camera.exposure.manual_ev100 = 0.0f;
+    const auto result = fixture.capture(0.0f, false,
+                                        {render_capture_channel::scene_color, render_capture_channel::output_color,
+                                         render_capture_channel::temporal_color});
+    CHECK(hdr_pixel(result, 2080, render_capture_channel::temporal_color)[0] == Catch::Approx(1.0e20f));
+    const auto& output = channel(result, render_capture_channel::output_color);
+    for (unsigned component = 0; component < 3; ++component)
+        CHECK(std::to_integer<unsigned>(output.data[2080 * 4 + component]) >= 254u);
+}
+
+TEST_CASE("Vulkan half precision compatibility retains finite temporal moments and reports its range",
+          "[gpu][capture][calibration][hdr]")
+{
+    capture_fixture fixture(false, anti_aliasing_method::taa, render_quality_tier::low, true);
+    REQUIRE_FALSE(fixture.service.backend()->capabilities().full_range_hdr);
+    REQUIRE_FALSE(fixture.service.resolved_config().features.full_range_hdr);
+    REQUIRE(std::any_of(fixture.service.resolved_config().fallback_reasons.begin(),
+                        fixture.service.resolved_config().fallback_reasons.end(),
+                        [](const auto& reason) { return reason.find("65504") != std::string::npos; }));
+    area_receiver(fixture);
+    fixture.world.area_lights.clear();
+    fixture.world.camera.exposure.manual_ev100 = 15.0f;
+    material_descriptor emitter;
+    emitter.base_color = {0.0f, 0.0f, 0.0f, 1.0f};
+    emitter.emissive_factor = {60000.0f, 60000.0f, 60000.0f};
+    fixture.world.items[0].material = fixture.service.create_material(emitter);
+    for (unsigned frame = 0; frame < 2; ++frame)
+    {
+        const auto result =
+            fixture.capture(0.0f, false,
+                            {render_capture_channel::scene_color, render_capture_channel::output_color,
+                             render_capture_channel::temporal_color, render_capture_channel::temporal_moments});
+        CHECK(channel(result, render_capture_channel::scene_color).format == render_capture_format::rgba16_float);
+        CHECK(channel(result, render_capture_channel::temporal_color).format == render_capture_format::rgba16_float);
+        CHECK(hdr_pixel(result, 2080, render_capture_channel::temporal_color)[0] ==
+              Catch::Approx(60000.0f).epsilon(0.001f));
+        const auto& moments = channel(result, render_capture_channel::temporal_moments);
+        CHECK(half(moments.data.data() + 2080 * 4 + 2) ==
+              Catch::Approx(std::pow(std::log2(60001.0f), 2.0f)).epsilon(0.002f));
+        check_neutral_output(result, 2080, 60000.0f);
+    }
+}
+
 #endif
 #endif

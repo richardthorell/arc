@@ -232,7 +232,9 @@ TEST_CASE("arc host protocol serializes command and query envelopes")
                                                                .scene_color = true,
                                                                .base_color = true,
                                                                .material_properties = true,
-                                                               .emissive = true}},
+                                                               .emissive = true,
+                                                               .temporal_color = true,
+                                                               .temporal_moments = true}},
         {.request_id = 25,
          .payload = arc::editor::host_autosave_scene_command{.path = "Saved/Recovery/protocol.arcscene"}},
         {.request_id = 27,
@@ -299,6 +301,12 @@ TEST_CASE("arc host protocol serializes command and query envelopes")
             const auto& release = std::get<arc::editor::host_viewport_frame_released_command>(parsed.payload);
             REQUIRE(release.generation == 4);
             REQUIRE(release.consumer_handle == "0x1234");
+        }
+        if (command.request_id == 24)
+        {
+            const auto& capture = std::get<arc::editor::host_viewport_capture_command>(parsed.payload);
+            REQUIRE(capture.temporal_color);
+            REQUIRE(capture.temporal_moments);
         }
         if (command.request_id == 30)
         {

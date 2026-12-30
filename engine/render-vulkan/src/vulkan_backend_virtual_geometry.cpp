@@ -711,8 +711,11 @@ bool vulkan_render_backend::ensure_virtual_geometry_material_resources()
     }
     if (virtual_geometry_material_pipeline_ == VK_NULL_HANDLE)
     {
-        const auto shader = create_shader_module(builtin::virtual_geometry_material_resolve_comp_spv,
-                                                 std::size(builtin::virtual_geometry_material_resolve_comp_spv));
+        const auto shader = create_shader_module(
+            (capabilities_.full_range_hdr ? builtin::virtual_geometry_material_resolve_full_hdr_comp_spv
+                                          : builtin::virtual_geometry_material_resolve_comp_spv),
+            (capabilities_.full_range_hdr ? std::size(builtin::virtual_geometry_material_resolve_full_hdr_comp_spv)
+                                          : std::size(builtin::virtual_geometry_material_resolve_comp_spv)));
         if (shader == VK_NULL_HANDLE) return false;
         VkComputePipelineCreateInfo pipeline{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
         pipeline.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};

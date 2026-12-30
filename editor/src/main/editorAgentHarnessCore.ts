@@ -863,6 +863,8 @@ export class EditorAgentHarness {
         traceSource: params.traceSource === true,
         distanceField: params.distanceField === true,
         temporalConfidence: params.temporalConfidence === true,
+        temporalColor: params.temporalColor === true,
+        temporalMoments: params.temporalMoments === true,
         motionVectors: params.motionVectors === true,
       }),
     );
@@ -1408,6 +1410,17 @@ export class EditorAgentHarness {
       if (offset + 8 > data.length) return null;
       return [0, 2, 4, 6].map((component) => this.halfToFloat(data.readUInt16LE(offset + component)));
     }
+    if (format === 'rgba32f') {
+      const offset = index * 16;
+      if (offset + 16 > data.length) return null;
+      return [0, 4, 8, 12].map((component) => data.readFloatLE(offset + component));
+    }
+    if (format === 'rg16f') {
+      const offset = index * 4;
+      if (offset + 4 > data.length) return null;
+      return [0, 2].map((component) => this.halfToFloat(data.readUInt16LE(offset + component)));
+    }
+    if (format === 'r8') return index < data.length ? [data[index] / 255] : null;
     if (format === 'r32f') {
       const offset = index * 4;
       return offset + 4 <= data.length ? [data.readFloatLE(offset)] : null;

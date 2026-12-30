@@ -275,7 +275,8 @@ enum class render_format : std::uint8_t
     r32_float,
     d24_unorm_s8_uint,
     d16_unorm,
-    d32_float
+    d32_float,
+    rgba32_float
 };
 
 /** @brief Which generation of a persistent history resource a pass accesses. */

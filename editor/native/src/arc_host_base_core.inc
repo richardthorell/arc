@@ -6201,6 +6201,10 @@ host_response arc_host::execute(const host_command_envelope& command)
                     request.channels.push_back(render::render_capture_channel::mesh_distance_field);
                 if (payload.motion_vectors)
                     request.channels.push_back(render::render_capture_channel::motion_vectors);
+                if (payload.temporal_color)
+                    request.channels.push_back(render::render_capture_channel::temporal_color);
+                if (payload.temporal_moments)
+                    request.channels.push_back(render::render_capture_channel::temporal_moments);
                 if (payload.temporal_confidence)
                     request.channels.push_back(render::render_capture_channel::temporal_confidence);
                 state_->renderer->request_frame_capture(std::move(request));
@@ -6974,6 +6978,10 @@ host_response arc_host::query(const host_query_envelope& query) const
                             return "motionVectors";
                         case render::render_capture_channel::temporal_confidence:
                             return "temporalConfidence";
+                        case render::render_capture_channel::temporal_color:
+                            return "temporalColor";
+                        case render::render_capture_channel::temporal_moments:
+                            return "temporalMoments";
                     }
                     return "unknown";
                 };
@@ -6987,6 +6995,8 @@ host_response arc_host::query(const host_query_envelope& query) const
                             return "bgra8";
                         case render::render_capture_format::rgba16_float:
                             return "rgba16f";
+                        case render::render_capture_format::rgba32_float:
+                            return "rgba32f";
                         case render::render_capture_format::r32_float:
                             return "r32f";
                         case render::render_capture_format::rg16_float:

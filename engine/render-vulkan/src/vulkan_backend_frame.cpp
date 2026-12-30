@@ -203,7 +203,7 @@ bool vulkan_render_backend::ensure_deferred_targets(std::uint32_t width, std::ui
                                        VK_IMAGE_ASPECT_COLOR_BIT) &&
                     ensure_graph_image(gbuffer_material_, width, height, VK_FORMAT_R16G16B16A16_SFLOAT, gbuffer_usage,
                                        VK_IMAGE_ASPECT_COLOR_BIT) &&
-                    ensure_graph_image(gbuffer_emissive_, width, height, VK_FORMAT_R16G16B16A16_SFLOAT, gbuffer_usage,
+                    ensure_graph_image(gbuffer_emissive_, width, height, scene_color_format_, gbuffer_usage,
                                        VK_IMAGE_ASPECT_COLOR_BIT) &&
                     ensure_graph_image(gbuffer_motion_, width, height, VK_FORMAT_R16G16_SFLOAT, gbuffer_usage,
                                        VK_IMAGE_ASPECT_COLOR_BIT) &&
@@ -552,10 +552,18 @@ bool vulkan_render_backend::ensure_temporal_pipelines()
            create_temporal_pipeline(builtin::temporal_masks_comp_spv, std::size(builtin::temporal_masks_comp_spv),
                                     temporal_mask_descriptor_layout_, sizeof(temporal_mask_push_constants),
                                     temporal_mask_pipeline_layout_, temporal_mask_pipeline_) &&
-           create_temporal_pipeline(builtin::temporal_resolve_comp_spv, std::size(builtin::temporal_resolve_comp_spv),
+           create_temporal_pipeline((capabilities_.full_range_hdr ? builtin::temporal_resolve_full_hdr_comp_spv
+                                                                  : builtin::temporal_resolve_comp_spv),
+                                    (capabilities_.full_range_hdr
+                                         ? std::size(builtin::temporal_resolve_full_hdr_comp_spv)
+                                         : std::size(builtin::temporal_resolve_comp_spv)),
                                     temporal_resolve_descriptor_layout_, sizeof(temporal_resolve_push_constants),
                                     temporal_resolve_pipeline_layout_, temporal_resolve_pipeline_) &&
-           create_temporal_pipeline(builtin::spatial_sharpen_comp_spv, std::size(builtin::spatial_sharpen_comp_spv),
+           create_temporal_pipeline((capabilities_.full_range_hdr ? builtin::spatial_sharpen_full_hdr_comp_spv
+                                                                  : builtin::spatial_sharpen_comp_spv),
+                                    (capabilities_.full_range_hdr
+                                         ? std::size(builtin::spatial_sharpen_full_hdr_comp_spv)
+                                         : std::size(builtin::spatial_sharpen_comp_spv)),
                                     temporal_sharpen_descriptor_layout_, sizeof(sharpen_push_constants),
                                     temporal_sharpen_pipeline_layout_, temporal_sharpen_pipeline_);
 }
@@ -599,16 +607,16 @@ bool vulkan_render_backend::ensure_temporal_resources(std::uint32_t input_width,
                                 VK_IMAGE_ASPECT_COLOR_BIT) ||
             !ensure_graph_image(temporal_disocclusion_[generation], input_width, input_height, VK_FORMAT_R8_UNORM,
                                 usage, VK_IMAGE_ASPECT_COLOR_BIT) ||
-            !ensure_graph_image(temporal_color_history_[generation], output_width, output_height,
-                                VK_FORMAT_R16G16B16A16_SFLOAT, usage, VK_IMAGE_ASPECT_COLOR_BIT) ||
+            !ensure_graph_image(temporal_color_history_[generation], output_width, output_height, scene_color_format_,
+                                usage, VK_IMAGE_ASPECT_COLOR_BIT) ||
             !ensure_graph_image(temporal_depth_history_[generation], output_width, output_height, VK_FORMAT_R32_SFLOAT,
                                 usage, VK_IMAGE_ASPECT_COLOR_BIT) ||
             !ensure_graph_image(temporal_moments_history_[generation], output_width, output_height,
                                 VK_FORMAT_R16G16_SFLOAT, usage, VK_IMAGE_ASPECT_COLOR_BIT) ||
             !ensure_graph_image(temporal_confidence_history_[generation], output_width, output_height,
                                 VK_FORMAT_R8_UNORM, usage, VK_IMAGE_ASPECT_COLOR_BIT) ||
-            !ensure_graph_image(temporal_sharpened_[generation], output_width, output_height,
-                                VK_FORMAT_R16G16B16A16_SFLOAT, usage, VK_IMAGE_ASPECT_COLOR_BIT))
+            !ensure_graph_image(temporal_sharpened_[generation], output_width, output_height, scene_color_format_,
+                                usage, VK_IMAGE_ASPECT_COLOR_BIT))
             return false;
     }
     const std::array pool_sizes{VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 30},

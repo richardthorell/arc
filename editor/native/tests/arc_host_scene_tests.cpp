@@ -581,10 +581,12 @@ TEST_CASE("viewport captures remain asynchronous and map ObjectIDs to persistent
                                                                      .scene_color = true,
                                                                      .base_color = true,
                                                                      .material_properties = true,
-                                                                     .emissive = true})
+                                                                     .emissive = true,
+                                                                     .temporal_color = true,
+                                                                     .temporal_moments = true})
                 .succeeded);
     REQUIRE(backend_ptr->capture_request.capture_id == 77);
-    REQUIRE(backend_ptr->capture_request.channels.size() == 6);
+    REQUIRE(backend_ptr->capture_request.channels.size() == 8);
     REQUIRE(std::find(backend_ptr->capture_request.channels.begin(), backend_ptr->capture_request.channels.end(),
                       arc::render::render_capture_channel::scene_color) != backend_ptr->capture_request.channels.end());
 
@@ -623,6 +625,11 @@ TEST_CASE("viewport captures remain asynchronous and map ObjectIDs to persistent
                     .data = {std::byte{255}, std::byte{0}, std::byte{0}, std::byte{255}}}},
         .objects = {
             {.encoded_id = selected.entity.index + 1u, .object = {selected.entity.index, selected.entity.generation}}}};
+    backend_ptr->capture_result.images.push_back({.channel = arc::render::render_capture_channel::scene_color,
+                                                  .format = arc::render::render_capture_format::rgba32_float,
+                                                  .width = 1,
+                                                  .height = 1,
+                                                  .data = std::vector<std::byte>(16)});
     const auto completed = host->query(query);
     REQUIRE(completed.succeeded);
     REQUIRE(completed.payload_json.find("\"pending\":false") != std::string::npos);
@@ -630,6 +637,7 @@ TEST_CASE("viewport captures remain asynchronous and map ObjectIDs to persistent
     REQUIRE(completed.payload_json.find("\"data\":\"/wAA/w==\"") != std::string::npos);
     REQUIRE(completed.payload_json.find("\"position\":[1.000000,2.000000,3.000000]") != std::string::npos);
     REQUIRE(completed.payload_json.find("\"outputExtent\":[1280,720]") != std::string::npos);
+    REQUIRE(nlohmann::json::parse(completed.payload_json).at("images").at(1).at("format") == "rgba32f");
     const auto exposure = nlohmann::json::parse(completed.payload_json).at("exposure");
     REQUIRE(exposure.at("mode") == "manual");
     REQUIRE(exposure.at("metering") == "centerWeighted");

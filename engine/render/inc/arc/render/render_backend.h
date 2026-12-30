@@ -420,6 +420,8 @@ struct render_capabilities
     bool bindless_geometry_tables{};
     /** @brief Backend can build and sample a cross-frame hierarchical depth buffer. */
     bool hzb_occlusion{};
+    /** @brief Scene radiance, emission and temporal color support full float32 range. */
+    bool full_range_hdr{};
     /** @brief Backend can execute ARC's temporal resolve pipeline. */
     bool temporal_resolve{};
     /** @brief Backend can resolve lower-resolution input into an output-resolution temporal history. */
@@ -482,6 +484,7 @@ struct render_capabilities
  */
 struct render_feature_set
 {
+    bool full_range_hdr{};
     bool dynamic_rendering{};
     bool synchronization2{};
     bool timeline_semaphores{};
@@ -1342,7 +1345,9 @@ enum class render_capture_channel : std::uint8_t
     trace_source,
     mesh_distance_field,
     temporal_confidence,
-    motion_vectors
+    motion_vectors,
+    temporal_color,
+    temporal_moments
 };
 
 enum class render_capture_format : std::uint8_t
@@ -1353,7 +1358,8 @@ enum class render_capture_format : std::uint8_t
     r32_float,
     r32_uint,
     rg16_float,
-    r8_unorm
+    r8_unorm,
+    rgba32_float
 };
 
 struct render_frame_capture_request

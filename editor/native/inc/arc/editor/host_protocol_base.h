@@ -1685,6 +1685,8 @@ struct host_viewport_capture_command
     bool trace_source{};
     bool distance_field{};
     bool temporal_confidence{};
+    bool temporal_color{};
+    bool temporal_moments{};
     bool motion_vectors{};
 };
 
