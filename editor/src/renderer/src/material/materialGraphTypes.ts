@@ -78,6 +78,8 @@ export type MaterialGraphParameter = {
   name: string;
   /** Optional graph/inspector section shared by related parameters. */
   group?: string;
+  /** Inspector help, preserved in authored JSON without affecting shader semantics. */
+  description?: string;
   /** Stable ordering within the parameter group. Lower values render first. */
   order?: number;
 };
@@ -790,7 +792,12 @@ export const createDefaultMaterialGraph = (): MaterialGraph => {
   const emissiveTexture = createMaterialNode('textureSample2D', [80, 1800]);
   emissiveTexture.parameter = { exposed: true, name: 'Emissive Texture' };
   const emissiveStrength = createMaterialNode('constant', [80, 1960], { value: 0 });
-  emissiveStrength.parameter = { exposed: true, name: 'Emissive Strength' };
+  emissiveStrength.parameter = {
+    exposed: true,
+    name: 'Emissive Strength',
+    description:
+      'Scene-linear emission scale: white color and texture at strength 1 emit 1 nit (cd/m²). Colored emission is luminance-weighted. Camera exposure affects visibility; compare 1, 100 and 1000 nits.',
+  };
   const emissiveColorMultiply = createMaterialNode('multiply', [400, 1720]);
   const emissiveStrengthMultiply = createMaterialNode('multiply', [600, 1720]);
   const output = createMaterialNode('output', [900, 760]);

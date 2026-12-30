@@ -7,8 +7,8 @@ layout(std430, set = 0, binding = 1) buffer exposure_buffer
     uint bins[256];
     float ev100;
     uint valid;
-    uint reserved0;
-    uint reserved1;
+    float metered_ev100;
+    uint metered_sample_weight;
 } exposure;
 
 layout(push_constant) uniform exposure_constants
@@ -25,7 +25,7 @@ void main()
         total += exposure.bins[index];
 
     float target_ev = constants.timing_mode.z;
-    if (constants.timing_mode.y > 0.5 && total > 0u)
+    if (total > 0u)
     {
         uint low_count = uint(float(total) * constants.log_range_percentiles.z);
         uint high_count = uint(float(total) * constants.log_range_percentiles.w);
@@ -58,10 +58,16 @@ void main()
             target_ev = log2(max(average_luminance * 100.0 / 12.5, 1.0e-6));
         }
     }
-    target_ev = clamp(target_ev, constants.limits_speeds.x, constants.limits_speeds.y);
+    exposure.metered_ev100 = target_ev;
+    exposure.metered_sample_weight = total;
+    bool automatic = constants.timing_mode.y > 0.5;
+    if (!automatic)
+        target_ev = constants.timing_mode.z;
+    target_ev = clamp(target_ev, min(constants.limits_speeds.x, constants.limits_speeds.y),
+        max(constants.limits_speeds.x, constants.limits_speeds.y));
 
     bool reset = exposure.valid == 0u || constants.timing_mode.w > 0.5;
-    if (reset)
+    if (reset || !automatic)
         exposure.ev100 = target_ev;
     else
     {

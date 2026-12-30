@@ -550,3 +550,22 @@ TEST_CASE("physical attenuation exposure and area light packing are stable")
     REQUIRE(lighting.area_lights[0].dimensions_shadow[3] ==
             Catch::Approx(static_cast<float>(arc::render::area_shadow_representation::unsupported_conventional)));
 }
+
+TEST_CASE("photometric exposure uses nit luminance and immediate bounded manual settings", "[calibration]")
+{
+    using namespace arc::render;
+    REQUIRE(ev100_from_luminance(0.125f) == Catch::Approx(0.0f));
+    REQUIRE(ev100_from_luminance(128.0f) == Catch::Approx(10.0f));
+    REQUIRE(ev100_from_luminance(1000.0f) - ev100_from_luminance(1.0f) == Catch::Approx(std::log2(1000.0f)));
+    REQUIRE(128.0f * exposure_multiplier(10.0f) == Catch::Approx(1.0f / 9.6f));
+    REQUIRE(exposure_multiplier(10.0f, 1.0f) == Catch::Approx(2.0f * exposure_multiplier(10.0f)));
+    REQUIRE(std::isfinite(ev100_from_luminance(0.0f)));
+    REQUIRE(std::isfinite(ev100_from_luminance(std::numeric_limits<float>::max())));
+    exposure_settings settings;
+    settings.mode = exposure_mode::manual;
+    settings.manual_ev100 = 14.0f;
+    settings.maximum_ev100 = 12.0f;
+    auto state = adapt_exposure({.ev100 = 2.0f, .valid = true}, settings, -5.0f, 0.0f);
+    REQUIRE(state.ev100 == 12.0f);
+    REQUIRE(state.multiplier == Catch::Approx(exposure_multiplier(12.0f)));
+}

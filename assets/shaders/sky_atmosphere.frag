@@ -140,6 +140,14 @@ void main()
     else
         sky = physical_sky(ray, toward_sun);
 
+    // An authored HDRI/constant background already contains its lighting.
+    // Procedural celestial bodies and clouds belong only to the analytic sky.
+    if (source != 0)
+    {
+        out_color = vec4(max(sky, vec3(0.0)) * max(constants.atmosphere.w, 0.0), 1.0);
+        return;
+    }
+
     float night = smoothstep(0.04, -0.14, toward_sun.y);
     if (night > 0.0 && star_density > 0.0)
     {

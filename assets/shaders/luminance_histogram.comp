@@ -15,6 +15,8 @@ layout(std430, set = 0, binding = 1) buffer exposure_buffer
 layout(push_constant) uniform histogram_constants
 {
     vec4 log_luminance_extent;
+    // x: center-weighted metering. Remaining lanes reserved.
+    vec4 metering;
 } constants;
 
 void main()
@@ -24,7 +26,11 @@ void main()
     if (pixel.x >= extent.x || pixel.y >= extent.y)
         return;
 
-    vec3 radiance = max(texelFetch(scene_color, ivec2(pixel), 0).rgb, vec3(0.0));
+    vec3 radiance = texelFetch(scene_color, ivec2(pixel), 0).rgb;
+    // Invalid HDR samples must not poison exposure for every subsequent frame.
+    if (any(isnan(radiance)) || any(isinf(radiance)))
+        return;
+    radiance = max(radiance, vec3(0.0));
     float luminance = dot(radiance, vec3(0.2126, 0.7152, 0.0722));
     float log_luminance = log2(max(luminance, 1.0e-6));
     float normalized = clamp(
@@ -32,5 +38,13 @@ void main()
         max(constants.log_luminance_extent.y - constants.log_luminance_extent.x, 1.0e-5),
         0.0,
         1.0);
-    atomicAdd(exposure.bins[uint(normalized * 255.0 + 0.5)], 1u);
+    uint weight = 1u;
+    if (constants.metering.x > 0.5)
+    {
+        vec2 centered = (vec2(pixel) + 0.5) / vec2(extent) * 2.0 - 1.0;
+        // Smooth radial preference, with nonzero peripheral contribution.
+        weight = 1u + uint(round(15.0 * exp(-4.0 * dot(centered, centered))));
+    }
+    // The resolve uses bin centers over 256 equal intervals.
+    atomicAdd(exposure.bins[min(uint(normalized * 256.0), 255u)], weight);
 }

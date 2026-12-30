@@ -294,6 +294,7 @@ struct output_transform_push_constants
 struct histogram_push_constants
 {
     float log_luminance_extent[4]{-12.0f, 16.0f, 1.0f, 1.0f};
+    float metering[4]{};
 };
 
 struct exposure_resolve_push_constants
@@ -946,6 +947,7 @@ private:
         render_capture_camera_state camera{};
         render_backend_frame_profile profile{};
         float presentation_delta_seconds{};
+        exposure_settings exposure_settings_used{};
         VkDeviceSize exposure_offset{};
         bool exposure_available{};
         std::vector<render_capture_image> images;

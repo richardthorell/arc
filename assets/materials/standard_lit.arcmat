@@ -312,6 +312,7 @@
         "parameter": {
           "exposed": true,
           "name": "Emissive Strength",
+          "description": "Scene-linear emission scale: white color and texture at strength 1 emit 1 nit (cd/m²). Colored emission is luminance-weighted. Camera exposure affects visibility; compare 1, 100 and 1000 nits.",
           "group": "emission",
           "order": 30
         }

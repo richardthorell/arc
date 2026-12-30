@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { materialEditorParameters } from './materialCompiler';
+import { materialAuthoringParameters } from './materialParameterAuthoring';
 import { materialFunctionCompatibleWithSlot } from './materialInstanceAuthoring';
 import { materialGraphFromAsset, type MaterialAssetJson, type MaterialFunctionAssetJson } from './materialGraphTypes';
 import { materialGraphOutputConnected } from './materialSettingsPresentation';
@@ -67,6 +68,9 @@ describe('core built-in material families', () => {
       max: 1,
     });
     expect(editorParameters.find((parameter) => parameter.name === 'Emissive Strength')?.range).toBeUndefined();
+    expect(
+      materialAuthoringParameters(graph).find((parameter) => parameter.name === 'Emissive Strength')?.description,
+    ).toContain('1 nit (cd/m²)');
     expect(materialGraphOutputConnected(graph, 'normal')).toBe(true);
     expect(materialGraphOutputConnected(graph, 'clearCoat')).toBe(true);
     expect(materialGraphOutputConnected(graph, 'clearCoatRoughness')).toBe(true);

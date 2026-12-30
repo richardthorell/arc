@@ -423,7 +423,7 @@ struct spot_shadow_cache_key
 [[nodiscard]] math::vector3f color_temperature_rgb(float kelvin) noexcept;
 
 /**
- * @brief Convert authored intensity into the renderer's unitless shading scale.
+ * @brief Convert authored intensity to the light type's photometric shading scale.
  */
 [[nodiscard]] float light_intensity_scale(light_intensity_unit unit, float intensity, float range = 1.0f) noexcept;
 
@@ -435,6 +435,9 @@ struct spot_shadow_cache_key
 
 /** @brief Convert EV100 into the multiplier applied to scene-linear radiance. */
 [[nodiscard]] float exposure_multiplier(float ev100, float compensation_ev = 0.0f) noexcept;
+
+/** @brief Reflected-light meter at ISO 100, K=12.5; luminance is cd/m2 (nits). */
+[[nodiscard]] float ev100_from_luminance(float luminance) noexcept;
 
 /** @brief Advance one exposure value toward a metered target without overshoot. */
 [[nodiscard]] exposure_state adapt_exposure(exposure_state current, const exposure_settings& settings,

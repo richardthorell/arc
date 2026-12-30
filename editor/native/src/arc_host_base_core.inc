@@ -7042,6 +7042,18 @@ host_response arc_host::query(const host_query_envelope& query) const
                     ",\"presentationDeltaSeconds\":" + std::to_string(capture.presentation_delta_seconds) +
                     ",\"exposureEV100\":" + std::to_string(capture.exposure_ev100) +
                     ",\"exposureValid\":" + std::string(capture.exposure_valid ? "true" : "false") +
+                    ",\"exposure\":" + nlohmann::json{
+                        {"mode", capture.exposure_settings_used.mode == render::exposure_mode::automatic ? "automatic" : "manual"},
+                        {"metering", capture.exposure_settings_used.metering == render::exposure_metering_mode::center_weighted ? "centerWeighted" : "average"},
+                        {"manualEV100", capture.exposure_settings_used.manual_ev100},
+                        {"compensationEV", capture.exposure_settings_used.compensation_ev},
+                        {"minimumEV100", capture.exposure_settings_used.minimum_ev100},
+                        {"maximumEV100", capture.exposure_settings_used.maximum_ev100},
+                        {"brightenSpeed", capture.exposure_settings_used.brighten_speed},
+                        {"darkenSpeed", capture.exposure_settings_used.darken_speed},
+                        {"multiplier", capture.exposure_multiplier},
+                        {"meteredEV100", capture.metered_ev100},
+                        {"meteredSampleWeight", capture.metered_sample_weight}}.dump() +
                     ",\"validationEnabled\":" + std::string(capture.profile.validation_enabled ? "true" : "false") +
                     ",\"validationErrors\":" + std::to_string(capture.profile.validation_error_count) +
                     ",\"compiledGbufferDraws\":" + std::to_string(capture.profile.compiled_gbuffer_draws) +

@@ -593,26 +593,36 @@ TEST_CASE("viewport captures remain asynchronous and map ObjectIDs to persistent
     REQUIRE(host->query(query).payload_json.find("\"pending\":true") != std::string::npos);
 
     const auto selected = host->selected_entity_snapshot();
-    backend_ptr->capture_result = {.capture_id = 77,
-                                   .frame_index = 4,
-                                   .available = true,
-                                   .succeeded = true,
-                                   .camera = {.position = {1.0f, 2.0f, 3.0f},
-                                              .forward = {0.0f, 0.0f, -1.0f},
-                                              .up = {0.0f, 1.0f, 0.0f},
-                                              .near_plane = 0.1f,
-                                              .far_plane = 500.0f,
-                                              .render_width = 640,
-                                              .render_height = 360,
-                                              .output_width = 1280,
-                                              .output_height = 720},
-                                   .images = {{.channel = arc::render::render_capture_channel::output_color,
-                                               .format = arc::render::render_capture_format::rgba8_unorm,
-                                               .width = 1,
-                                               .height = 1,
-                                               .data = {std::byte{255}, std::byte{0}, std::byte{0}, std::byte{255}}}},
-                                   .objects = {{.encoded_id = selected.entity.index + 1u,
-                                                .object = {selected.entity.index, selected.entity.generation}}}};
+    backend_ptr->capture_result = {
+        .capture_id = 77,
+        .frame_index = 4,
+        .available = true,
+        .succeeded = true,
+        .camera = {.position = {1.0f, 2.0f, 3.0f},
+                   .forward = {0.0f, 0.0f, -1.0f},
+                   .up = {0.0f, 1.0f, 0.0f},
+                   .near_plane = 0.1f,
+                   .far_plane = 500.0f,
+                   .render_width = 640,
+                   .render_height = 360,
+                   .output_width = 1280,
+                   .output_height = 720},
+        .exposure_ev100 = 10.0f,
+        .exposure_valid = true,
+        .exposure_settings_used = {.mode = arc::render::exposure_mode::manual,
+                                   .metering = arc::render::exposure_metering_mode::center_weighted,
+                                   .manual_ev100 = 10.0f,
+                                   .compensation_ev = 1.0f},
+        .exposure_multiplier = 0.0016276042f,
+        .metered_ev100 = 12.0f,
+        .metered_sample_weight = 1024u,
+        .images = {{.channel = arc::render::render_capture_channel::output_color,
+                    .format = arc::render::render_capture_format::rgba8_unorm,
+                    .width = 1,
+                    .height = 1,
+                    .data = {std::byte{255}, std::byte{0}, std::byte{0}, std::byte{255}}}},
+        .objects = {
+            {.encoded_id = selected.entity.index + 1u, .object = {selected.entity.index, selected.entity.generation}}}};
     const auto completed = host->query(query);
     REQUIRE(completed.succeeded);
     REQUIRE(completed.payload_json.find("\"pending\":false") != std::string::npos);
@@ -620,6 +630,14 @@ TEST_CASE("viewport captures remain asynchronous and map ObjectIDs to persistent
     REQUIRE(completed.payload_json.find("\"data\":\"/wAA/w==\"") != std::string::npos);
     REQUIRE(completed.payload_json.find("\"position\":[1.000000,2.000000,3.000000]") != std::string::npos);
     REQUIRE(completed.payload_json.find("\"outputExtent\":[1280,720]") != std::string::npos);
+    const auto exposure = nlohmann::json::parse(completed.payload_json).at("exposure");
+    REQUIRE(exposure.at("mode") == "manual");
+    REQUIRE(exposure.at("metering") == "centerWeighted");
+    REQUIRE(exposure.at("manualEV100") == 10.0f);
+    REQUIRE(exposure.at("compensationEV") == 1.0f);
+    REQUIRE(exposure.at("meteredEV100") == 12.0f);
+    REQUIRE(exposure.at("meteredSampleWeight") == 1024u);
+    REQUIRE(exposure.at("multiplier").get<float>() == Catch::Approx(0.0016276042f));
 }
 
 TEST_CASE("Editor cookie and IES assignments load resources and retire cleared handles", "[shaping]")
