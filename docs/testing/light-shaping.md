@@ -73,3 +73,20 @@ Slang compiler and `VK_LAYER_VALIDATE_SYNC=1` for native capture tests.
 These focused 64-square GPU specimens do not establish 1440p performance or the
 interior/courtyard visual gate. The maintained golden-image matrix remains tracked
 by #1087; sky/environment calibration remains separate under #1002.
+
+## Validation record (2026-12-30)
+
+On Windows with the RTX 5070 Ti, all 28 Vulkan tests passed (5,779,674 assertions)
+with synchronization validation enabled and zero validation errors. Shaping
+coverage includes Low and Medium tiers, combined sRGB cookie/linear IES masks,
+oriented distributions, replacement, and missing/stale resources.
+
+The renderer (260 cases), scene (163), project (184), material tools (82), and
+asset (157) suites passed. The two focused editor-host tests passed 43 assertions
+covering assignment, generation reuse/retirement, scene references and reload.
+The actual cook/package/verify regression passed, including Type B and missing
+source rejection. All 59 built-in shaders compiled and passed SPIR-V validation;
+the 15 inspector tests, TypeScript and formatting checks passed.
+
+The Windows packaged presenter compiled. Android shares the same resource loader
+and hydration contract, but no Android device rendering was exercised locally.

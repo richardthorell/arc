@@ -85,7 +85,7 @@ def main():
         assert manifests, "Cook did not publish a manifest"
         manifest = manifests[0].read_text(encoding="utf-8")
         assert cookie_id in manifest and ies_id in manifest, "Required light dependencies missing"
-        assert "a7ca55e7-0000-0004-0000-000000000013" in manifest, "IES artifact schema missing"
+        assert "a7ca55e7000000040000000000000013" in manifest, "IES artifact schema missing"
         run("package")
         run("verify")
         # A Type B profile must fail the cook; it cannot silently use Type C projection.
