@@ -1136,7 +1136,8 @@ template <class HostState> bool ensure_photometric_profile_importer(HostState& h
     if (!host.asset_registry) return false;
     const auto importers = host.asset_registry->importers();
     if (std::any_of(importers.begin(), importers.end(),
-                    [](const auto& importer) { return importer.id == assets::importer_ids::photometric_profile; }))
+                    [](const auto& importer) { return importer.id == assets::importer_ids::photometric_profile &&
+                        importer.name != "IES Source"; }))
         return true;
     return scene::register_photometric_profile_importer(*host.asset_registry);
 }
@@ -1201,9 +1202,11 @@ template <class HostState> void refresh_scene_light_assets(HostState& host, bool
                 if (!loaded || !loaded.asset.get()) return scene::light_texture_result::failure(loaded.error.message);
                 return render::make_photometric_texture(*loaded.asset.get());
             }
-            auto loaded = host.asset_registry->template load<render::texture_data>(request).get();
+            auto loaded = host.asset_registry->template load<assets::source_asset_data>(request).get();
             if (!loaded || !loaded.asset.get()) return scene::light_texture_result::failure(loaded.error.message);
-            return scene::light_texture_result::success(*loaded.asset.get());
+            auto decoded = render::load_texture_asset_bytes(loaded.asset->bytes, loaded.asset->source_path);
+            if (!decoded.succeeded()) return scene::light_texture_result::failure(decoded.message);
+            return scene::light_texture_result::success(std::move(decoded.texture));
         });
     const auto error = uploads ? scene::hydrate_cooked_scene_textures(*host.renderer, uploads.value(), host.light_textures)
                                : uploads.error();

@@ -29,6 +29,7 @@
 #include <arc/render_tools/texture_cooker.h>
 #include <arc/scene/scene.h>
 #include <arc/scene/light_assets.h>
+#include <arc/scene/photometric_asset.h>
 
 #include <algorithm>
 #include <array>
@@ -2688,6 +2689,7 @@ host_response arc_host::open_project(const host_open_project_command& command, c
                                               .cache_root = cache_root},
             state_->simulation.jobs(), *state_->asset_files, state_->simulation.memory());
         scene::register_terrain_asset_importer(*state_->asset_registry);
+        scene::register_photometric_profile_importer(*state_->asset_registry);
         ::arc::water::register_water_asset_importer(*state_->asset_registry);
         framework::runtime_service_context context(state_->simulation.services());
         state_->asset_registry->on_start(context);

@@ -426,7 +426,9 @@ bool vulkan_render_backend::ensure_ltc_lookup_buffer()
 
 bool vulkan_render_backend::ensure_white_texture()
 {
-    if (!light_shaping_atlas_.view && !rebuild_light_shaping_atlas({})) return false;
+    if ((!light_shaping_atlas_.view || light_shaping_atlas_.layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) &&
+        !rebuild_light_shaping_atlas({}))
+        return false;
     const auto shadow_resolution = shadow_atlas_.resolution == 0 ? 2048u : shadow_atlas_.resolution;
     if (!ensure_ltc_lookup_buffer() || !ensure_shadow_uniform_buffers() ||
         !ensure_shadow_resources({.enabled = false, .resolution = shadow_resolution}) ||

@@ -451,6 +451,9 @@ std::vector<std::unique_ptr<asset_importer>> default_importers()
         std::vector<std::string>{".png", ".jpg", ".jpeg", ".dds", ".tga", ".bmp", ".ktx", ".ktx2"}, 2));
     result.push_back(std::make_unique<source_blob_importer>(importer_ids::environment, asset_types::environment,
                                                             "Environment", std::vector<std::string>{".hdr", ".exr"}));
+    result.push_back(std::make_unique<source_blob_importer>(importer_ids::photometric_profile,
+                                                            asset_types::photometric_profile, "IES Source",
+                                                            std::vector<std::string>{".ies"}));
     result.push_back(std::make_unique<source_blob_importer>(importer_ids::gltf, asset_types::imported_scene, "glTF",
                                                             std::vector<std::string>{".glb", ".gltf"}));
     result.push_back(std::make_unique<source_blob_importer>(importer_ids::fbx, asset_types::imported_scene, "FBX",

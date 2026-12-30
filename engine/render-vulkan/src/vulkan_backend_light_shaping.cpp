@@ -17,6 +17,9 @@ bool vulkan_render_backend::rebuild_light_shaping_atlas(const std::vector<light_
 {
     // submit() has retired all readers before this generation is replaced.
     destroy_light_shaping_atlas();
+    // Partial allocation/upload failures must be retried, even when the source
+    // handles and requested resolution are unchanged on the next submission.
+    light_shaping_dirty_ = true;
     const std::uint32_t layers = std::max(1u, static_cast<std::uint32_t>(sources.size()));
     const std::uint32_t resolution =
         sources.empty() ? 1u : (resolved_config_.quality == render_quality_tier::low ? 64u : 256u);
@@ -45,6 +48,7 @@ bool vulkan_render_backend::rebuild_light_shaping_atlas(const std::vector<light_
                        nullptr) != VK_SUCCESS)
         return false;
     light_shaping_atlas_.width = light_shaping_atlas_.height = resolution;
+    light_shaping_atlas_.mip_levels = levels;
     VkImageViewCreateInfo view{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
     view.image = light_shaping_atlas_.image;
     view.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
@@ -209,7 +213,8 @@ bool vulkan_render_backend::rebuild_light_shaping_atlas(const std::vector<light_
     }
     barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
     barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT | (sources.empty() ? 0u : VK_ACCESS_SHADER_WRITE_BIT);
+    barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    if (!sources.empty()) barrier.srcAccessMask |= VK_ACCESS_SHADER_WRITE_BIT;
     barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
     vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                          VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);

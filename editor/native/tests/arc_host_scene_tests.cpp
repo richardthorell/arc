@@ -30,7 +30,6 @@
 #include <string_view>
 #include <thread>
 #include <variant>
-#include <nlohmann/json.hpp>
 
 #include "editor_test_support.h"
 
@@ -621,6 +620,76 @@ TEST_CASE("viewport captures remain asynchronous and map ObjectIDs to persistent
     REQUIRE(completed.payload_json.find("\"data\":\"/wAA/w==\"") != std::string::npos);
     REQUIRE(completed.payload_json.find("\"position\":[1.000000,2.000000,3.000000]") != std::string::npos);
     REQUIRE(completed.payload_json.find("\"outputExtent\":[1280,720]") != std::string::npos);
+}
+
+TEST_CASE("Editor cookie and IES assignments load resources and retire cleared handles", "[shaping]")
+{
+    using namespace arc;
+    const auto root = std::filesystem::temp_directory_path() /
+                      ("arc-light-assets-" + assets::to_string(assets::generate_asset_guid()));
+    struct cleanup
+    {
+        std::filesystem::path path;
+        ~cleanup()
+        {
+            std::error_code error;
+            std::filesystem::remove_all(path, error);
+        }
+    } remove{root};
+    std::filesystem::create_directories(root / "assets");
+    {
+        std::ofstream file(root / "assets/lamp.ies");
+        file << "IESNA:LM-63-2002\nTILT=NONE\n1 1000 1 3 1 1 1 1 1 1 1 0 10\n0 90 180\n0\n100 50 0\n";
+    }
+    {
+        const std::array<unsigned char, 21> tga{0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 24, 32, 255, 255, 255};
+        std::ofstream file(root / "assets/cookie.tga", std::ios::binary);
+        file.write(reinterpret_cast<const char*>(tga.data()), tga.size());
+    }
+    auto renderer = std::make_unique<render::renderer>();
+    auto* resources = renderer.get();
+    editor::arc_host_manager manager;
+    auto host = manager.acquire(std::move(renderer));
+    editor::editor_asset_state assets;
+    assets.root = root / "assets";
+    REQUIRE(host->open_project({.name = "IES assignment", .root = root}, assets).succeeded);
+    REQUIRE(host->execute(editor::host_create_entity_command{.kind = editor::host_create_entity_kind::cube}).succeeded);
+    REQUIRE(host->execute(editor::host_component_operation_command{.operation = editor::host_component_operation::add,
+                                                                   .component = "spotLight"})
+                .succeeded);
+    const auto id = host->selected_entity_snapshot().entity;
+    auto settings = *host->selected_entity_snapshot().light;
+    settings.ies_profile_path = "assets/lamp.ies";
+    settings.cookie_path = "assets/cookie.tga";
+    REQUIRE(host->execute(editor::host_set_light_command{.entity = id, .light = settings}).succeeded);
+    const ecs::entity entity{id.index, id.generation};
+    const auto& assigned = host->scene_state().scene.get<scene::spot_light_component>(entity);
+    REQUIRE(assigned.ies_profile.guid.valid());
+    REQUIRE(assigned.cookie_asset.guid.valid());
+    const auto previous_cookie = assigned.cookie_texture;
+    REQUIRE(resources->texture_alive(previous_cookie));
+    const auto previous = assigned.ies_texture;
+    REQUIRE(resources->texture_alive(previous));
+
+    // An intensity edit must retain the loaded generation; clearing the reference retires it.
+    settings.intensity *= 2.0f;
+    REQUIRE(host->execute(editor::host_set_light_command{.entity = id, .light = settings}).succeeded);
+    CHECK(host->scene_state().scene.get<scene::spot_light_component>(entity).ies_texture == previous);
+    CHECK(host->scene_state().scene.get<scene::spot_light_component>(entity).cookie_texture == previous_cookie);
+    settings.ies_profile_path.clear();
+    settings.cookie_path.clear();
+    REQUIRE(host->execute(editor::host_set_light_command{.entity = id, .light = settings}).succeeded);
+    CHECK_FALSE(resources->texture_alive(previous));
+    CHECK_FALSE(resources->texture_alive(previous_cookie));
+    CHECK_FALSE(host->scene_state().scene.get<scene::spot_light_component>(entity).ies_texture.valid());
+    settings.ies_profile_path = "assets/lamp.ies";
+    settings.cookie_path = "assets/cookie.tga";
+    REQUIRE(host->execute(editor::host_set_light_command{.entity = id, .light = settings}).succeeded);
+    const auto replacement = host->scene_state().scene.get<scene::spot_light_component>(entity).ies_texture;
+    CHECK(resources->texture_alive(replacement));
+    CHECK(replacement != previous);
+    REQUIRE(host->execute(editor::host_close_project_command{}).succeeded);
+    CHECK_FALSE(resources->texture_alive(replacement));
 }
 
 TEST_CASE("Light shaping assets enter saved scene dependencies and survive reload", "[shaping]")
