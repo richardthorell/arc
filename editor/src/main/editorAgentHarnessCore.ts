@@ -863,6 +863,7 @@ export class EditorAgentHarness {
         traceSource: params.traceSource === true,
         distanceField: params.distanceField === true,
         temporalConfidence: params.temporalConfidence === true,
+        motionVectors: params.motionVectors === true,
       }),
     );
 

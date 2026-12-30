@@ -339,6 +339,22 @@ void vulkan_render_backend::apply_gpu_scene_update(const gpu_scene_update_event&
 {
     if (!event.batch) return;
     const auto& batch = *event.batch;
+    if (!resolved_config_.features.gpu_driven_rendering)
+    {
+        // The CPU deformation path shares stable scene identities, but does not
+        // allocate or publish GPU visibility/transform tables.
+        for (const auto& update : batch.updates)
+        {
+            if (update.kind != gpu_scene_update_kind::destroy) continue;
+            const auto key = (static_cast<std::uint64_t>(update.handle.generation) << 32u) | update.handle.index;
+            if (auto skinned = gpu_skinned_instances_.find(key); skinned != gpu_skinned_instances_.end())
+            {
+                destroy_gpu_skinned_instance(skinned->second);
+                gpu_skinned_instances_.erase(skinned);
+            }
+        }
+        return;
+    }
     auto& profile = last_profile_.gpu_scene;
     profile.enabled = true;
     profile.hzb_occlusion = resolved_config_.features.hzb_occlusion;

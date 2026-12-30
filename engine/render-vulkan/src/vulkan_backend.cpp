@@ -278,8 +278,7 @@ render_capabilities query_capabilities(VkPhysicalDevice physical_device, VkSurfa
     if (surface == VK_NULL_HANDLE) capabilities.presentation = true;
 
     capabilities.draw_indirect = properties.limits.maxDrawIndirectCount > 0;
-    capabilities.draw_indirect_count =
-        vulkan12_or_newer || has_extension(extensions, VK_KHR_DRAW_INDIRECT_COUNT_EXTENSION_NAME);
+    capabilities.draw_indirect_count = vulkan12_or_newer && vulkan12.drawIndirectCount == VK_TRUE;
     capabilities.multi_draw_indirect = features.features.multiDrawIndirect == VK_TRUE;
     capabilities.draw_indirect_first_instance = features.features.drawIndirectFirstInstance == VK_TRUE;
     capabilities.compute_shaders = capabilities.compute_queue;
@@ -518,6 +517,22 @@ render_backend_create_result create_vulkan_backend(const vulkan_backend_config& 
     instance_info.enabledExtensionCount = static_cast<std::uint32_t>(instance_extensions.size());
     instance_info.ppEnabledExtensionNames = instance_extensions.data();
 
+    const char* validation_layer = "VK_LAYER_KHRONOS_validation";
+    if (config.enable_validation)
+    {
+        std::uint32_t count{};
+        vkEnumerateInstanceLayerProperties(&count, nullptr);
+        std::vector<VkLayerProperties> layers(count);
+        vkEnumerateInstanceLayerProperties(&count, layers.data());
+        if (!std::any_of(layers.begin(), layers.end(),
+                         [&](const auto& layer) { return std::strcmp(layer.layerName, validation_layer) == 0; }))
+            return render_backend_create_result::failure(
+                {render_backend_create_error_code::instance_creation_failed,
+                 "Vulkan validation was requested but VK_LAYER_KHRONOS_validation is unavailable"});
+        instance_info.enabledLayerCount = 1;
+        instance_info.ppEnabledLayerNames = &validation_layer;
+    }
+
     VkInstance instance = VK_NULL_HANDLE;
     if (vkCreateInstance(&instance_info, nullptr, &instance) != VK_SUCCESS)
         return render_backend_create_result::failure(
@@ -642,6 +657,8 @@ render_backend_create_result create_vulkan_backend(const vulkan_backend_config& 
 
     VkPhysicalDeviceVulkan12Features vulkan12{};
     vulkan12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
+    vulkan12.drawIndirectCount =
+        enable_optional_features && selected_capabilities.draw_indirect_count ? VK_TRUE : VK_FALSE;
     vulkan12.timelineSemaphore =
         enable_optional_features && selected_capabilities.timeline_semaphores ? VK_TRUE : VK_FALSE;
     const auto enable_descriptor_indexing = enable_optional_features && selected_capabilities.descriptor_indexing;
@@ -744,7 +761,7 @@ render_backend_create_result create_vulkan_backend(const vulkan_backend_config& 
     arc::diagnostics::info("render.vulkan", "Created Vulkan backend");
     return render_backend_create_result::success(std::make_unique<backend_detail::vulkan_render_backend>(
         instance, surface, selected_device, device, queue, allocator, graphics_queue_family, selected_capabilities,
-        config.viewport_output));
+        config.viewport_output, config.enable_validation, config.frame_fault, config.frame_fault_user_data));
 }
 
 } // namespace arc::render::vulkan

@@ -33,6 +33,16 @@ namespace arc::render::vulkan
 using vulkan_surface_create_fn = bool (*)(VkInstance instance, PFN_vkGetInstanceProcAddr get_instance_proc_address,
                                           VkSurfaceKHR* surface, void* user_data);
 
+enum class vulkan_frame_operation : std::uint8_t
+{
+    acquire,
+    submit,
+    present
+};
+
+/** Diagnostic fault injection. VK_SUCCESS executes the real operation; an error skips it. */
+using vulkan_frame_fault_fn = VkResult (*)(vulkan_frame_operation operation, void* user_data);
+
 /**
  * @brief Vulkan backend startup configuration.
  */
@@ -46,6 +56,8 @@ struct vulkan_backend_config
     vulkan_surface_create_fn create_surface{};
     void* surface_user_data{};
     viewport_output_type viewport_output{viewport_output_type::native_window};
+    vulkan_frame_fault_fn frame_fault{};
+    void* frame_fault_user_data{};
 };
 
 /**

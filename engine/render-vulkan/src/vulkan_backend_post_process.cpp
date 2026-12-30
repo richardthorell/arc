@@ -8,7 +8,9 @@ namespace arc::render::vulkan::backend_detail
 bool vulkan_render_backend::ensure_output_transform_pipeline()
 {
     if (exposure_buffer_.buffer == VK_NULL_HANDLE &&
-        !create_buffer(exposure_buffer_bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+        !create_buffer(exposure_buffer_bytes,
+                       VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+                           VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                        VMA_MEMORY_USAGE_GPU_ONLY, exposure_buffer_))
         return false;
 
@@ -233,13 +235,15 @@ void vulkan_render_backend::dispatch_exposure(VkCommandBuffer command_buffer)
     // output-transform read before reusing the buffer.
     VkBufferMemoryBarrier reuse_barrier{};
     reuse_barrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
-    reuse_barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+    reuse_barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT;
     reuse_barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
     reuse_barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     reuse_barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     reuse_barrier.buffer = exposure_buffer_.buffer;
     reuse_barrier.size = exposure_buffer_bytes;
-    vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+    vkCmdPipelineBarrier(command_buffer,
+                         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT |
+                             VK_PIPELINE_STAGE_TRANSFER_BIT,
                          VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 1, &reuse_barrier, 0, nullptr);
 
     const VkDeviceSize clear_size = exposure_needs_reset_ ? exposure_buffer_bytes : exposure_histogram_bytes;
@@ -278,6 +282,7 @@ void vulkan_render_backend::dispatch_exposure(VkCommandBuffer command_buffer)
     resolve.limits_speeds[1] = frame_camera_.exposure.maximum_ev100;
     resolve.limits_speeds[2] = frame_camera_.exposure.brighten_speed;
     resolve.limits_speeds[3] = frame_camera_.exposure.darken_speed;
+    resolve.timing_mode[0] = presentation_delta_seconds_;
     resolve.timing_mode[1] = frame_camera_.exposure.mode == exposure_mode::automatic ? 1.0f : 0.0f;
     resolve.timing_mode[2] = frame_camera_.exposure.manual_ev100;
     resolve.timing_mode[3] = exposure_needs_reset_ ? 1.0f : 0.0f;

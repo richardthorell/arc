@@ -6184,6 +6184,8 @@ host_response arc_host::execute(const host_command_envelope& command)
                 if (payload.trace_source) request.channels.push_back(render::render_capture_channel::trace_source);
                 if (payload.distance_field)
                     request.channels.push_back(render::render_capture_channel::mesh_distance_field);
+                if (payload.motion_vectors)
+                    request.channels.push_back(render::render_capture_channel::motion_vectors);
                 if (payload.temporal_confidence)
                     request.channels.push_back(render::render_capture_channel::temporal_confidence);
                 state_->renderer->request_frame_capture(std::move(request));
@@ -6953,6 +6955,8 @@ host_response arc_host::query(const host_query_envelope& query) const
                             return "traceSource";
                         case render::render_capture_channel::mesh_distance_field:
                             return "distanceField";
+                        case render::render_capture_channel::motion_vectors:
+                            return "motionVectors";
                         case render::render_capture_channel::temporal_confidence:
                             return "temporalConfidence";
                     }
@@ -6970,6 +6974,10 @@ host_response arc_host::query(const host_query_envelope& query) const
                             return "rgba16f";
                         case render::render_capture_format::r32_float:
                             return "r32f";
+                        case render::render_capture_format::rg16_float:
+                            return "rg16f";
+                        case render::render_capture_format::r8_unorm:
+                            return "r8";
                         case render::render_capture_format::r32_uint:
                             return "r32ui";
                     }
@@ -7014,7 +7022,16 @@ host_response arc_host::query(const host_query_envelope& query) const
                 std::string json =
                     "{\"captureId\":" + std::to_string(capture.capture_id) +
                     ",\"pending\":false,\"succeeded\":" + std::string(capture.succeeded ? "true" : "false") +
-                    ",\"frameIndex\":" + std::to_string(capture.frame_index) + ",\"camera\":{\"position\":[" +
+                    ",\"frameIndex\":" + std::to_string(capture.frame_index) +
+                    ",\"shaderBundle\":" + to_json_string(capture.builtin_shader_bundle) +
+                    ",\"presentationDeltaSeconds\":" + std::to_string(capture.presentation_delta_seconds) +
+                    ",\"exposureEV100\":" + std::to_string(capture.exposure_ev100) +
+                    ",\"exposureValid\":" + std::string(capture.exposure_valid ? "true" : "false") +
+                    ",\"validationEnabled\":" + std::string(capture.profile.validation_enabled ? "true" : "false") +
+                    ",\"validationErrors\":" + std::to_string(capture.profile.validation_error_count) +
+                    ",\"renderPath\":" + to_json_string(capture.profile.configuration.path == render::render_path::deferred ? "deferred" : "forwardPlus") +
+                    ",\"temporalHistoryValid\":" + std::string(capture.profile.temporal.history_valid ? "true" : "false") +
+                    ",\"camera\":{\"position\":[" +
                     std::to_string(capture_camera.position[0]) + ',' + std::to_string(capture_camera.position[1]) +
                     ',' + std::to_string(capture_camera.position[2]) + "],\"forward\":[" +
                     std::to_string(capture_camera.forward[0]) + ',' + std::to_string(capture_camera.forward[1]) + ',' +

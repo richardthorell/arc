@@ -133,7 +133,7 @@ void append_pass_input(std::ostringstream& source)
               "    float2 currentNdc = passInput.clipPosition.xy / max(abs(passInput.clipPosition.w), 0.00001);\n"
               "    float2 previousNdc = passInput.previousClipPosition.xy / "
               "max(abs(passInput.previousClipPosition.w), 0.00001);\n"
-              "    return (currentNdc - previousNdc) * 0.5;\n"
+              "    return (currentNdc - previousNdc) * float2(0.5, -0.5);\n"
               "}\n";
 }
 

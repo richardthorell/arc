@@ -38,6 +38,7 @@ public:
                                              const arc::render::compiled_render_graph& graph) override
     {
         last_frame = packet.frame_index;
+        last_presentation_delta = packet.presentation_delta_seconds;
         last_event_count = packet.events.size();
         last_event_types.clear();
         for (const auto& event : packet.events)
@@ -121,6 +122,7 @@ public:
     arc::render::virtual_geometry_feedback_readback virtual_feedback{};
     std::vector<arc::render::virtual_geometry_page_upload_result> virtual_upload_results;
     std::uint64_t last_frame{};
+    float last_presentation_delta{};
     std::size_t last_event_count{};
     std::size_t last_pass_count{};
     std::vector<arc::render::render_event_type> last_event_types;

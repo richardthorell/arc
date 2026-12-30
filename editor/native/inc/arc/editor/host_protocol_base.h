@@ -1684,6 +1684,7 @@ struct host_viewport_capture_command
     bool trace_source{};
     bool distance_field{};
     bool temporal_confidence{};
+    bool motion_vectors{};
 };
 
 using host_command_payload = std::variant<

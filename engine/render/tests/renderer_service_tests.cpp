@@ -847,3 +847,20 @@ TEST_CASE("renderer world release invalidates reused camera history without dist
     CHECK_FALSE(submit(1));
     CHECK(submit(1));
 }
+
+TEST_CASE("renderer forwards explicit presentation elapsed time and rejects invalid deltas")
+{
+    auto backend = std::make_unique<recording_backend>();
+    auto* observed = backend.get();
+    arc::render::renderer renderer;
+    renderer.set_backend(std::move(backend));
+    const auto graph = arc::render::make_clear_present_graph("timing");
+    REQUIRE(renderer.render_frame(1, graph, 1.0f / 30.0f));
+    CHECK(observed->last_presentation_delta == Catch::Approx(1.0f / 30.0f));
+    REQUIRE(renderer.render_frame(2, graph, 0.0f));
+    CHECK(observed->last_presentation_delta == 0.0f);
+    REQUIRE(renderer.render_frame(3, graph, -1.0f));
+    CHECK(observed->last_presentation_delta == 0.0f);
+    REQUIRE(renderer.render_frame(4, graph, std::numeric_limits<float>::quiet_NaN()));
+    CHECK(observed->last_presentation_delta == 0.0f);
+}

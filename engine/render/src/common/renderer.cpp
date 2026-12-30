@@ -1690,7 +1690,8 @@ render_frame_capture_result renderer::last_frame_capture() const
     return backend_->last_frame_capture();
 }
 
-render_submit_result renderer::render_frame(std::uint64_t frame_index, const render_graph& graph)
+render_submit_result renderer::render_frame(std::uint64_t frame_index, const render_graph& graph,
+                                            std::optional<float> presentation_delta_seconds)
 {
     resource_frame_index_ = frame_index;
     virtual_geometry_residency_.begin_frame(frame_index);
@@ -1724,6 +1725,12 @@ render_submit_result renderer::render_frame(std::uint64_t frame_index, const ren
         frame_queue_.submit(std::move(buffer));
     }
     auto packet = frame_queue_.commit(frame_index);
+    const auto now = std::chrono::steady_clock::now();
+    const float elapsed =
+        previous_presentation_time_ ? std::chrono::duration<float>(now - *previous_presentation_time_).count() : 0.0f;
+    const float delta = presentation_delta_seconds.value_or(elapsed);
+    packet.presentation_delta_seconds = std::isfinite(delta) && delta >= 0.0f ? delta : 0.0f;
+    previous_presentation_time_ = now;
 
     const bool temporal_graph = graph.find_resource("temporal_color_history") != nullptr;
     render_graph_compile_options graph_options{.frame_index = frame_index,
@@ -1810,7 +1817,11 @@ render_submit_result renderer::render_frame(std::uint64_t frame_index, const ren
                     .render_width = prepared->camera.render_width,
                     .render_height = prepared->camera.render_height,
                     .valid = true};
-        if (resolved_config_.features.gpu_driven_rendering)
+        // CPU skinning also needs stable instance identities for its current and
+        // previous deformed streams, including removal/world-reset retirement.
+        const bool has_skinning =
+            std::ranges::any_of(prepared->items, [](const auto& item) { return item.skin_matrices.valid(); });
+        if (resolved_config_.features.gpu_driven_rendering || has_skinning || gpu_scene_.active_instance_count() != 0u)
             gpu_scene_updates.push_back(
                 std::make_shared<gpu_scene_update_batch>(gpu_scene_.synchronize(*prepared, frame_index)));
         if (resolved_config_.features.surface_cache || resolved_config_.features.software_gi ||

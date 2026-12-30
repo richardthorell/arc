@@ -1,4 +1,6 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "include/arc_vertex_frame.glsl"
 
 layout(location = 0) in vec3 in_position;
 layout(location = 1) in vec3 in_normal;
@@ -30,12 +32,10 @@ layout(push_constant) uniform mesh_constants
 void main()
 {
     vec4 world_position = constants.model * vec4(in_position, 1.0);
-    mat3 normal_matrix = transpose(inverse(mat3(constants.model)));
-    out_normal = normal_matrix * in_normal;
+    arc_transform_vertex_frame(mat3(constants.model), in_normal, in_tangent, out_normal, out_tangent);
     out_world_position = world_position.xyz;
     out_color = in_color;
     out_texcoord = in_texcoord;
     out_view_depth = length(constants.camera_position.xyz - world_position.xyz);
-    out_tangent = vec4(mat3(constants.model) * in_tangent.xyz, in_tangent.w);
     gl_Position = constants.model_view_projection * vec4(in_position, 1.0);
 }

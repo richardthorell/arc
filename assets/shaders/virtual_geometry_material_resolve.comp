@@ -1,4 +1,6 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "include/arc_vertex_frame.glsl"
 #extension GL_EXT_nonuniform_qualifier : require
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
@@ -361,10 +363,11 @@ void main()
     vec4 object_tangent = decode_tangent(cluster, page, indices.x) * perspective.x +
                           decode_tangent(cluster, page, indices.y) * perspective.y +
                           decode_tangent(cluster, page, indices.z) * perspective.z;
-    vec3 normal = normalize(mat3(model) * object_normal);
-    vec3 tangent = normalize(mat3(model) * object_tangent.xyz);
-    tangent = normalize(tangent - normal * dot(normal, tangent));
-    vec3 bitangent = normalize(cross(normal, tangent) * (object_tangent.w < 0.0 ? -1.0 : 1.0));
+    vec3 normal;
+    vec4 world_tangent;
+    arc_transform_vertex_frame(mat3(model), object_normal, object_tangent, normal, world_tangent);
+    vec3 tangent = world_tangent.xyz;
+    vec3 bitangent = cross(normal, tangent) * (world_tangent.w < 0.0 ? -1.0 : 1.0);
     vec2 uv = decode_texcoord(cluster, page, indices.x) * perspective.x +
               decode_texcoord(cluster, page, indices.y) * perspective.y +
               decode_texcoord(cluster, page, indices.z) * perspective.z;

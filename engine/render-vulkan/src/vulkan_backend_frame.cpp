@@ -95,7 +95,10 @@ bool vulkan_render_backend::ensure_graph_image(graph_image& target, std::uint32_
 void vulkan_render_backend::transition_graph_image(VkCommandBuffer command_buffer, graph_image& image,
                                                    VkImageLayout new_layout)
 {
-    if (image.image == VK_NULL_HANDLE || image.layout == new_layout) return;
+    if (image.image == VK_NULL_HANDLE || (image.layout == new_layout && new_layout != VK_IMAGE_LAYOUT_GENERAL &&
+                                          new_layout != VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL &&
+                                          new_layout != VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL))
+        return;
 
     VkImageMemoryBarrier barrier{};
     barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -148,7 +151,7 @@ void vulkan_render_backend::transition_graph_image(VkCommandBuffer command_buffe
 
     if (new_layout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
     {
-        barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
         dst_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     }
     else if (new_layout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
@@ -312,7 +315,8 @@ bool vulkan_render_backend::ensure_hzb_resources(std::uint32_t width, std::uint3
         hzb_descriptor_pool_ = VK_NULL_HANDLE;
     }
     hzb_descriptor_sets_.clear();
-    const auto usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    const auto usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                       VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     for (auto& image : hzb_history_)
         if (!ensure_graph_image(image, width, height, VK_FORMAT_R32G32_SFLOAT, usage, VK_IMAGE_ASPECT_COLOR_BIT,
                                 mip_count))
@@ -565,6 +569,7 @@ bool vulkan_render_backend::ensure_temporal_resources(std::uint32_t input_width,
         temporal_output_height_ == output_height)
         return true;
 
+    if (temporal_descriptor_pool_ != VK_NULL_HANDLE) wait_for_in_flight_frames();
     for (auto& image : temporal_dilated_motion_)
         destroy_graph_image(image);
     for (auto& image : temporal_reactive_)
@@ -584,7 +589,8 @@ bool vulkan_render_backend::ensure_temporal_resources(std::uint32_t input_width,
     if (temporal_descriptor_pool_ != VK_NULL_HANDLE)
         vkDestroyDescriptorPool(device_, temporal_descriptor_pool_, nullptr);
     temporal_descriptor_pool_ = VK_NULL_HANDLE;
-    const auto usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    const auto usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                       VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     for (std::uint32_t generation = 0; generation < 2; ++generation)
     {
         if (!ensure_graph_image(temporal_dilated_motion_[generation], input_width, input_height,
@@ -697,6 +703,24 @@ void vulkan_render_backend::update_temporal_descriptors(std::uint32_t generation
 
 void vulkan_render_backend::prepare_temporal_images(VkCommandBuffer command_buffer, std::uint32_t generation)
 {
+    if (!temporal_resources_initialized_)
+    {
+        update_temporal_descriptors(0);
+        update_temporal_descriptors(1);
+        const VkClearColorValue zero{};
+        const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        for (std::uint32_t index = 0; index < 2; ++index)
+        {
+            for (auto* image : {&temporal_color_history_[index], &temporal_depth_history_[index],
+                                &temporal_moments_history_[index], &temporal_confidence_history_[index]})
+            {
+                transition_graph_image(command_buffer, *image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+                vkCmdClearColorImage(command_buffer, image->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zero, 1,
+                                     &range);
+            }
+        }
+        temporal_resources_initialized_ = true;
+    }
     const auto previous = (generation + 1u) % 2u;
     transition_graph_image(command_buffer, scene_color_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     transition_graph_image(command_buffer, gbuffer_motion_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
@@ -723,7 +747,6 @@ void vulkan_render_backend::dispatch_velocity_dilation(VkCommandBuffer command_b
         return;
     const auto generation = static_cast<std::uint32_t>(last_profile_.frame_index % 2u);
     prepare_temporal_images(command_buffer, generation);
-    update_temporal_descriptors(generation);
     const velocity_dilation_push_constants constants{static_cast<std::int32_t>(viewport_width_),
                                                      static_cast<std::int32_t>(viewport_height_)};
     vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, temporal_velocity_pipeline_);
@@ -744,7 +767,6 @@ void vulkan_render_backend::dispatch_temporal_masks(VkCommandBuffer command_buff
         return;
     const auto generation = static_cast<std::uint32_t>(last_profile_.frame_index % 2u);
     prepare_temporal_images(command_buffer, generation);
-    update_temporal_descriptors(generation);
     const temporal_mask_push_constants constants{
         static_cast<std::int32_t>(viewport_width_), static_cast<std::int32_t>(viewport_height_),
         temporal_history_valid_ && frame_camera_.history_valid ? 1u : 0u,
@@ -780,13 +802,15 @@ void vulkan_render_backend::dispatch_temporal_resolve(VkCommandBuffer command_bu
     transition_graph_image(command_buffer, temporal_color_history_[generation],
                            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     temporal_output_view_ = temporal_color_history_[generation].view;
+    const bool history_was_valid = temporal_history_valid_ && frame_camera_.history_valid && !frame_camera_.camera_cut;
     temporal_history_valid_ = true;
+    temporal_history_frame_ = last_profile_.frame_index;
     last_profile_.temporal.enabled = true;
     last_profile_.temporal.upscaling =
         viewport_width_ != output_viewport_width_ || viewport_height_ != output_viewport_height_;
     last_profile_.temporal.effective_method =
         last_profile_.temporal.upscaling ? anti_aliasing_method::taau : anti_aliasing_method::taa;
-    last_profile_.temporal.history_valid = frame_camera_.history_valid && !frame_camera_.camera_cut;
+    last_profile_.temporal.history_valid = history_was_valid;
 }
 
 void vulkan_render_backend::dispatch_temporal_sharpen(VkCommandBuffer command_buffer)
@@ -956,7 +980,9 @@ void vulkan_render_backend::destroy_viewport() noexcept
 
 void vulkan_render_backend::transition_viewport(VkCommandBuffer command_buffer, VkImageLayout new_layout)
 {
-    if (viewport_image_ == VK_NULL_HANDLE || viewport_layout_ == new_layout) return;
+    if (viewport_image_ == VK_NULL_HANDLE ||
+        (viewport_layout_ == new_layout && new_layout != VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL))
+        return;
 
     VkImageMemoryBarrier barrier{};
     barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -986,6 +1012,11 @@ void vulkan_render_backend::transition_viewport(VkCommandBuffer command_buffer, 
         barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
         src_stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
     }
+    if (viewport_layout_ == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
+    {
+        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        src_stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+    }
     if (new_layout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
     {
         barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -993,19 +1024,12 @@ void vulkan_render_backend::transition_viewport(VkCommandBuffer command_buffer, 
     }
     else if (new_layout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
     {
-        barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
         dst_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     }
     else if (new_layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
     {
-        if (viewport_layout_ == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
-            barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        else
-            barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
         barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        src_stage = viewport_layout_ == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL
-                        ? VK_PIPELINE_STAGE_TRANSFER_BIT
-                        : VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
         dst_stage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
     }
     else if (new_layout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
@@ -1020,7 +1044,9 @@ void vulkan_render_backend::transition_viewport(VkCommandBuffer command_buffer, 
 
 void vulkan_render_backend::transition_depth(VkCommandBuffer command_buffer, VkImageLayout new_layout)
 {
-    if (viewport_depth_image_ == VK_NULL_HANDLE || viewport_depth_layout_ == new_layout) return;
+    if (viewport_depth_image_ == VK_NULL_HANDLE ||
+        (viewport_depth_layout_ == new_layout && new_layout != VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL))
+        return;
 
     VkImageMemoryBarrier barrier{};
     barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -1041,20 +1067,24 @@ void vulkan_render_backend::transition_depth(VkCommandBuffer command_buffer, VkI
             VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
         source_stage = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
     }
-    else if (viewport_depth_layout_ == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+    else if (viewport_depth_layout_ == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ||
+             viewport_depth_layout_ == VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL)
     {
-        barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        source_stage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+        barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
+        source_stage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT |
+                       VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
     }
     else if (viewport_depth_layout_ == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
     {
         barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
         source_stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
     }
-    if (new_layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+    if (new_layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ||
+        new_layout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL)
     {
-        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        destination_stage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
+        destination_stage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT |
+                            VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
     }
     else if (new_layout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
     {
@@ -1128,17 +1158,20 @@ void vulkan_render_backend::draw_indexed_mesh(VkCommandBuffer command_buffer, co
         const auto* values = previous_mvp.data();
         std::copy(values, values + 4, constants.light_direction_intensity);
         std::copy(values + 4, values + 7, constants.light_color);
-        constants.camera_position[0] = values[7];
-        std::copy(values + 8, values + 11, constants.camera_position + 1);
-        constants.fog_color_density[0] = values[11];
-        std::copy(values + 12, values + 15, constants.fog_color_density + 1);
-        constants.fog_params[0] = values[15];
+        // Deferred passes reuse lighting/fog storage and two unused elements
+        // of the affine model's last row. Preserve the camera for Material ABI
+        // view-dependent evaluation; only model.xyz is consumed by this vertex path.
+        std::copy(values + 7, values + 11, constants.fog_color_density);
+        std::copy(values + 11, values + 14, constants.fog_params);
+        constants.model[3] = values[14];
+        constants.model[7] = values[15];
     }
     vkCmdPushConstants(command_buffer, layout, stages, 0, sizeof(constants), &constants);
-    const VkDeviceSize offset = 0;
     const VkBuffer vertex_buffer = mesh_vertex_buffer(found->second, draw.gpu_scene_instance);
     if (vertex_buffer == VK_NULL_HANDLE) return;
-    vkCmdBindVertexBuffers(command_buffer, 0, 1, &vertex_buffer, &offset);
+    const std::array buffers{vertex_buffer, mesh_vertex_buffer(found->second, draw.gpu_scene_instance, true)};
+    const std::array<VkDeviceSize, 2> offsets{};
+    vkCmdBindVertexBuffers(command_buffer, 0, 2u, buffers.data(), offsets.data());
     vkCmdBindIndexBuffer(command_buffer, found->second.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
     if (!gpu_culled || !draw_gpu_visibility_command(command_buffer, draw.gpu_scene_instance))
         vkCmdDrawIndexed(command_buffer, found->second.index_count, 1, 0, 0, 0);
@@ -1161,15 +1194,18 @@ void vulkan_render_backend::draw_indexed_virtual_cluster(VkCommandBuffer command
         const auto* values = previous_mvp.data();
         std::copy(values, values + 4, constants.light_direction_intensity);
         std::copy(values + 4, values + 7, constants.light_color);
-        constants.camera_position[0] = values[7];
-        std::copy(values + 8, values + 11, constants.camera_position + 1);
-        constants.fog_color_density[0] = values[11];
-        std::copy(values + 12, values + 15, constants.fog_color_density + 1);
-        constants.fog_params[0] = values[15];
+        // Deferred passes reuse lighting/fog storage and two unused elements
+        // of the affine model's last row. Preserve the camera for Material ABI
+        // view-dependent evaluation; only model.xyz is consumed by this vertex path.
+        std::copy(values + 7, values + 11, constants.fog_color_density);
+        std::copy(values + 11, values + 14, constants.fog_params);
+        constants.model[3] = values[14];
+        constants.model[7] = values[15];
     }
     vkCmdPushConstants(command_buffer, layout, stages, 0, sizeof(constants), &constants);
-    const VkDeviceSize offset = 0;
-    vkCmdBindVertexBuffers(command_buffer, 0, 1, &found->second.vertices.buffer, &offset);
+    const std::array buffers{found->second.vertices.buffer, found->second.vertices.buffer};
+    const std::array<VkDeviceSize, 2> offsets{};
+    vkCmdBindVertexBuffers(command_buffer, 0, 2u, buffers.data(), offsets.data());
     vkCmdBindIndexBuffer(command_buffer, found->second.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
     if (!gpu_culled || !draw_gpu_visibility_command(command_buffer, draw.draw.gpu_scene_instance))
         vkCmdDrawIndexed(command_buffer, cluster.index_count, 1, cluster.first_index, 0, 0);

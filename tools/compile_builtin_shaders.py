@@ -64,6 +64,10 @@ def build_header(compiled: list[tuple[str, bytes]]) -> str:
         "namespace arc::render::vulkan::builtin",
         "{",
     ]
+    bundle = hashlib.sha256()
+    for name, data in compiled:
+        bundle.update(name.encode("utf-8") + b"\0" + data)
+    lines.append(f'inline constexpr char shader_bundle_hash[] = "{bundle.hexdigest()}";')
     for name, data in compiled:
         if len(data) % 4:
             raise RuntimeError(f"{name}: SPIR-V byte count is not word aligned")

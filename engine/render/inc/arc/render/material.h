@@ -354,8 +354,8 @@ struct material_runtime_texture_binding
     texture_semantic semantic{texture_semantic::generic_color};
 };
 
-/** @brief Engine-owned pass/resource ABI; v2 adds per-light directional shadow routing. */
-inline constexpr std::uint32_t material_pass_contract_version = 4;
+/** @brief Engine-owned pass/resource ABI; v5 defines texture-space motion including deformed previous positions. */
+inline constexpr std::uint32_t material_pass_contract_version = 5;
 
 struct material_runtime_program
 {

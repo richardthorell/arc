@@ -44,6 +44,20 @@ void main()
     vec3 current = textureLod(current_color, uv, 0.0).rgb;
     vec2 motion = textureLod(motion_vectors, uv, 0.0).xy;
     vec2 previous_uv = uv - motion;
+    float disoccluded = textureLod(disocclusion_mask, uv, 0.0).r;
+    // Invalid histories can contain undefined data or NaNs. A zero blend weight
+    // is not sufficient: do not sample any previous-frame resource on reset.
+    if (constants.history_valid == 0u || disoccluded >= 1.0 ||
+        any(isnan(previous_uv)) || any(isinf(previous_uv)) ||
+        any(lessThan(previous_uv, vec2(0.0))) || any(greaterThanEqual(previous_uv, vec2(1.0))))
+    {
+        float luminance = dot(current, vec3(0.2126, 0.7152, 0.0722));
+        imageStore(resolved_color, pixel, vec4(max(current, vec3(0.0)), 1.0));
+        imageStore(resolved_depth, pixel, vec4(textureLod(current_depth, uv, 0.0).r));
+        imageStore(resolved_moments, pixel, vec4(luminance, luminance * luminance, 0.0, 0.0));
+        imageStore(resolved_confidence, pixel, vec4(0.0));
+        return;
+    }
     vec3 history = textureLod(previous_color, previous_uv, 0.0).rgb;
 
     vec3 minimum_color = vec3(1.0e20);
@@ -60,13 +74,11 @@ void main()
     }
     history = ycocg_to_rgb(clamp(rgb_to_ycocg(history), minimum_color, maximum_color));
     float reactive = textureLod(reactive_mask, uv, 0.0).r;
-    float disoccluded = textureLod(disocclusion_mask, uv, 0.0).r;
-    float history_weight = constants.history_valid != 0u
-                               ? constants.base_history_weight * (1.0 - reactive) * (1.0 - disoccluded)
-                               : 0.0;
+    float history_weight = constants.base_history_weight * (1.0 - reactive) * (1.0 - disoccluded);
     float previous_lock = textureLod(previous_confidence, previous_uv, 0.0).r;
     history_weight *= mix(0.5, 1.0, previous_lock);
-    vec3 resolved = mix(current, history, clamp(history_weight, 0.0, 0.98));
+    history_weight = clamp(history_weight, 0.0, 0.98);
+    vec3 resolved = mix(current, history, history_weight);
     float luminance = dot(resolved, vec3(0.2126, 0.7152, 0.0722));
     vec2 old_moments = textureLod(previous_moments, previous_uv, 0.0).rg;
     vec2 moments = mix(vec2(luminance, luminance * luminance), old_moments, history_weight);

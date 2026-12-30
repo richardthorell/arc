@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstddef>
@@ -298,7 +299,7 @@ struct exposure_resolve_push_constants
 {
     float log_range_percentiles[4]{-12.0f, 16.0f, 0.005f, 0.98f};
     float limits_speeds[4]{-8.0f, 20.0f, 3.0f, 1.0f};
-    float timing_mode[4]{1.0f / 60.0f, 1.0f, 10.0f, 0.0f};
+    float timing_mode[4]{0.0f, 1.0f, 10.0f, 0.0f};
 };
 
 inline constexpr VkDeviceSize exposure_histogram_bytes = sizeof(std::uint32_t) * 256u;
@@ -440,7 +441,8 @@ class vulkan_render_backend final : public render_backend
 public:
     vulkan_render_backend(VkInstance instance, VkSurfaceKHR surface, VkPhysicalDevice physical_device, VkDevice device,
                           VkQueue queue, VmaAllocator allocator, std::uint32_t graphics_queue_family,
-                          render_capabilities capabilities, viewport_output_type viewport_output);
+                          render_capabilities capabilities, viewport_output_type viewport_output, bool validation,
+                          vulkan_frame_fault_fn frame_fault, void* frame_fault_user_data);
 
     ~vulkan_render_backend() override;
 
@@ -941,6 +943,10 @@ private:
         std::uint64_t frame_index{};
         std::uint32_t frame_slot{};
         render_capture_camera_state camera{};
+        render_backend_frame_profile profile{};
+        float presentation_delta_seconds{};
+        VkDeviceSize exposure_offset{};
+        bool exposure_available{};
         std::vector<render_capture_image> images;
         std::vector<VkDeviceSize> offsets;
         std::vector<render_capture_object> objects;
@@ -1052,7 +1058,8 @@ private:
     void set_viewport_output_visible(std::string_view viewport_id, bool visible) override;
 
     void destroy_viewport_output(std::string_view viewport_id) override;
-    VkBuffer mesh_vertex_buffer(const gpu_mesh& mesh, gpu_scene_instance_handle instance = {}) const noexcept;
+    VkBuffer mesh_vertex_buffer(const gpu_mesh& mesh, gpu_scene_instance_handle instance = {},
+                                bool previous = false) const noexcept;
 
     void update_dynamic_mesh_vertices();
 
@@ -1516,6 +1523,11 @@ private:
     void render_viewport(VkCommandBuffer command_buffer, bool render_scene, bool render_output);
 
     VkInstance instance_{};
+    VkDebugUtilsMessengerEXT validation_messenger_{};
+    std::atomic<std::uint64_t> validation_error_count_{};
+    vulkan_frame_fault_fn frame_fault_{};
+    void* frame_fault_user_data_{};
+    bool frame_submission_failed_{};
     VkSurfaceKHR surface_{};
     VkPhysicalDevice physical_device_{};
     VkDevice device_{};
@@ -1610,6 +1622,7 @@ private:
     clustered_light_grid frame_clustered_lights_;
     world_environment_data frame_environment_;
     render_camera frame_camera_;
+    float presentation_delta_seconds_{};
     bool frame_camera_valid_{};
     double frame_simulation_time_seconds_{};
     bool frame_shadows_enabled_{true};
@@ -1877,6 +1890,10 @@ private:
     std::uint32_t temporal_output_width_{};
     std::uint32_t temporal_output_height_{};
     bool temporal_history_valid_{};
+    std::uint64_t temporal_history_frame_{};
+    std::uint64_t temporal_world_id_{};
+    std::uint64_t temporal_view_id_{};
+    std::uint64_t temporal_world_epoch_{};
     bool temporal_resources_initialized_{};
     VkImageView temporal_output_view_{};
     std::uint32_t viewport_width_{};

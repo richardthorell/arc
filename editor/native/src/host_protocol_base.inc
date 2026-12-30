@@ -2027,7 +2027,8 @@ std::string to_json(const host_command_envelope& envelope)
                        ",\"reflections\":" + bool_json(payload.reflections) +
                        ",\"traceSource\":" + bool_json(payload.trace_source) +
                        ",\"distanceField\":" + bool_json(payload.distance_field) +
-                       ",\"temporalConfidence\":" + bool_json(payload.temporal_confidence) + '}';
+                       ",\"temporalConfidence\":" + bool_json(payload.temporal_confidence) +
+                       ",\"motionVectors\":" + bool_json(payload.motion_vectors) + '}';
             else
                 return "{}";
         },
@@ -3689,6 +3690,7 @@ bool from_json(std::string_view json, host_command_envelope& envelope, std::stri
         bool_value(payload, "traceSource", command.trace_source);
         bool_value(payload, "distanceField", command.distance_field);
         bool_value(payload, "temporalConfidence", command.temporal_confidence);
+        bool_value(payload, "motionVectors", command.motion_vectors);
         envelope.payload = command;
     }
     else

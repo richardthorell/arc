@@ -730,6 +730,8 @@ struct render_frame_packet
 {
     std::uint64_t frame_index{};
     std::vector<render_event> events;
+    /** Presentation elapsed time, independent of fixed-step simulation. Zero on the first frame. */
+    float presentation_delta_seconds{};
 };
 
 /**

@@ -1,4 +1,6 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "include/arc_vertex_frame.glsl"
 
 layout(location = 0) in vec3 in_position;
 layout(location = 1) in vec3 in_normal;
@@ -55,11 +57,8 @@ void main()
     gpu_scene_instance instance = instances[instance_index];
     gpu_scene_transform transform = transforms[instance_index];
     vec4 world = transform.model * vec4(in_position, 1.0);
-    vec3 normal = normalize(mat3(transform.model) * in_normal);
-    vec3 tangent = normalize(mat3(transform.model) * in_tangent.xyz);
+    arc_transform_vertex_frame(mat3(transform.model), in_normal, in_tangent, out_normal, out_tangent);
     out_world_position = world.xyz;
-    out_normal = normal;
-    out_tangent = vec4(normalize(tangent - normal * dot(normal, tangent)), in_tangent.w);
     out_color = in_color;
     out_texcoord = in_texcoord;
     out_clip_position = constants.view_projection * world;
