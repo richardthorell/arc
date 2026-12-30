@@ -19,6 +19,7 @@ option(ARC_USE_SYSTEM_MESHOPTIMIZER "Use a system-provided meshoptimizer package
 option(ARC_USE_SYSTEM_PNG "Use a system-provided libpng package" OFF)
 
 add_subdirectory(freetype)
+add_subdirectory(ltc)
 
 if(ARC_BUILD_EDITOR)
     add_library(arc-third-party-png INTERFACE)

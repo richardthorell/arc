@@ -353,8 +353,9 @@ render_capabilities query_capabilities(VkPhysicalDevice physical_device, VkSurfa
         capabilities.virtual_shadow_allocation && properties.limits.maxPerStageDescriptorSamplers >= 18u &&
         properties.limits.maxPerStageDescriptorSampledImages >= 18u &&
         properties.limits.maxDescriptorSetSamplers >= 18u && properties.limits.maxDescriptorSetSampledImages >= 18u &&
-        properties.limits.maxPerStageDescriptorStorageBuffers >= 5u &&
-        properties.limits.maxDescriptorSetStorageBuffers >= 9u && properties.limits.maxPerStageResources >= 25u;
+        // Generated forward uses lighting, clusters, LTC and three VSM tables.
+        properties.limits.maxPerStageDescriptorStorageBuffers >= 6u &&
+        properties.limits.maxDescriptorSetStorageBuffers >= 9u && properties.limits.maxPerStageResources >= 26u;
     capabilities.virtual_shadow_lights.point = false;
     capabilities.virtual_shadow_lights.spot = false;
     capabilities.virtual_shadow_virtual_geometry = false;

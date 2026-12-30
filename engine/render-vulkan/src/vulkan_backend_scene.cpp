@@ -14,6 +14,8 @@ render_submit_result vulkan_render_backend::submit(const render_frame_packet& pa
     // and descriptors. Overlapping CPU updates requires per-frame generations.
     wait_for_in_flight_frames();
     last_profile_.frame_index = packet.frame_index;
+    last_profile_.compiled_gbuffer_draws = 0;
+    last_profile_.compiled_forward_draws = 0;
     if (packet.frame_index != temporal_history_frame_ + 1u) temporal_history_valid_ = false;
     presentation_delta_seconds_ =
         std::isfinite(packet.presentation_delta_seconds) ? std::max(packet.presentation_delta_seconds, 0.0f) : 0.0f;

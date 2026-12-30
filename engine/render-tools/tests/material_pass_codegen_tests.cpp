@@ -89,14 +89,15 @@ void require_compiles(arc::render::tools::slang_shader_compiler& compiler,
         const auto& resources = result.value().reflection.resources;
         if (!generated.virtual_shadow_sampling)
         {
-            CHECK(std::ranges::none_of(resources, [](const auto& resource)
-                                       { return resource.set == 2u && resource.binding >= 10u; }));
+            CHECK(std::ranges::none_of(
+                resources, [](const auto& resource)
+                { return resource.set == 2u && resource.binding >= 10u && resource.binding <= 15u; }));
             CHECK(std::ranges::count_if(resources,
                                         [](const auto& resource) {
                                             return resource.set == 2u &&
                                                    resource.kind ==
                                                        arc::render::shader_resource_kind::structured_buffer;
-                                        }) <= 2);
+                                        }) <= 3);
         }
         for (std::uint32_t index = 0; index < names.size(); ++index)
         {
@@ -304,10 +305,13 @@ TEST_CASE("generic transmission material forward source compiles with pinned Sla
     material.deferred_compatible = false;
     material.alpha_mode = arc::render::material_alpha_mode::blend;
 
-    const auto forward = arc::render::tools::generate_material_pass_slang(evaluator.value(), material,
-                                                                          arc::render::material_pass::forward);
-    REQUIRE(forward);
-    require_compiles(compiler, forward.value(), arc::render::material_pass::forward);
+    for (const bool virtual_shadows : {false, true})
+    {
+        const auto forward = arc::render::tools::generate_material_pass_slang(
+            evaluator.value(), material, arc::render::material_pass::forward, 0, false, virtual_shadows);
+        REQUIRE(forward);
+        require_compiles(compiler, forward.value(), arc::render::material_pass::forward);
+    }
 }
 
 TEST_CASE("handwritten Material Shaders cannot own render-pass entry points")

@@ -29,6 +29,8 @@ with tempfile.TemporaryDirectory(prefix="arc runtime metadata ") as temporary:
     library.write_bytes(b"deterministic library fixture")
     notice = root / "FreeType.txt"
     notice.write_text("Third-party attribution fixture", encoding="utf-8")
+    required_notice = root / "ltc-LICENSE.txt"
+    required_notice.write_text("Required engine attribution fixture", encoding="utf-8")
     source = root / "fixture"
     source.mkdir()
     (source / "CMakeLists.txt").write_text(f'''
@@ -39,6 +41,7 @@ set(CMAKE_SYSTEM_NAME Windows)
 set(CMAKE_SYSTEM_PROCESSOR x86_64)
 set(CMAKE_SIZEOF_VOID_P 8)
 include("{Path(module).as_posix()}")
+set_property(GLOBAL APPEND PROPERTY ARC_REQUIRED_RUNTIME_NOTICES "{required_notice.as_posix()}")
 add_executable(Game IMPORTED GLOBAL)
 set_target_properties(Game PROPERTIES IMPORTED_LOCATION "{executable.as_posix()}")
 add_library(Render SHARED IMPORTED GLOBAL)
@@ -63,6 +66,8 @@ arc_register_runtime_output(TARGET Game PROJECT_GUID "{project['guid']}"
     assert recorded_executable.samefile(executable), (recorded_executable, executable)
     assert len(data["libraries"]) == 1
     assert Path(data["notices"][0]["path"]).samefile(notice)
+    assert len(data["notices"]) == 2
+    assert Path(data["notices"][1]["path"]).samefile(required_notice)
 
     def verify(expected=True):
         result = subprocess.run([tool, "package", "--json", "--project", str(descriptor),
@@ -72,6 +77,10 @@ arc_register_runtime_output(TARGET Game PROJECT_GUID "{project['guid']}"
         assert payload["succeeded"] == expected, payload
         assert (result.returncode == 0) == expected, result
 
+    verify()
+    required_notice.write_text("Changed required engine attribution", encoding="utf-8")
+    verify(False)
+    required_notice.write_text("Required engine attribution fixture", encoding="utf-8")
     verify()
     notice.write_text("Changed attribution fixture", encoding="utf-8")
     verify(False)

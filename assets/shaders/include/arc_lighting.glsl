@@ -180,154 +180,20 @@ vec3 arc_evaluate_surface_light(
 }
 
 
-arc_ltc_sample arc_sample_ltc(float perceptual_roughness, float n_dot_v)
+#define ARC_LTC_FETCH(index) arc_ltc_lookup.samples[index]
+#define ARC_LTC_ATAN2(y, x) atan(y, x)
+#define ARC_LTC_PI ARC_PI
+#include "arc_area_ltc.shared"
+#undef ARC_LTC_FETCH
+#undef ARC_LTC_ATAN2
+#undef ARC_LTC_PI
+
+vec3 arc_evaluate_area_ltc(area_light_data light, arc_surface_data surface,
+    vec3 view_direction, vec3 world_position)
 {
-    const uint resolution = 32u;
-    float x = clamp(perceptual_roughness, 0.0, 1.0) * float(resolution - 1u);
-    float y = sqrt(clamp(1.0 - n_dot_v, 0.0, 1.0)) * float(resolution - 1u);
-    uvec2 p0 = uvec2(uint(floor(x)), uint(floor(y)));
-    uvec2 p1 = min(p0 + uvec2(1u), uvec2(resolution - 1u));
-    vec2 f = fract(vec2(x, y));
-
-    arc_ltc_sample s00 = arc_ltc_lookup.samples[p0.y * resolution + p0.x];
-    arc_ltc_sample s10 = arc_ltc_lookup.samples[p0.y * resolution + p1.x];
-    arc_ltc_sample s01 = arc_ltc_lookup.samples[p1.y * resolution + p0.x];
-    arc_ltc_sample s11 = arc_ltc_lookup.samples[p1.y * resolution + p1.x];
-
-    arc_ltc_sample result;
-    result.inverse_transform =
-        mix(mix(s00.inverse_transform, s10.inverse_transform, f.x),
-            mix(s01.inverse_transform, s11.inverse_transform, f.x), f.y);
-    result.amplitude_fresnel =
-        mix(mix(s00.amplitude_fresnel, s10.amplitude_fresnel, f.x),
-            mix(s01.amplitude_fresnel, s11.amplitude_fresnel, f.x), f.y);
-    return result;
-}
-
-mat3 arc_ltc_inverse_matrix(vec4 packed)
-{
-    // packed = (m11, m13, m31, m33), matching the CPU lookup contract.
-    return mat3(
-        packed.x, 0.0, packed.z,
-        0.0,      1.0, 0.0,
-        packed.y, 0.0, packed.w);
-}
-
-vec3 arc_ltc_edge_integral(vec3 a, vec3 b)
-{
-    float cosine = clamp(dot(a, b), -0.9999, 0.9999);
-    float theta = acos(cosine);
-    float sine = max(sin(theta), 1.0e-5);
-    return cross(a, b) * (theta / sine);
-}
-
-float arc_ltc_polygon_integral(
-    vec3 vertices[8],
-    int vertex_count,
-    vec3 basis_x,
-    vec3 basis_y,
-    vec3 basis_z,
-    mat3 inverse_transform)
-{
-    vec3 transformed[8];
-    for (int index = 0; index < vertex_count; ++index)
-    {
-        vec3 local = vec3(
-            dot(vertices[index], basis_x),
-            dot(vertices[index], basis_y),
-            dot(vertices[index], basis_z));
-        transformed[index] = normalize(inverse_transform * local);
-    }
-
-    vec3 sum = vec3(0.0);
-    for (int index = 0; index < vertex_count; ++index)
-        sum += arc_ltc_edge_integral(transformed[index], transformed[(index + 1) % vertex_count]);
-
-    // Emitter-facing culling is handled separately; absolute value keeps rectangle/disk
-    // winding conventions from changing the finite-emitter energy.
-    return clamp(abs(sum.z), 0.0, 2.0 * ARC_PI);
-}
-
-vec3 arc_evaluate_area_ltc(
-    area_light_data light,
-    arc_surface_data surface,
-    vec3 view_direction,
-    vec3 world_position)
-{
-    vec3 emitter_normal = normalize(light.direction_two_sided.xyz);
-    vec3 center_vector = light.position_shape.xyz - world_position;
-    float center_distance = length(center_vector);
-    if (center_distance <= 1.0e-5)
-        return vec3(0.0);
-
-    vec3 center_direction = center_vector / center_distance;
-    float emitter_facing = dot(emitter_normal, -center_direction);
-    if (light.direction_two_sided.w <= 0.5 && emitter_facing <= 0.0)
-        return vec3(0.0);
-
-    vec3 tangent = light.tangent_width.xyz;
-    tangent -= emitter_normal * dot(tangent, emitter_normal);
-    if (dot(tangent, tangent) < 1.0e-6)
-        tangent = abs(emitter_normal.y) < 0.99
-            ? normalize(cross(vec3(0.0, 1.0, 0.0), emitter_normal))
-            : normalize(cross(vec3(1.0, 0.0, 0.0), emitter_normal));
-    else
-        tangent = normalize(tangent);
-    vec3 bitangent = normalize(cross(emitter_normal, tangent));
-
-    float width = max(light.tangent_width.w, 1.0e-4);
-    float height = max(light.dimensions_shadow.y, 1.0e-4);
-    vec3 vertices[8];
-    int vertex_count = 4;
-
-    if (light.position_shape.w > 0.5)
-    {
-        vertex_count = 8;
-        float radius = 0.5 * width;
-        for (int index = 0; index < 8; ++index)
-        {
-            float angle = (2.0 * ARC_PI * float(index)) / 8.0;
-            vertices[index] = center_vector +
-                tangent * (cos(angle) * radius) +
-                bitangent * (sin(angle) * radius);
-        }
-    }
-    else
-    {
-        vec3 half_tangent = tangent * (0.5 * width);
-        vec3 half_bitangent = bitangent * (0.5 * height);
-        vertices[0] = center_vector - half_tangent - half_bitangent;
-        vertices[1] = center_vector + half_tangent - half_bitangent;
-        vertices[2] = center_vector + half_tangent + half_bitangent;
-        vertices[3] = center_vector - half_tangent + half_bitangent;
-    }
-
-    vec3 normal = normalize(surface.normal);
-    vec3 view = normalize(view_direction);
-    float n_dot_v = clamp(dot(normal, view), 0.0, 1.0);
-    vec3 basis_x = view - normal * n_dot_v;
-    if (dot(basis_x, basis_x) < 1.0e-6)
-        basis_x = abs(normal.y) < 0.99
-            ? normalize(cross(vec3(0.0, 1.0, 0.0), normal))
-            : normalize(cross(vec3(1.0, 0.0, 0.0), normal));
-    else
-        basis_x = normalize(basis_x);
-    vec3 basis_y = normalize(cross(normal, basis_x));
-
-    arc_ltc_sample lookup = arc_sample_ltc(surface.perceptual_roughness, n_dot_v);
-    float diffuse_integral = arc_ltc_polygon_integral(
-        vertices, vertex_count, basis_x, basis_y, normal, mat3(1.0));
-    float specular_integral = arc_ltc_polygon_integral(
-        vertices, vertex_count, basis_x, basis_y, normal, arc_ltc_inverse_matrix(lookup.inverse_transform));
-
-    vec3 diffuse_color = surface.base_color * (1.0 - surface.metallic) / ARC_PI;
-    vec3 f0 = mix(vec3(0.04), surface.base_color, surface.metallic);
-    vec3 specular_color = lookup.amplitude_fresnel.x *
-        mix(f0, vec3(1.0), clamp(lookup.amplitude_fresnel.y, 0.0, 1.0));
-
-    vec3 emitter_radiance = light.color_intensity.rgb * light.color_intensity.w;
-    return emitter_radiance *
-        (diffuse_color * diffuse_integral + specular_color * specular_integral);
+    return arc_area_ltc(light.position_shape, light.direction_two_sided, light.tangent_width,
+        light.color_intensity, light.dimensions_shadow, surface.base_color, surface.metallic,
+        surface.perceptual_roughness, surface.normal, view_direction, world_position);
 }
 
 vec3 arc_evaluate_scene_lights(

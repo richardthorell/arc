@@ -1455,6 +1455,9 @@ bool vulkan_render_backend::render_deferred_scene(VkCommandBuffer command_buffer
                 lighting_environment = &found->second.data;
         }
         if (!lighting_environment) lighting_environment = active_environment();
+        // This component is a texture-presence flag, not light intensity. With
+        // no environment asset, the bound white fallback must not become IBL.
+        constants.light_color[3] = 0.0f;
         if (lighting_environment)
         {
             const auto found = textures_.find(resource_key(lighting_environment->equirectangular_texture));
@@ -1709,6 +1712,10 @@ void vulkan_render_backend::render_viewport(VkCommandBuffer command_buffer, bool
         if (!capture_forward_scene_color(command_buffer))
             arc::diagnostics::warn("render.vulkan",
                                    "Initial forward scene-color snapshot unavailable; transmission may be degraded");
+        // Publish this slot's uniforms/descriptors before its first forward bind.
+        // Later material creation and the transparent snapshot must not rewrite
+        // a descriptor set already referenced by the recorded command buffer.
+        update_forward_scene_resources();
         transition_graph_image(command_buffer, scene_color_, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
         transition_depth(command_buffer, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
         color_attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;

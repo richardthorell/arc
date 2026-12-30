@@ -68,10 +68,12 @@ specimen; an unrelated Vulkan SDK compiler version does not satisfy this check.
 - Normal transformation uses inverse transpose; tangents use the forward matrix
   and determinant-adjusted handedness. Degenerate transforms retain a finite local
   normal and construct a stable orthogonal tangent.
-- Material pass contract **5**, code generation **11**, requires texture-space
+- Material pass contract **6**, code generation **12**, requires texture-space
   motion with inverted clip Y. Rebuild cooked programs; older contracts are
   rejected. The internal deferred push-constant encoding preserves camera position
   while storing two previous-MVP values in the unused affine model row.
+  The current version also binds the shared LTC lookup in generated forward
+  materials; see [area-light acceptance](area-lighting.md).
 - Failed submission after fence reset retires the unowned fence and requires
   backend recreation. It does not attempt to reuse CPU-tracked layouts from a
   command buffer that never executed.

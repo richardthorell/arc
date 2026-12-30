@@ -83,10 +83,10 @@ struct ltc_lookup_table
 /**
  * @brief Build ARC's deterministic LTC lookup payload.
  *
- * The v1 table uses a compact analytic GGX fit so generated data is reproducible and can
- * later be replaced by an offline higher-resolution fit without changing shader bindings.
+ * Resamples the pinned 64x64 offline GGX fit; see third_party/ltc for provenance.
+ * Backends use the native resolution to preserve smooth specular lobes.
  */
-[[nodiscard]] ltc_lookup_table build_ltc_lookup_table(std::uint32_t resolution = 32u);
+[[nodiscard]] ltc_lookup_table build_ltc_lookup_table(std::uint32_t resolution = 64u);
 
 /** @brief Bilinearly sample the canonical LTC lookup parameterization on CPU. */
 [[nodiscard]] ltc_lookup_sample sample_ltc_lookup(const ltc_lookup_table& table, float perceptual_roughness,

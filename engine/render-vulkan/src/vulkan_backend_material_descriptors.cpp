@@ -392,8 +392,8 @@ bool vulkan_render_backend::ensure_ltc_lookup_buffer()
 {
     if (ltc_lookup_buffer_.buffer != VK_NULL_HANDLE) return true;
 
-    const auto table = build_ltc_lookup_table(32u);
-    if (table.resolution != 32u || table.samples.empty()) return false;
+    const auto table = build_ltc_lookup_table(64u);
+    if (table.resolution != 64u || table.samples.size() != 64u * 64u) return false;
     static_assert(sizeof(ltc_lookup_sample) == sizeof(float) * 8u);
 
     const VkDeviceSize bytes = static_cast<VkDeviceSize>(table.samples.size() * sizeof(ltc_lookup_sample));

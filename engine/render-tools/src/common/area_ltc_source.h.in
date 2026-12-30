@@ -1,0 +1,6 @@
+#pragma once
+
+namespace arc::render::tools
+{
+inline constexpr char area_ltc_source[] = R"arc(@ARC_AREA_LTC_SOURCE@)arc";
+}

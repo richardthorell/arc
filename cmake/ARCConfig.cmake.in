@@ -56,7 +56,9 @@ endif()
 
 set(ARC_VERSION "@PROJECT_VERSION@")
 set(ARC_INSTALLATION_ROOT "${PACKAGE_PREFIX_DIR}")
-set(ARC_RUNTIME_NOTICES "${PACKAGE_PREFIX_DIR}/share/arc/licenses/FreeType.txt")
+set(ARC_RUNTIME_NOTICES
+    "${PACKAGE_PREFIX_DIR}/share/arc/licenses/FreeType.txt"
+    "${PACKAGE_PREFIX_DIR}/share/arc/licenses/ltc-LICENSE.txt")
 set(ARC_TEMPLATES_DIR "${PACKAGE_PREFIX_DIR}/share/arc/templates")
 set(ARC_PROJECT_TOOL "${PACKAGE_PREFIX_DIR}/bin/arc-project@CMAKE_EXECUTABLE_SUFFIX@")
 set(ARC_REFLECTION_GENERATOR "${PACKAGE_PREFIX_DIR}/tools/project_reflection.py")

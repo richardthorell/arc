@@ -430,6 +430,10 @@ TEST_CASE("LTC lookup generation is deterministic and bilinear sampling is bound
 
     REQUIRE(std::isfinite(smooth_front.inverse_transform[0]));
     REQUIRE(std::isfinite(grazing.inverse_transform[1]));
+    // Smooth surfaces must produce a narrow lobe even at normal incidence. The
+    // former analytic placeholder used the identity matrix at every roughness.
+    REQUIRE(smooth_front.inverse_transform[3] < 0.001f);
+    REQUIRE(rough_front.inverse_transform[3] > 1.0f);
     REQUIRE(smooth_front.amplitude_fresnel[0] >= rough_front.amplitude_fresnel[0]);
     REQUIRE(grazing.amplitude_fresnel[1] >= smooth_front.amplitude_fresnel[1]);
 
@@ -442,6 +446,18 @@ TEST_CASE("LTC lookup generation is deterministic and bilinear sampling is bound
     const auto identity = arc::render::sample_ltc_lookup(empty, 0.5f, 0.5f);
     REQUIRE(identity.inverse_transform[0] == Catch::Approx(1.0f));
     REQUIRE(identity.inverse_transform[3] == Catch::Approx(1.0f));
+
+    const auto native = arc::render::build_ltc_lookup_table();
+    REQUIRE(native.resolution == 64u);
+    for (const auto& sample : native.samples)
+    {
+        for (unsigned component = 0; component < 4; ++component)
+            REQUIRE(std::isfinite(sample.inverse_transform[component]));
+        REQUIRE(sample.inverse_transform[0] * sample.inverse_transform[3] -
+                    sample.inverse_transform[1] * sample.inverse_transform[2] >
+                0.0f);
+        REQUIRE(sample.amplitude_fresnel[1] <= sample.amplitude_fresnel[0]);
+    }
 }
 
 TEST_CASE("physical attenuation exposure and area light packing are stable")

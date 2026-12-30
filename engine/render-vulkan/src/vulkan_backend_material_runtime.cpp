@@ -36,9 +36,10 @@ bool is_forward_scene_resource(const shader_resource_descriptor& resource) noexc
            resource.name == "arcForwardLocalShadowSampler" || resource.name == "arcForwardSceneColor" ||
            resource.name == "arcForwardSceneColorSampler" || resource.name == "arcForwardShadows" ||
            resource.name == "arcForwardScene" || resource.name == "arcForwardClusterWords" ||
-           resource.name == "arcVirtualShadowAddresses" || resource.name == "arcVirtualShadowViews" ||
-           resource.name == "arcVirtualShadowPages" || resource.name == "arcVirtualShadowStaticAtlas" ||
-           resource.name == "arcVirtualShadowDynamicAtlas" || resource.name == "arcVirtualShadowSampler";
+           resource.name == "arcForwardLtcLookup" || resource.name == "arcVirtualShadowAddresses" ||
+           resource.name == "arcVirtualShadowViews" || resource.name == "arcVirtualShadowPages" ||
+           resource.name == "arcVirtualShadowStaticAtlas" || resource.name == "arcVirtualShadowDynamicAtlas" ||
+           resource.name == "arcVirtualShadowSampler";
 }
 
 std::string_view material_texture_type_name(shader_parameter_type type) noexcept
@@ -57,21 +58,26 @@ std::string_view material_texture_type_name(shader_parameter_type type) noexcept
 
 bool vulkan_render_backend::ensure_forward_scene_resources()
 {
+    const auto fail = [](std::string_view stage)
+    {
+        arc::diagnostics::warn("render.vulkan", "Forward scene resource setup failed: " + std::string(stage));
+        return false;
+    };
     const auto frame_count = frame_resource_count();
     const auto* directional = active_directional_shadow_light();
     auto shadow_settings_value =
         directional ? directional->shadow : shadow_settings{.enabled = false, .resolution = 2048};
     shadow_settings_value.resolution = std::min(std::bit_ceil(std::max(shadow_settings_value.resolution, 1u)),
                                                 resolved_config_.directional_shadow_resolution);
-    if (!ensure_shadow_resources(shadow_settings_value) || !ensure_local_shadow_resources() ||
-        !ensure_shadow_uniform_buffers())
-        return false;
+    if (!ensure_shadow_resources(shadow_settings_value)) return fail("directional shadow resources");
+    if (!ensure_local_shadow_resources()) return fail("local shadow resources");
+    if (!ensure_shadow_uniform_buffers()) return fail("shadow uniforms");
+    if (!ensure_ltc_lookup_buffer()) return fail("LTC lookup");
 
     if (forward_scene_descriptor_set_layout_ != VK_NULL_HANDLE &&
         forward_scene_descriptor_sets_.size() == frame_count && forward_scene_uniform_buffers_.size() == frame_count &&
         forward_scene_color_.width == viewport_width_ && forward_scene_color_.height == viewport_height_)
     {
-        update_forward_scene_resources();
         return true;
     }
 
@@ -81,7 +87,7 @@ bool vulkan_render_backend::ensure_forward_scene_resources()
     const VkDescriptorSetLayoutCreateInfo empty_layout{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     if (vkCreateDescriptorSetLayout(device_, &empty_layout, nullptr, &forward_empty_descriptor_set_layout_) !=
         VK_SUCCESS)
-        return false;
+        return fail("empty descriptor layout");
 
     const std::array bindings{
         VkDescriptorSetLayoutBinding{0u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1u, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
@@ -94,6 +100,7 @@ bool vulkan_render_backend::ensure_forward_scene_resources()
         VkDescriptorSetLayoutBinding{7u, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1u, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
         VkDescriptorSetLayoutBinding{8u, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1u, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
         VkDescriptorSetLayoutBinding{9u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1u, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+        VkDescriptorSetLayoutBinding{16u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1u, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
         VkDescriptorSetLayoutBinding{10u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1u, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
         VkDescriptorSetLayoutBinding{11u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1u, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
         VkDescriptorSetLayoutBinding{12u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1u, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
@@ -102,31 +109,32 @@ bool vulkan_render_backend::ensure_forward_scene_resources()
         VkDescriptorSetLayoutBinding{15u, VK_DESCRIPTOR_TYPE_SAMPLER, 1u, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
     const VkDescriptorSetLayoutCreateInfo layout{
         VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0u,
-        capabilities_.virtual_shadow_sampling ? static_cast<std::uint32_t>(bindings.size()) : 10u, bindings.data()};
+        capabilities_.virtual_shadow_sampling ? static_cast<std::uint32_t>(bindings.size()) : 11u, bindings.data()};
     if (vkCreateDescriptorSetLayout(device_, &layout, nullptr, &forward_scene_descriptor_set_layout_) != VK_SUCCESS)
-        return false;
+        return fail("scene descriptor layout");
 
-    const std::array pool_sizes{VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, frame_count * 5u},
+    const std::array pool_sizes{VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, frame_count * 6u},
                                 VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, frame_count * 5u},
                                 VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_SAMPLER, frame_count * 4u},
                                 VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, frame_count * 2u}};
     const VkDescriptorPoolCreateInfo pool{
         VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr,          0u, frame_count,
         static_cast<std::uint32_t>(pool_sizes.size()), pool_sizes.data()};
-    if (vkCreateDescriptorPool(device_, &pool, nullptr, &forward_scene_descriptor_pool_) != VK_SUCCESS) return false;
+    if (vkCreateDescriptorPool(device_, &pool, nullptr, &forward_scene_descriptor_pool_) != VK_SUCCESS)
+        return fail("descriptor pool");
 
     forward_scene_descriptor_sets_.resize(frame_count);
     std::vector<VkDescriptorSetLayout> layouts(frame_count, forward_scene_descriptor_set_layout_);
     const VkDescriptorSetAllocateInfo allocation{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, nullptr,
                                                  forward_scene_descriptor_pool_, frame_count, layouts.data()};
     if (vkAllocateDescriptorSets(device_, &allocation, forward_scene_descriptor_sets_.data()) != VK_SUCCESS)
-        return false;
+        return fail("descriptor sets");
 
     forward_scene_uniform_buffers_.resize(frame_count);
     for (auto& buffer : forward_scene_uniform_buffers_)
         if (!create_buffer(sizeof(forward_scene_uniform_data), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                            VMA_MEMORY_USAGE_CPU_TO_GPU, buffer))
-            return false;
+            return fail("scene uniform buffer");
 
     VkSamplerCreateInfo sampler{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
     sampler.magFilter = VK_FILTER_LINEAR;
@@ -136,11 +144,12 @@ bool vulkan_render_backend::ensure_forward_scene_resources()
     sampler.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     sampler.maxLod = 0.0f;
-    if (vkCreateSampler(device_, &sampler, nullptr, &forward_scene_sampler_) != VK_SUCCESS) return false;
+    if (vkCreateSampler(device_, &sampler, nullptr, &forward_scene_sampler_) != VK_SUCCESS)
+        return fail("scene sampler");
 
     if (!ensure_graph_image(forward_scene_color_, viewport_width_, viewport_height_, scene_color_format_,
                             VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT))
-        return false;
+        return fail("scene color image");
 
     update_forward_scene_resources();
     return true;
@@ -151,10 +160,10 @@ void vulkan_render_backend::update_forward_scene_resources()
     const auto slot = current_frame_slot();
     if (slot >= forward_scene_descriptor_sets_.size() || slot >= forward_scene_uniform_buffers_.size() ||
         slot >= shadow_uniform_buffers_.size() || light_buffer_.buffer == VK_NULL_HANDLE ||
-        clustered_light_buffer_.buffer == VK_NULL_HANDLE || shadow_atlas_.array_view == VK_NULL_HANDLE ||
-        shadow_atlas_.sampler == VK_NULL_HANDLE || local_shadow_atlas_.view == VK_NULL_HANDLE ||
-        local_shadow_atlas_.sampler == VK_NULL_HANDLE || forward_scene_color_.view == VK_NULL_HANDLE ||
-        forward_scene_sampler_ == VK_NULL_HANDLE)
+        clustered_light_buffer_.buffer == VK_NULL_HANDLE || ltc_lookup_buffer_.buffer == VK_NULL_HANDLE ||
+        shadow_atlas_.array_view == VK_NULL_HANDLE || shadow_atlas_.sampler == VK_NULL_HANDLE ||
+        local_shadow_atlas_.view == VK_NULL_HANDLE || local_shadow_atlas_.sampler == VK_NULL_HANDLE ||
+        forward_scene_color_.view == VK_NULL_HANDLE || forward_scene_sampler_ == VK_NULL_HANDLE)
         return;
 
     forward_scene_uniform_data scene{};
@@ -197,6 +206,8 @@ void vulkan_render_backend::update_forward_scene_resources()
     const VkDescriptorBufferInfo scene_info{scene_buffer.buffer, 0u, sizeof(forward_scene_uniform_data)};
     const VkDescriptorBufferInfo clustered_info{clustered_light_buffer_.buffer, 0u, VK_WHOLE_SIZE};
 
+    const VkDescriptorBufferInfo ltc_info{ltc_lookup_buffer_.buffer, 0u, VK_WHOLE_SIZE};
+
     // Unavailable VSM resources still receive valid descriptors. Per-light routing
     // remains conventional until the real tables and depth tiles are usable.
     const auto& vsm = virtual_shadow_resources_;
@@ -212,13 +223,13 @@ void vulkan_render_backend::update_forward_scene_resources()
                               VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL}};
     const VkDescriptorImageInfo vsm_sampler{vsm.sampler ? vsm.sampler : local_shadow_atlas_.sampler, VK_NULL_HANDLE,
                                             VK_IMAGE_LAYOUT_UNDEFINED};
-    std::array<VkWriteDescriptorSet, 16> writes{};
+    std::array<VkWriteDescriptorSet, 17> writes{};
     const auto set = forward_scene_descriptor_sets_[slot];
     for (std::uint32_t binding = 0u; binding < writes.size(); ++binding)
     {
         writes[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[binding].dstSet = set;
-        writes[binding].dstBinding = binding;
+        writes[binding].dstBinding = binding < 10u ? binding : (binding == 10u ? 16u : binding - 1u);
         writes[binding].descriptorCount = 1u;
     }
     writes[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -241,20 +252,22 @@ void vulkan_render_backend::update_forward_scene_resources()
     writes[8].pBufferInfo = &scene_info;
     writes[9].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     writes[9].pBufferInfo = &clustered_info;
+    writes[10].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    writes[10].pBufferInfo = &ltc_info;
     for (std::size_t index = 0; index < vsm_buffers.size(); ++index)
     {
-        writes[10 + index].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        writes[10 + index].pBufferInfo = &vsm_buffers[index];
+        writes[11 + index].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        writes[11 + index].pBufferInfo = &vsm_buffers[index];
     }
     for (std::size_t index = 0; index < vsm_images.size(); ++index)
     {
-        writes[13 + index].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-        writes[13 + index].pImageInfo = &vsm_images[index];
+        writes[14 + index].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+        writes[14 + index].pImageInfo = &vsm_images[index];
     }
-    writes[15].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
-    writes[15].pImageInfo = &vsm_sampler;
+    writes[16].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
+    writes[16].pImageInfo = &vsm_sampler;
     vkUpdateDescriptorSets(device_,
-                           capabilities_.virtual_shadow_sampling ? static_cast<std::uint32_t>(writes.size()) : 10u,
+                           capabilities_.virtual_shadow_sampling ? static_cast<std::uint32_t>(writes.size()) : 11u,
                            writes.data(), 0u, nullptr);
 }
 
@@ -303,7 +316,6 @@ bool vulkan_render_backend::capture_forward_scene_color(VkCommandBuffer command_
                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1u, &copy);
     transition_graph_image(command_buffer, forward_scene_color_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     transition_graph_image(command_buffer, scene_color_, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-    update_forward_scene_resources();
     return true;
 }
 
