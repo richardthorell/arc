@@ -1261,6 +1261,26 @@ bool vulkan_render_backend::render_deferred_scene(VkCommandBuffer command_buffer
     }
     if (!has_opaque_draws) return false;
 
+    // Resolve cutout pipelines before recording rendering commands. The generic
+    // prepass only knows the conventional base texture, not compiled opacity.
+    const auto prepare_cutout = [&](const draw_mesh_event& draw)
+    {
+        const auto found = materials_.find(resource_key(draw.material));
+        if (found != materials_.end() && found->second.data.alpha_mode == material_alpha_mode::masked &&
+            found->second.data.runtime_program && !material_is_terrain(draw) && !material_requires_forward(draw))
+            ensure_runtime_gbuffer_pipeline(found->second);
+    };
+    for (const auto& draw : frame_draws_)
+        prepare_cutout(draw);
+    for (const auto& draw : frame_virtual_draws_)
+        prepare_cutout(draw.draw);
+    const auto compiled_cutout = [&](const draw_mesh_event& draw)
+    {
+        const auto found = materials_.find(resource_key(draw.material));
+        return found != materials_.end() && found->second.data.alpha_mode == material_alpha_mode::masked &&
+               found->second.runtime.gbuffer_pipeline != VK_NULL_HANDLE;
+    };
+
     transition_depth(command_buffer, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
 
     {
@@ -1285,7 +1305,8 @@ bool vulkan_render_backend::render_deferred_scene(VkCommandBuffer command_buffer
         {
             // Blended surfaces test against opaque depth later; writing them
             // here hides the background and every transparent layer behind them.
-            if (draw.mode == render_mode::wireframe || material_alpha_mode_for(draw) == material_alpha_mode::blend)
+            if (draw.mode == render_mode::wireframe || material_alpha_mode_for(draw) == material_alpha_mode::blend ||
+                compiled_cutout(draw))
                 continue;
             VkDescriptorSet descriptor_set = material_descriptor_set_for(draw);
             vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow_pipeline_layout_, 0, 1,
@@ -1296,7 +1317,7 @@ bool vulkan_render_backend::render_deferred_scene(VkCommandBuffer command_buffer
         for (const auto& draw : frame_virtual_draws_)
         {
             if (draw.draw.mode == render_mode::wireframe ||
-                material_alpha_mode_for(draw.draw) == material_alpha_mode::blend)
+                material_alpha_mode_for(draw.draw) == material_alpha_mode::blend || compiled_cutout(draw.draw))
                 continue;
             VkDescriptorSet descriptor_set = material_descriptor_set_for(draw.draw);
             vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow_pipeline_layout_, 0, 1,

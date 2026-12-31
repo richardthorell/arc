@@ -898,7 +898,9 @@ bool vulkan_render_backend::create_runtime_gbuffer_pipeline(gpu_material& materi
     multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
     VkPipelineDepthStencilStateCreateInfo depth{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
     depth.depthTestEnable = VK_TRUE;
-    depth.depthWriteEnable = VK_FALSE;
+    // Compiled cutouts evaluate opacity here, rather than in the conventional
+    // depth prepass, which cannot execute their authored material graph.
+    depth.depthWriteEnable = material.data.alpha_mode == material_alpha_mode::masked ? VK_TRUE : VK_FALSE;
     depth.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
     std::array<VkPipelineColorBlendAttachmentState, 6> attachments{};
     for (auto& attachment : attachments)
@@ -1259,8 +1261,8 @@ bool vulkan_render_backend::ensure_runtime_gbuffer_pipeline(gpu_material& materi
                                                      std::to_string(program->material_abi) + ", expected pass " +
                                                      std::to_string(material_pass_contract_version) + " / ABI " +
                                                      std::to_string(material_abi_version) + ')');
-    if (material.data.alpha_mode != material_alpha_mode::opaque)
-        return reject_runtime_material(material, "compiled preview execution currently requires an opaque material");
+    if (material.data.alpha_mode == material_alpha_mode::blend)
+        return reject_runtime_material(material, "blended compiled materials require the forward pass");
     const auto* pass = runtime_gbuffer_pass(material);
     if (pass == nullptr || pass->compiled.bytecode.empty())
         return reject_runtime_material(material, "compiled material does not provide an executable G-buffer pass");
