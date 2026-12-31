@@ -52,7 +52,7 @@ if(ARC_FETCH_THIRD_PARTY)
     target_link_libraries(arc-third-party-jolt INTERFACE Jolt)
     set_target_properties(Jolt PROPERTIES EXPORT_NAME _JoltLibrary)
     install(TARGETS Jolt EXPORT ARCTargets
-        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT sdk-private
+        ARCHIVE DESTINATION "lib/${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}/$<CONFIG>" COMPONENT sdk-private
         LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT sdk-private
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT sdk-private)
     configure_file("${jolt_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_BINARY_DIR}/Jolt-LICENSE.txt" COPYONLY)
