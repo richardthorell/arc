@@ -135,6 +135,8 @@ std::string windows_benchmark::after_present(windows_vulkan_presenter& presenter
         if (profile.validation_error_count) return "Vulkan validation errors occurred during the benchmark";
         if (!options.capture_directory && profile.validation_enabled)
             return "Timing run requires validation to be disabled";
+        if (options.capture_directory && !profile.validation_enabled)
+            return "Capture run requires Vulkan validation to be available and enabled";
         if (profile.graph.view.render_extent.width != options.width ||
             profile.graph.view.render_extent.height != options.height)
             return "Actual render extent differs from the requested benchmark resolution";
@@ -151,7 +153,17 @@ std::string windows_benchmark::after_present(windows_vulkan_presenter& presenter
             state.peak_working_set =
                 std::max(state.peak_working_set, static_cast<std::uint64_t>(memory.PeakWorkingSetSize));
         }
-        if (elapsed >= options.warmup_seconds && state.previous_present != clock::time_point{})
+        if (state.previous_present == clock::time_point{})
+        {
+            // Pipeline preparation can dominate the first submitted frame.
+            // Preserve that cost, then begin the requested warmup interval.
+            state.report["firstPresentationMs"] = elapsed * 1000.0;
+            state.report["validationEnabled"] = profile.validation_enabled;
+            state.began = now;
+            state.previous_present = now;
+            return {};
+        }
+        if (elapsed >= options.warmup_seconds)
         {
             if (state.samples.size() >= 2'000'000) return "Benchmark sample limit reached";
             double gpu{};

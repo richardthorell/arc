@@ -80,6 +80,8 @@ std::string windows_vulkan_presenter::initialize(void* native_window, project::p
     if (!world) return "Packaged runtime startup world is unavailable";
 
     render::vulkan::vulkan_backend_config backend_config;
+    if (session.boot().launch.host.benchmark)
+        backend_config.enable_validation = session.boot().launch.host.benchmark->capture_directory.has_value();
     backend_config.instance_extensions = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME};
     backend_config.create_surface = create_win32_surface;
     backend_config.surface_user_data = native_window;
