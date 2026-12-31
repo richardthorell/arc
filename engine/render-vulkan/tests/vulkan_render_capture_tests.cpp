@@ -9,6 +9,7 @@
 #define VK_USE_PLATFORM_WIN32_KHR
 #include <arc/render/vulkan/vulkan_backend.h>
 #include <arc/render/render.h>
+#include <arc/render/primitives.h>
 #include <arc/render/cooked_material_texture_bindings.h>
 #if defined(ARC_CAPTURE_MATERIAL_COMPILER)
 #include <arc/render_tools/render_tools.h>
@@ -666,6 +667,47 @@ TEST_CASE("Vulkan material instances share pipelines through updates and retirem
     const auto captured = fixture.capture(0, true);
     CHECK(channel(captured, render_capture_channel::scene_color).data ==
           channel(before, render_capture_channel::scene_color).data);
+}
+
+TEST_CASE("Vulkan compiled room remains visible after moving the camera inside", "[gpu][capture][materials]")
+{
+    bool gpu_driven = false;
+    SECTION("CPU submission") {}
+    SECTION("GPU submission")
+    {
+        gpu_driven = true;
+    }
+    capture_fixture fixture(gpu_driven);
+    fixture.world.items[0].mesh = fixture.service.create_mesh(make_cube_mesh(10.0f));
+    fixture.world.items[0].material = fixture.service.create_material(compiled_material());
+    fixture.world.items[0].world_bounds = {{-5, -5, -5}, {5, 5, 5}};
+    auto& camera = fixture.world.camera;
+    camera.near_plane = 0.1f;
+    camera.far_plane = 100.0f;
+    camera.projection = {};
+    camera.projection(0, 0) = camera.projection(1, 1) = 1.5f;
+    camera.projection(2, 2) = 100.0f / (0.1f - 100.0f);
+    camera.projection(2, 3) = 10.0f / (0.1f - 100.0f);
+    camera.projection(3, 2) = -1;
+    for (const float z : {8.0f, 0.0f})
+    {
+        camera.position = {0, 0, z};
+        camera.view = arc::math::identity<float, 4>();
+        camera.view(2, 3) = -z;
+        camera.view_projection = arc::math::matmul(camera.projection, camera.view);
+        REQUIRE(arc::math::try_inverse(camera.view_projection, camera.inverse_view_projection));
+        camera.unjittered_inverse_view_projection = camera.inverse_view_projection;
+        camera.camera_cut = true;
+        for (unsigned frame = 0; frame < 12; ++frame)
+        {
+            fixture.render(1.0f / 60.0f);
+            camera.camera_cut = false;
+        }
+        const auto captured =
+            fixture.capture(0, false, {render_capture_channel::object_id, render_capture_channel::base_color});
+        const auto pixels = object_pixels(captured);
+        CHECK(pixels.size() > fixture.extent * fixture.extent / 2);
+    }
 }
 
 TEST_CASE("Vulkan compiled materials preserve camera direction and texture-space skinned motion", "[gpu][capture]")
