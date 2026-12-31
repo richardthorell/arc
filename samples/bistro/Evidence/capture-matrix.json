@@ -1,0 +1,319 @@
+{
+  "status": "diagnostic matrix completed; subsequent host memory exhaustion prevents stability acceptance",
+  "shaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+  "worldEpoch": 2,
+  "sceneRevision": 2,
+  "settleFrames": 12,
+  "views": [
+    {
+      "bookmark": {
+        "id": "01-exterior-establishing",
+        "name": "Exterior establishing",
+        "position": [
+          -12,
+          6,
+          16
+        ],
+        "target": [
+          3,
+          3,
+          -5
+        ]
+      },
+      "channels": [
+        "color",
+        "sceneColor",
+        "depth",
+        "objectId",
+        "normals",
+        "baseColor",
+        "materialProperties",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "validationErrors": 0,
+      "exposureEV100": 11.757961,
+      "frameIndex": 13,
+      "anomalies": []
+    },
+    {
+      "bookmark": {
+        "id": "02-street-architecture",
+        "name": "Street-level architecture",
+        "position": [
+          -15,
+          1.8,
+          6
+        ],
+        "target": [
+          6,
+          5,
+          -3
+        ]
+      },
+      "channels": [
+        "color",
+        "sceneColor",
+        "depth",
+        "objectId",
+        "normals",
+        "baseColor",
+        "materialProperties",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "validationErrors": 0,
+      "exposureEV100": 11.867608,
+      "frameIndex": 28,
+      "anomalies": []
+    },
+    {
+      "bookmark": {
+        "id": "03-outdoor-seating",
+        "name": "Outdoor seating",
+        "position": [
+          -4,
+          1.8,
+          5
+        ],
+        "target": [
+          4,
+          1.2,
+          0
+        ]
+      },
+      "channels": [
+        "color",
+        "sceneColor",
+        "depth",
+        "objectId",
+        "normals",
+        "baseColor",
+        "materialProperties",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "validationErrors": 0,
+      "exposureEV100": 11.482598,
+      "frameIndex": 43,
+      "anomalies": []
+    },
+    {
+      "bookmark": {
+        "id": "04-foliage-details",
+        "name": "Foliage and detail props",
+        "position": [
+          -9,
+          1.8,
+          2
+        ],
+        "target": [
+          -4,
+          1.3,
+          -1
+        ]
+      },
+      "channels": [
+        "color",
+        "sceneColor",
+        "depth",
+        "objectId",
+        "normals",
+        "baseColor",
+        "materialProperties",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "validationErrors": 0,
+      "exposureEV100": 11.970407,
+      "frameIndex": 58,
+      "anomalies": []
+    },
+    {
+      "bookmark": {
+        "id": "05-entrance",
+        "name": "Entrance",
+        "position": [
+          -0.8,
+          1.8,
+          4
+        ],
+        "target": [
+          -0.8,
+          1.7,
+          -4
+        ]
+      },
+      "channels": [
+        "color",
+        "sceneColor",
+        "depth",
+        "objectId",
+        "normals",
+        "baseColor",
+        "materialProperties",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "validationErrors": 0,
+      "exposureEV100": 11.51452,
+      "frameIndex": 74,
+      "anomalies": []
+    },
+    {
+      "bookmark": {
+        "id": "06-interior-dining",
+        "name": "Interior dining",
+        "position": [
+          2,
+          1.8,
+          -3
+        ],
+        "target": [
+          5,
+          1.5,
+          -12
+        ]
+      },
+      "channels": [
+        "color",
+        "sceneColor",
+        "depth",
+        "objectId",
+        "normals",
+        "baseColor",
+        "materialProperties",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "validationErrors": 0,
+      "exposureEV100": 11.292934,
+      "frameIndex": 90,
+      "anomalies": []
+    },
+    {
+      "bookmark": {
+        "id": "07-bar-wine",
+        "name": "Bar and wine bottles",
+        "position": [
+          8,
+          1.8,
+          -8
+        ],
+        "target": [
+          13,
+          1.5,
+          -9
+        ]
+      },
+      "channels": [
+        "color",
+        "sceneColor",
+        "depth",
+        "objectId",
+        "normals",
+        "baseColor",
+        "materialProperties",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "validationErrors": 0,
+      "exposureEV100": 11.1982,
+      "frameIndex": 105,
+      "anomalies": []
+    },
+    {
+      "bookmark": {
+        "id": "08-interior-outward",
+        "name": "Interior looking outside",
+        "position": [
+          1,
+          1.8,
+          -5
+        ],
+        "target": [
+          -0.8,
+          1.7,
+          5
+        ]
+      },
+      "channels": [
+        "color",
+        "sceneColor",
+        "depth",
+        "objectId",
+        "normals",
+        "baseColor",
+        "materialProperties",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "validationErrors": 0,
+      "exposureEV100": 10.430421,
+      "frameIndex": 120,
+      "anomalies": []
+    },
+    {
+      "bookmark": {
+        "id": "09-exterior-windows",
+        "name": "Exterior looking through windows",
+        "position": [
+          5,
+          1.8,
+          3
+        ],
+        "target": [
+          5,
+          1.6,
+          -6
+        ]
+      },
+      "channels": [
+        "color",
+        "sceneColor",
+        "depth",
+        "objectId",
+        "normals",
+        "baseColor",
+        "materialProperties",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "validationErrors": 0,
+      "exposureEV100": 11.021818,
+      "frameIndex": 135,
+      "anomalies": []
+    },
+    {
+      "bookmark": {
+        "id": "10-high-overview",
+        "name": "High-angle overview",
+        "position": [
+          -22,
+          28,
+          28
+        ],
+        "target": [
+          5,
+          2,
+          -5
+        ]
+      },
+      "channels": [
+        "color",
+        "sceneColor",
+        "depth",
+        "objectId",
+        "normals",
+        "baseColor",
+        "materialProperties",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "validationErrors": 0,
+      "exposureEV100": 13.056089,
+      "frameIndex": 151,
+      "anomalies": []
+    }
+  ]
+}

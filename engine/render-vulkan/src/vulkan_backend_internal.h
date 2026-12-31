@@ -1008,6 +1008,10 @@ private:
 
     void collect_frame_capture_result();
 
+    void publish_frame_profile();
+
+    void publish_frame_capture(render_frame_capture_result result);
+
     clustered_light_grid_profile make_clustered_light_profile() const noexcept;
 
     static std::uint64_t light_shadow_key(render_object_id object) noexcept;
@@ -1596,8 +1600,11 @@ private:
     render_object_pick_result last_pick_result_{};
     gpu_buffer pick_readback_buffer_;
     object_pick_readback in_flight_pick_;
-    std::optional<render_frame_capture_request> pending_capture_request_;
-    render_frame_capture_result last_capture_result_{};
+    // Queries may run on the editor thread while presentation completes a frame.
+    // Publish immutable snapshots so readers retain the storage they are copying.
+    std::atomic<std::shared_ptr<const render_backend_frame_profile>> published_profile_;
+    std::atomic<std::shared_ptr<const render_frame_capture_request>> pending_capture_request_;
+    std::atomic<std::shared_ptr<const render_frame_capture_result>> published_capture_;
     gpu_buffer capture_readback_buffer_;
     VkDeviceSize capture_readback_capacity_{};
     frame_capture_readback in_flight_capture_;

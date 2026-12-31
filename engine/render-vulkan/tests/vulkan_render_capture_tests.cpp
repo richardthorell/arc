@@ -18,10 +18,12 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <iostream>
 #include <sstream>
+#include <thread>
 
 namespace
 {
@@ -332,6 +334,48 @@ std::vector<float> area_pixels(capture_fixture& fixture, bool compiled_forward, 
 #endif
 } // namespace
 
+TEST_CASE("Vulkan capture queries retain complete snapshots during presentation", "[gpu][capture]")
+{
+    capture_fixture fixture;
+    fixture.extent = 256;
+    const auto first = fixture.capture();
+    auto* backend = fixture.service.backend();
+    std::atomic<unsigned> reads{};
+    std::atomic<bool> consistent{true};
+    std::jthread reader(
+        [&](std::stop_token stop)
+        {
+            std::uint64_t previous{};
+            while (!stop.stop_requested())
+            {
+                const auto result = backend->last_frame_capture();
+                const auto profile = backend->last_frame_profile();
+                bool valid = result.available && result.succeeded && result.capture_id >= previous &&
+                             result.profile.frame_index == result.frame_index &&
+                             result.images.size() == first.images.size() && profile.validation_error_count == 0;
+                if (valid)
+                    for (std::size_t index = 0; index < result.images.size(); ++index)
+                    {
+                        const auto& image = result.images[index];
+                        const auto& expected = first.images[index];
+                        valid = valid && image.channel == expected.channel && image.width == expected.width &&
+                                image.height == expected.height && image.data.size() == expected.data.size();
+                    }
+                if (!valid) consistent.store(false);
+                previous = result.capture_id;
+                ++reads;
+            }
+        });
+    while (reads.load() == 0)
+        std::this_thread::yield();
+    for (unsigned iteration = 0; iteration < 12; ++iteration)
+        REQUIRE(fixture.capture().capture_id > first.capture_id);
+    reader.request_stop();
+    reader.join();
+    CHECK(reads.load() > 1);
+    CHECK(consistent.load());
+}
+
 TEST_CASE("Vulkan captures reset temporal history on first frame resize cut and world replacement", "[gpu][capture]")
 {
     capture_fixture fixture;
@@ -439,6 +483,31 @@ TEST_CASE("Vulkan skinned motion includes deformation with stationary camera and
 }
 
 #if defined(ARC_CAPTURE_MATERIAL_COMPILER)
+TEST_CASE("Vulkan analytic sky ambient follows radiance in deferred and forward", "[gpu][capture][calibration]")
+{
+    for (const bool forward : {false, true})
+    {
+        capture_fixture fixture;
+        area_receiver(fixture);
+        fixture.world.area_lights.clear();
+        auto& environment = fixture.world.environment;
+        environment.source = sky_source_mode::physical_atmosphere;
+        environment.atmosphere.tint = {1.0f, 1.0f, 1.0f};
+        environment.celestial.sun_direction = {0.0f, -1.0f, 0.0f};
+        environment.lighting.source = environment_lighting_source_mode::follow_sky;
+        environment.lighting.diffuse_intensity = 1.0f;
+        fixture.world.items[0].material = fixture.service.create_material(area_material(1.0f, 0.0f, forward));
+        const auto day = fixture.capture(0.0f, true);
+        const auto radiance = hdr_pixel(day, 2080)[0];
+        CHECK(radiance > 100.0f);
+        environment.radiance_intensity = 2.0f;
+        CHECK(hdr_pixel(fixture.capture(0.0f, true), 2080)[0] == Catch::Approx(radiance * 2.0f).epsilon(0.02f));
+        environment.radiance_intensity = 1.0f;
+        environment.celestial.sun_direction = {0.0f, 1.0f, 0.0f};
+        CHECK(hdr_pixel(fixture.capture(0.0f, true), 2080)[0] == Catch::Approx(radiance * 0.025f).epsilon(0.02f));
+    }
+}
+
 TEST_CASE("Vulkan textured material descriptors remain valid across repeated mesh draws", "[gpu][capture][materials]")
 {
     capture_fixture fixture(false, anti_aliasing_method::disabled);

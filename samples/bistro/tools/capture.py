@@ -70,6 +70,10 @@ def capture(args) -> None:
     args.output.mkdir(parents=True, exist_ok=False)
     (args.output / "scene.json").write_text(json.dumps(scene, indent=2), encoding="utf-8")
     (args.output / "gateway-openapi.json").write_bytes(gateway.schema)
+    render_options = {"visualization": "standard", "grid": False, "selectionOutline": False,
+                      "hoverOutline": False, "selectionBounds": False, "componentGizmos": False,
+                      "shadows": not args.no_shadows}
+    gateway.call("viewport.setRenderOptions", {**render_options, "waitFrames": 0})
     for bookmark in bookmarks:
         state = gateway.call("viewport.move", {
             "action": "place", "position": bookmark["position"], "target": bookmark["target"], "waitFrames": 0})
@@ -84,9 +88,7 @@ def capture(args) -> None:
             time.sleep(1.0)
             state = gateway.call("viewport.state")
         result = gateway.call("viewport.debug", {
-            "renderOptions": {"visualization": "standard", "grid": False, "selectionOutline": False,
-                              "hoverOutline": False, "selectionBounds": False, "componentGizmos": False,
-                              "shadows": not args.no_shadows},
+            "renderOptions": render_options,
             "capture": {"color": True, **{channel: not args.color_only for channel in
                         ["depth", "normals", "objectId", "sceneColor", "baseColor", "materialProperties",
                          "motionVectors", "temporalConfidence"]},

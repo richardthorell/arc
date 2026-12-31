@@ -1,0 +1,135 @@
+{
+  "status": "diagnostic-only; not an approved reference",
+  "commit": "6de30d1c plus capture snapshot and sky calibration changes",
+  "bookmark": {
+    "id": "02-street-architecture",
+    "name": "Street-level architecture",
+    "position": [
+      -15,
+      1.8,
+      6
+    ],
+    "target": [
+      6,
+      5,
+      -3
+    ]
+  },
+  "settleFrames": 12,
+  "capture": {
+    "frameIndex": 28,
+    "shaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+    "exposureEV100": 11.867608,
+    "exposure": {
+      "brightenSpeed": 3,
+      "compensationEV": 0,
+      "darkenSpeed": 1,
+      "manualEV100": 10,
+      "maximumEV100": 20,
+      "meteredEV100": 11.867923736572266,
+      "meteredSampleWeight": 67014,
+      "metering": "average",
+      "minimumEV100": -8,
+      "mode": "automatic",
+      "multiplier": 0.0002230040408903733
+    },
+    "validationEnabled": true,
+    "validationErrors": 0,
+    "compiledGbufferDraws": 3044,
+    "compiledForwardDraws": 836,
+    "compiledMaterialPipelineCreations": 0,
+    "compiledMaterialPipelineCacheHits": 0,
+    "renderPath": "deferred",
+    "camera": {
+      "position": [
+        -15,
+        1.8,
+        6
+      ],
+      "forward": [
+        0.91026,
+        0.138706,
+        -0.390111
+      ],
+      "up": [
+        -0.127491,
+        0.990334,
+        0.054639
+      ],
+      "projectionType": "perspective",
+      "nearPlane": 0.25,
+      "farPlane": 500,
+      "renderExtent": [
+        1226,
+        878
+      ],
+      "outputExtent": [
+        1226,
+        878
+      ],
+      "viewProjection": [
+        0.488806,
+        -0.220245,
+        0.910715,
+        0.91026,
+        2.8e-05,
+        1.715396,
+        0.138776,
+        0.138706,
+        1.140036,
+        0.094391,
+        -0.390307,
+        -0.390111,
+        0.49183,
+        -6.957737,
+        15.502648,
+        15.744898
+      ],
+      "inverseViewProjection": [
+        0.317572,
+        0,
+        0.741002,
+        0,
+        -0.073607,
+        0.571769,
+        0.031546,
+        0,
+        59.969997,
+        -7.196401,
+        -23.987997,
+        -3.998,
+        -59.089752,
+        7.338345,
+        23.609715,
+        4
+      ],
+      "projection": [
+        1.240408,
+        0,
+        0,
+        0,
+        0,
+        1.732051,
+        0,
+        0,
+        -0.000204,
+        -0.000633,
+        -1.0005,
+        -1,
+        0,
+        0,
+        -0.250125,
+        0
+      ],
+      "telemetry": {
+        "yawDegrees": 66.80143227657346,
+        "pitchDegrees": 7.972978118977526,
+        "rollDegrees": -3.130584063707051e-06,
+        "forwardLength": 0.9999996071784227,
+        "upLength": 1.0000004034789187,
+        "orthogonality": 3.52149996281359e-08
+      }
+    }
+  },
+  "anomalies": []
+}

@@ -16,6 +16,30 @@
 #include <memory>
 #include <vector>
 
+TEST_CASE("Analytic sky and diffuse fallback share radiance exposure and daylight calibration")
+{
+    using namespace arc::render;
+    world_environment_data environment;
+    environment.atmosphere.tint = {1.0f, 0.5f, 0.25f};
+    environment.celestial.sun_direction = {0.0f, -1.0f, 0.0f};
+    CHECK(sky_radiance_multiplier(environment) == 6000.0f);
+    const auto day = sky_diffuse_fallback(environment);
+    CHECK(day[0] == Catch::Approx(1680.0f));
+    CHECK(day[1] == Catch::Approx(840.0f));
+    CHECK(sky_diffuse_fallback(environment, {0.0f, 1.0f, 0.0f})[0] == Catch::Approx(day[0] * 0.025f));
+    environment.radiance_intensity = 2.0f;
+    environment.atmosphere.exposure = 3.0f;
+    CHECK(sky_diffuse_fallback(environment)[0] == Catch::Approx(day[0] * 6.0f));
+    environment.radiance_intensity = 0.0f;
+    CHECK(sky_diffuse_fallback(environment)[0] == 0.0f);
+    environment.radiance_intensity = 2.0f;
+    environment.source = sky_source_mode::solid_color;
+    environment.solid_color = {3.0f, 4.0f, 5.0f};
+    CHECK(sky_radiance_multiplier(environment) == 2.0f);
+    CHECK(sky_diffuse_fallback(environment)[0] == 6.0f);
+    environment.source = sky_source_mode::hdri;
+    CHECK(sky_radiance_multiplier(environment) == 2.0f);
+}
 #if !defined(ARC_RENDER_TEST_ASSET_ROOT)
 #define ARC_RENDER_TEST_ASSET_ROOT "assets"
 #endif

@@ -231,13 +231,14 @@ render_submit_result vulkan_render_backend::submit(const render_frame_packet& pa
         math::vector3f ambient = frame_environment_.lighting.constant_color;
         if (frame_environment_.lighting.source == environment_lighting_source_mode::follow_sky)
         {
-            ambient = frame_environment_.source == sky_source_mode::solid_color
-                          ? frame_environment_.solid_color
-                          : math::vector3f{frame_environment_.atmosphere.tint[0] * 0.28f,
-                                           frame_environment_.atmosphere.tint[1] * 0.28f,
-                                           frame_environment_.atmosphere.tint[2] * 0.28f};
+            ambient = sky_diffuse_fallback(frame_environment_, frame_directional_lights_.empty()
+                                                                   ? math::vector3f{}
+                                                                   : frame_directional_lights_.front().direction);
         }
-        if (frame_environment_.lighting.source != environment_lighting_source_mode::hdri || !lighting_environment)
+        const bool use_hdri = frame_environment_.lighting.source == environment_lighting_source_mode::hdri ||
+                              (frame_environment_.lighting.source == environment_lighting_source_mode::follow_sky &&
+                               frame_environment_.source == sky_source_mode::hdri);
+        if (!use_hdri || !lighting_environment)
         {
             frame_lighting_.ambient_color_intensity = {ambient[0], ambient[1], ambient[2],
                                                        frame_environment_.lighting.diffuse_intensity};
@@ -268,6 +269,7 @@ render_submit_result vulkan_render_backend::submit(const render_frame_packet& pa
     update_light_buffer();
     update_clustered_light_buffer();
     warn_about_skipped_lights(frame_lighting_);
+    publish_frame_profile();
 
     std::ostringstream message;
     message << "vulkan accepted frame " << packet.frame_index << " with " << packet.events.size() << " event(s) and "

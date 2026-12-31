@@ -123,7 +123,7 @@ lumens. Glass, bottles and liquids use transparent forward materials. Their
 tints approximate color; wavelength-dependent absorption, nested liquid
 priorities and physical refraction are not implemented by this sample.
 
-Ten initial [bookmarks](Authoring/Bookmarks.json) cover the exterior, entrance,
+Ten [bookmarks](Authoring/Bookmarks.json) cover the exterior, entrance,
 interior and window transitions. With this project open in the editor:
 
 ```powershell
@@ -137,8 +137,15 @@ depth, normals, object IDs, material properties, motion and temporal confidence
 with renderer/path metadata. It refuses to overwrite an existing capture folder
 and never updates goldens. These diagnostic runs are not performance runs.
 The authored exposure bounds apply to the scene camera; the editor inspection
-camera has separate settings recorded in each capture. Initial bookmark framing, source alignment and materials are still awaiting
-rendered review; this is not visual acceptance.
+camera has separate settings recorded in each capture. Source alignment,
+material fidelity and revised bookmark framing still require acceptance.
+
+Reviewed street/interior images and the completed diagnostic channel matrix are
+in [Evidence/README.md](Evidence/README.md), including the subsequent editor
+memory failure. These are diagnostic evidence, not approved golden references.
+For opt-in native crash diagnostics, set `ARC_NATIVE_CRASH_DUMP` to a new local
+`.dmp` path before launching the editor. Existing dumps are never overwritten;
+keep dumps outside Git because they may contain process data.
 
 Current source/geometry evidence: all 641 files verified after an independent
 GitHub LFS checkout; complete FBX imports have no diagnostics; the conventional

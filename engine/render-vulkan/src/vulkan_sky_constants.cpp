@@ -1,4 +1,5 @@
 #include "vulkan_sky_constants.h"
+#include <arc/render/lighting.h>
 
 #include <arc/math/math.h>
 
@@ -15,7 +16,6 @@ constexpr math::vector3f default_sun_direction{0.35f, -0.85f, -0.40f};
 constexpr float default_vertical_fov_tangent = 0.57735f;
 constexpr float minimum_projection_scale = 0.0001f;
 constexpr float minimum_sun_angular_radius_degrees = 0.01f;
-constexpr float minimum_environment_exposure = 0.001f;
 constexpr float maximum_star_density = 0.99f;
 constexpr float star_twinkle_amplitude = 0.15f;
 constexpr float star_twinkle_frequency = 2.17f;
@@ -110,10 +110,7 @@ sky_push_constants build_sky_push_constants(const world_environment_data& enviro
                                   : environment.atmosphere.rayleigh_strength;
     constants.atmosphere[1] = environment.atmosphere.mie_strength;
     constants.atmosphere[2] = environment.atmosphere.ozone_strength;
-    constants.atmosphere[3] =
-        environment.radiance_intensity * (environment.source == sky_source_mode::physical_atmosphere
-                                              ? std::max(environment.atmosphere.exposure, minimum_environment_exposure)
-                                              : 1.0f);
+    constants.atmosphere[3] = sky_radiance_multiplier(environment);
 
     pack_cloud_layer(environment.clouds.cumulus, environment.clouds.enabled, environment.celestial.time_seconds,
                      constants.cumulus);
