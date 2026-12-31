@@ -123,6 +123,14 @@ step; see [the evidence record](Evidence/package-bootstrap.json). This exposed a
 fixed collider-reference serialization, sunlight-unit decoding and deferred ECS
 initialization defects. Rendered traversal and Shipping acceptance remain open.
 
+The sample's own headless `BistroWalkthroughCheck` target executes the real
+gameplay systems against a small synthetic floor: scheduled initialization, HUD,
+walking at 30/60/120 presentation Hz, focus clearing, pause, editor sprint, jump,
+reset, safe free-flight return and world cleanup. `BistroCameraCheck` checks
+20 yaw/pitch combinations against the renderer camera projection. Build these
+optional targets in the sample's SDK build tree and run the resulting executables.
+They do not replace actual keyboard/mouse traversal or editor Play/Stop review.
+
 After source preparation and assembly, generate the normal collision assets and
 the player entity with the inspector built from this branch:
 

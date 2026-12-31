@@ -106,6 +106,24 @@ math::vector3f exercise(unsigned fps)
     for (unsigned i = 0; i < 30; ++i)
         step();
     require(math::length(position() - stopped) < 0.001f, "Held input survived focus loss");
+    key(27, true);
+    key(27, false);
+    key('W', true);
+    for (unsigned i = 0; i < 20; ++i)
+        step();
+    require(math::length(position() - stopped) < 0.001f, "Pause key did not suspend movement");
+    key(27, true);
+    key(27, false);
+    for (unsigned i = 0; i < 20; ++i)
+        step();
+    require(math::length(position() - stopped) < 0.001f, "Unpause retained held movement");
+    key(0x1010, true); // Editor Shift uses its normalized host code.
+    key('W', true);
+    for (unsigned i = 1; i < 60; ++i)
+        step();
+    require(math::length(position() - stopped) > 4.8f, "Editor Shift did not enable sprint");
+    key('W', false);
+    key(0x1010, false);
     key(32, true);
     for (unsigned i = 0; i < 8; ++i)
         step();
