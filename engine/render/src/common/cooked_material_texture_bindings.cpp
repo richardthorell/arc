@@ -161,9 +161,13 @@ bind_cooked_material_textures(material_descriptor material, const cooked_materia
     }
 
     auto runtime = std::make_shared<material_runtime_program>(*material.runtime_program);
+    // The manifest owns this layout, including on a material reload. Cooked
+    // programs do not inherit the editor compiler's texture-sampling flag.
+    runtime->texture_bindings.clear();
     runtime->texture_bindings.reserve(manifest.textures.size());
     for (const auto& entry : manifest.textures)
         runtime->texture_bindings.push_back(entry.binding);
+    runtime->uses_texture_sampling = !runtime->texture_bindings.empty();
     material.runtime_program = std::move(runtime);
     material.runtime_textures = std::move(handles);
     return result::success(std::move(material));

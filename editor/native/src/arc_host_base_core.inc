@@ -108,6 +108,9 @@ std::int32_t viewport_key_code(std::string_view key) noexcept
     if (key == "Shift") return 0x1010;
     if (key == "Control") return 0x1011;
     if (key == "Alt") return 0x1012;
+    if (key.size() == 2 && key[0] == 'F' && key[1] >= '1' && key[1] <= '9') return 112 + key[1] - '1';
+    if (key.size() == 3 && key[0] == 'F' && key[1] == '1' && key[2] >= '0' && key[2] <= '2')
+        return 121 + key[2] - '0';
     return 0;
 }
 

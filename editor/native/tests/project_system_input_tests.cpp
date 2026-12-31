@@ -54,6 +54,11 @@ TEST_CASE("Play viewport input is sampled by project ECS systems and focus loss 
     REQUIRE(host->execute(arc::editor::host_runtime_step_command{.ticks = 1}).succeeded);
     CHECK(host->runtime_snapshot().state == arc::editor::host_runtime_state::paused);
 
+    for (const auto* key : {"F1", "F3", "F12", "Shift"})
+        REQUIRE(host->execute(arc::editor::host_viewport_key_command{.key = key, .down = true}).succeeded);
+    REQUIRE(host->execute(arc::editor::host_runtime_step_command{.ticks = 1}).succeeded);
+    CHECK(host->runtime_snapshot().state == arc::editor::host_runtime_state::paused);
+
     REQUIRE(host->execute(arc::editor::host_runtime_stop_command{}).succeeded);
     CHECK(host->runtime_snapshot().state == arc::editor::host_runtime_state::stopped);
     REQUIRE(host->execute(arc::editor::host_viewport_key_command{.key = "w", .down = true}).succeeded);
