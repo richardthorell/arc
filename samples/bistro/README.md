@@ -121,7 +121,11 @@ sample; successful source acquisition or compilation alone is not visual accepta
 The installed-SDK package passed a relocated bootstrap and one scheduled gameplay
 step; see [the evidence record](Evidence/package-bootstrap.json). This exposed and
 fixed collider-reference serialization, sunlight-unit decoding and deferred ECS
-initialization defects. Rendered traversal and Shipping acceptance remain open.
+initialization defects. A later Shipping package rendered and walked from a
+temporary relocation while the original `Content` directory was unavailable,
+with zero Vulkan validation errors; the source was restored afterward. See
+[the source-independent capture and report](Evidence/shipping-source-independent-walk.json).
+Full editor and manual traversal acceptance remain open.
 
 The sample's own headless `BistroWalkthroughCheck` target executes the real
 gameplay systems against a small synthetic floor: scheduled initialization, HUD,
@@ -130,6 +134,18 @@ reset, safe free-flight return and world cleanup. `BistroCameraCheck` checks
 20 yaw/pitch combinations against the renderer camera projection. Build these
 optional targets in the sample's SDK build tree and run the resulting executables.
 They do not replace actual keyboard/mouse traversal or editor Play/Stop review.
+
+`BistroWalkingBenchmarkCheck` runs the same scheduled gameplay, input actions,
+HUD and camera against the full authored exterior/interior collision. The
+installed Shipping SDK build completed three laps at each of 30/60/120 Hz,
+including presentation before the first fixed tick, then released its physics
+worlds. [Scheduled gameplay evidence](Evidence/scheduled-walking-route.json).
+Pass the two authored collision assets to
+repeat it:
+
+```powershell
+path/to/BistroWalkingBenchmarkCheck.exe samples/bistro/Content/Collision/exterior.arccollision samples/bistro/Content/Collision/interior.arccollision
+```
 
 After source preparation and assembly, generate the normal collision assets and
 the player entity with the inspector built from this branch:
@@ -253,7 +269,8 @@ The manual `Bistro Windows Vulkan acceptance` Actions workflow requires a
 dedicated self-hosted Windows x64 runner labeled `arc-vulkan`, with an interactive
 desktop, Vulkan-capable GPU, Python, Git LFS, CMake, Ninja and Visual Studio 2022.
 It verifies LFS sources, builds a clean Shipping SDK, reimports and packages the
-sample, checks relocated startup, captures each bookmark, measures both target
+sample, renders a relocated walking run while original content is unavailable,
+captures each bookmark, measures both target
 resolutions and runs the collision walking route for thirty minutes. All builds finish
 before GPU runs begin. Artifacts preserve diagnostics and measurements; a human
 must still review images and separately validate editor Play/Stop and walking.

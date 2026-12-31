@@ -108,6 +108,8 @@ the owned editor process tree was terminated to allow rebuilding. Bounded
 shared-texture waits alone have not established clean shutdown acceptance. The
 run also logged Electron shared-texture release errors. Neither shutdown nor the
 30-minute stability gate is complete.
+The close-dialog state was not recorded, so this does not isolate a shutdown
+deadlock from an unanswered save/discard dialog.
 
 Hardware: NVIDIA RTX 5070 Ti, driver 610.88, 16 GB VRAM; Intel i7-6700K,
 4 cores/8 threads; 16 GB system RAM; Windows 10 Home build 19045. This was a
@@ -117,6 +119,30 @@ out-of-memory errors. Subsequent capture and timing work must run separately fro
 compilation. Both matrices ran without concurrent builds, distinguishing the
 earlier editor allocation failure from build contention. Electron also reports
 intermittent shared-texture release errors; these remain under investigation.
+
+## Shipping source independence and scheduled walking
+
+The updated package passed a 12-second rendered walking check after relocation
+to a temporary directory, launched from an unrelated working directory. The
+original sample `Content` directory was moved aside for the entire run and
+restored in cleanup. The package exited successfully, reached its first walking
+waypoint and reported zero Vulkan validation errors. It includes 21 distribution
+files and uses cooked content plus embedded gameplay/font data.
+
+![Relocated Shipping Bistro with its original content unavailable](shipping-source-independent-walk.png)
+
+The [nine-channel report](shipping-source-independent-walk.json) preserves
+the package hash, shader bundle, camera, exposure and executed paths. The image
+was inspected: the street, scooter, entrance and readable HUD render correctly.
+This short run is not a full-lap or performance acceptance result.
+
+The [scheduled route fixture](scheduled-walking-route.json) also verifies three
+laps at each of 30/60/120 Hz using the regular input, controller, camera and HUD
+against the authored collision. A [75-second packaged run](packaged-walking-75s.json)
+completed three laps.
+Its screen-recording attempt captured blank window frames, and desktop capture
+could not obtain foreground access. Those recordings provide no visual-motion
+evidence. Manual keyboard/mouse traversal and editor Play/Stop remain open.
 
 Environment artwork: Amazon Lumberyard Bistro, distributed by NVIDIA ORCA under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Original attribution and

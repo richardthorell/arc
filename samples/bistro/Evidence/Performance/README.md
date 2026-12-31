@@ -52,3 +52,51 @@ No 60 Hz or paced-delivery acceptance is claimed.
 
 These reports precede the new CPU API timings and submitted-triangle counters;
 their missing fields are retained honestly rather than reconstructed later.
+
+## Thirty-minute camera stability run
+
+The corrected Shipping package completed 1,800 measured seconds and 40,387
+frames, then exited successfully. Sampled private memory peaked at 7.32 GB and
+ended at 6.70 GB. The retained memory samples show the initial allocation peak
+falling and then holding near 6.7 GB; this is not a proof of leak freedom.
+
+This exercised the inspection camera route. Character walking remains a
+separate acceptance gate. Validation and captures were disabled. Small editor
+JavaScript tests and Python checks ran alongside this soak, so its frame times
+are diagnostic; use the isolated runs above for performance comparisons.
+Simulation catch-up warnings occurred, and no paced 60 Hz result is claimed.
+
+[Soak report and machine identity](camera-soak-2026-12-31.json),
+[Sampled memory trend](camera-soak-memory.csv).
+
+## CPU API timing breakdown
+
+A fresh Shipping package with the API counters measured the same 60-second
+inspection route after ten seconds of warmup. No build, screen recording,
+capture readback or validation ran concurrently.
+
+| Native resolution | Average FPS | 1% low FPS | Median ms | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1920 × 1080 | 24.49 | 11.16 | 39.17 | 49.65 | 69.90 |
+| 2560 × 1440 | 21.02 | 8.68 | 45.06 | 62.07 | 103.69 |
+
+Mean CPU extraction/submission/backend work was 8.71/7.82/23.87 ms at 1080p
+and 9.32/11.41/26.30 ms at 1440p. Mean swapchain acquisition was about 0.010 ms,
+frame-fence waits 0.005 ms, submission resource waits 0.010 ms, queue submission
+0.33/0.37 ms, and queue presentation 0.068/0.072 ms. The measured API calls do
+not explain most of the frame cost. CPU extraction and backend preparation/
+command recording are the next profiling targets; preparation may contain
+additional waits not isolated by these counters.
+
+The scene submits 4,122,953 conventional triangles before GPU visibility,
+matching the aligned authored assembly. This excludes repeated shadow/depth
+commands and does not report GPU-visible triangles. Four shared compiled
+material pipelines were created on first presentation, taking 25.20/20.21 ms;
+these counters exclude other pipelines and offline shader compilation.
+Sampled peak private memory was 7.34/7.67 GB, and mean completed GPU pass sums
+were 5.18/6.31 ms. These repeats do not establish a frame-rate improvement or
+the 60 Hz target.
+
+[Profiled reports and machine identity](profiled-2026-12-31.json),
+[1080p frames](profiled-1080p-frames.csv),
+[1440p frames](profiled-1440p-frames.csv).

@@ -59,10 +59,31 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Scheduled gameplay fixture failed' }
           & "$env:BISTRO_RUN/package/Build/Shipping/BistroWalkingBenchmarkCheck.exe" samples/bistro/Content/Collision/exterior.arccollision samples/bistro/Content/Collision/interior.arccollision
           if ($LASTEXITCODE -ne 0) { throw 'Authored collision/gameplay route failed' }
-      - name: Boot relocated Shipping package
+      - name: Render relocated Shipping package with original sources unavailable
         run: |
-          python tools/verify_relocated_package.py --distribution "$env:BISTRO_RUN/package/Distribution" --timeout 600 --artifacts "$env:BISTRO_RUN/evidence/relocated" --expect-output 'ARC packaged client bootstrap smoke passed' -- --ci-smoke-step
-          if ($LASTEXITCODE -ne 0) { throw 'Relocated bootstrap failed' }
+          $workspace = (Resolve-Path .).Path
+          $content = (Resolve-Path samples/bistro/Content).Path
+          $offline = [IO.Path]::GetFullPath("$env:BISTRO_RUN/unavailable-source-content")
+          $evidence = [IO.Path]::GetFullPath("$env:BISTRO_RUN/evidence/relocated")
+          foreach ($target in @($content, $offline, $evidence)) {
+            if (-not $target.StartsWith($workspace + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Unexpected acceptance path' }
+          }
+          if ((Get-Item -LiteralPath $content).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected source reparse point' }
+          if (Test-Path -LiteralPath $offline) { throw 'Offline source destination already exists' }
+          try {
+            Move-Item -LiteralPath $content -Destination $offline
+            if (Test-Path -LiteralPath $content) { throw 'Original source path remains available' }
+            $env:ARC_VULKAN_VALIDATION = '1'
+            python tools/verify_relocated_package.py --distribution "$env:BISTRO_RUN/package/Distribution" --timeout 600 --artifacts $evidence -- --benchmark --benchmark-auto-exit --benchmark-bookmark walk-route --benchmark-duration 12 --benchmark-warmup 2 --benchmark-width 1920 --benchmark-height 1080 --benchmark-report "$evidence/report.json" --benchmark-capture-directory "$evidence/Captures"
+            if ($LASTEXITCODE -ne 0) { throw 'Relocated rendered walking failed' }
+            $report = Get-Content "$evidence/report.json" -Raw | ConvertFrom-Json
+            if (-not $report.completed -or $report.validationErrors -ne 0 -or $report.projectMetrics.waypointsReached -lt 1) { throw 'Source-unavailable acceptance did not complete cleanly' }
+          } finally {
+            if (Test-Path -LiteralPath $offline) {
+              if (Test-Path -LiteralPath $content) { throw 'Cannot restore source: original path was recreated' }
+              Move-Item -LiteralPath $offline -Destination $content
+            }
+          }
       - name: Capture all bookmarks with validation
         run: |
           $bookmarks = (Get-Content samples/bistro/Authoring/Bookmarks.json -Raw | ConvertFrom-Json).bookmarks
