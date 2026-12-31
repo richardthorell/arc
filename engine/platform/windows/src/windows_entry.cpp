@@ -230,7 +230,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
 
         case WM_MOVE:
             release_relative_mouse(state);
-            break;
+            return DefWindowProcW(window, message, wparam, lparam);
 
         case WM_SETFOCUS:
         case WM_KILLFOCUS:
