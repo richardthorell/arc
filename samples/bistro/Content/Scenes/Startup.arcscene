@@ -73788,12 +73788,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -173308,9 +173308,9 @@
         },
         "Transform": {
           "position": [
-            0,
-            0,
-            0
+            -0.07118412145619317,
+            0.03613963202291167,
+            -0.022997947465502166
           ],
           "rotation": [
             0,
@@ -173319,9 +173319,9 @@
             1
           ],
           "scale": [
-            1,
-            1,
-            1
+            1.0951403702647888,
+            1.0951403702647888,
+            1.0951403702647888
           ],
           "typeId": "a7c00000000000010000000000000002",
           "version": 1
@@ -213425,12 +213425,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -213485,12 +213485,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -213545,12 +213545,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -213605,12 +213605,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -213665,12 +213665,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -213725,12 +213725,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -213785,12 +213785,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -213845,12 +213845,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -213905,12 +213905,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -213965,12 +213965,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -214025,12 +214025,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -214085,12 +214085,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -214145,12 +214145,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -214205,12 +214205,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -214265,12 +214265,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -214325,12 +214325,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -214385,12 +214385,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -214445,12 +214445,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -214505,12 +214505,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -214565,12 +214565,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -214625,12 +214625,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -214685,12 +214685,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -214745,12 +214745,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -214805,12 +214805,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -214865,12 +214865,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -214925,12 +214925,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -214985,12 +214985,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -215045,12 +215045,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -215105,12 +215105,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -215165,12 +215165,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -215225,12 +215225,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -215285,12 +215285,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -215345,12 +215345,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -215405,12 +215405,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -215465,12 +215465,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -215525,12 +215525,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -215585,12 +215585,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -215645,12 +215645,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -215705,12 +215705,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -215765,12 +215765,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -215825,12 +215825,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -215885,12 +215885,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -215945,12 +215945,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -216005,12 +216005,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -216065,12 +216065,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -216125,12 +216125,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -216185,12 +216185,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -216245,12 +216245,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -216305,12 +216305,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -216365,12 +216365,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -216425,12 +216425,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -216485,12 +216485,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -216545,12 +216545,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -216605,12 +216605,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -216665,12 +216665,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -333603,7 +333603,7 @@
   "formatVersion": 3,
   "integrity": {
     "algorithm": "sha256",
-    "payloadHash": "e835b24ce059ca4797ede7fec2bba7380e22f3e406cf98fa11ec79484a37b566"
+    "payloadHash": "0765b6c387f3f440ac048d06af166102ead1c213a971f022f3236caeabcbe140"
   },
   "scene": {
     "id": "df48af42-eb3c-4b07-8df5-b0b899a23554",

@@ -5,22 +5,500 @@
     {
       "id": "exterior",
       "path": "Content/Source/Bistro/BistroExterior.fbx",
-      "position": [0, 0, 0],
-      "rotation": [0, 0, 0, 1],
-      "scale": [1, 1, 1],
-      "nodeOverrides": {}
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "nodeOverrides": {
+        "node/[0]/BistroExterior[0]/[0]/dOORS_2[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        }
+      }
     },
     {
       "id": "interior",
       "path": "Content/Source/Bistro/BistroInterior_Wine.fbx",
-      "position": [0, 0, 0],
-      "rotation": [0, 0, 0, 1],
-      "scale": [1, 1, 1],
-      "nodeOverrides": {}
+      "position": [
+        -0.07118412145619317,
+        0.03613963202291167,
+        -0.022997947465502166
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "scale": [
+        1.0951403702647888,
+        1.0951403702647888,
+        1.0951403702647888
+      ],
+      "nodeOverrides": {
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_Bistro_bottom_135[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_Bistro_bottom_154[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_Bistro_bottom_156[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_42[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_70[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_79[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_86[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_90[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_92[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_94[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_95[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_97[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_113[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_121[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_125[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_126[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_127[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_130[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_138[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_139[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_140[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_141[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_143[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_144[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_146[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_151[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_152[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_40[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_89[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_99[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_105[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_155[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_156[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_128[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_157[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_88[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_102[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_71[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_62[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_80[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_78[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_101[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_77[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_85[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_119[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_110[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_81[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_142[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_82[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_129[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_87[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_3[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_4[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_5[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        },
+        "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_120[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
+        }
+      }
     }
   ],
   "notes": [
-    "Both source coordinate systems are preserved. No source geometry is removed.",
-    "Doorway alignment and overlap adjustments require the rendered traversal review."
+    "Original FBX/texture files remain byte-identical. Assembly transforms are authored overrides.",
+    "Interior root alignment cancels its 0.01461 scale and [0.065,-0.033,0.021] offset, then applies the exterior 0.016 scale. See Alignment.json for 54 facade landmarks.",
+    "Hide 54 repeated interior facade sections; the original exterior owns those surfaces. Hide the interior closed-door variant and exterior dOORS_2 panels to provide one open entrance. No original source triangles are deleted.",
+    "Collision and continuous traversal must verify the doorway after assembly; these changes are not a traversal acceptance claim."
   ]
 }
