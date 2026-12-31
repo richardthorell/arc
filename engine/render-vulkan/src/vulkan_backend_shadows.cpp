@@ -1621,6 +1621,8 @@ const directional_light_event* vulkan_render_backend::active_directional_shadow_
 
 void vulkan_render_backend::execute_compiled_graph(VkCommandBuffer command_buffer)
 {
+    exposure_histogram_recorded_ = false;
+    exposure_resolve_recorded_ = false;
     // Both histories are bound even when occlusion is disabled for this frame.
     // Initialize every mip before any visibility shader can consume the set.
     if (resolved_config_.features.hzb_occlusion && ensure_hzb_resources(viewport_width_, viewport_height_))
@@ -1767,6 +1769,17 @@ void vulkan_render_backend::execute_compiled_graph(VkCommandBuffer command_buffe
                 // consume only the final virtual-cluster list.
                 render_viewport(command_buffer, true, false);
                 scene_executed = true;
+                break;
+            case builtin_render_pass::luminance_histogram:
+                if (!scene_executed)
+                {
+                    render_viewport(command_buffer, true, false);
+                    scene_executed = true;
+                }
+                dispatch_luminance_histogram(command_buffer);
+                break;
+            case builtin_render_pass::exposure_resolve:
+                dispatch_exposure_resolve(command_buffer);
                 break;
             case builtin_render_pass::velocity_dilation:
                 dispatch_velocity_dilation(command_buffer);

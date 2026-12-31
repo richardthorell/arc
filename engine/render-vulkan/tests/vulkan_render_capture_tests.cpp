@@ -50,10 +50,12 @@ struct capture_fixture
     }
 
     explicit capture_fixture(bool gpu_driven = false, anti_aliasing_method aa = anti_aliasing_method::taa,
-                             render_quality_tier quality = render_quality_tier::medium, bool half_precision = false)
+                             render_quality_tier quality = render_quality_tier::medium, bool half_precision = false,
+                             temporal_settings temporal = {})
         : service(renderer_config{.quality = quality,
                                   .path = render_path::deferred,
                                   .anti_aliasing = aa,
+                                  .temporal = temporal,
                                   .force_disable_gpu_driven = !gpu_driven})
     {
         window = CreateWindowExW(0, L"STATIC", L"ARC graphics regression", WS_POPUP, 0, 0, 64, 64, nullptr, nullptr,
@@ -1344,6 +1346,161 @@ TEST_CASE("Vulkan half precision compatibility retains finite temporal moments a
         CHECK(half(moments.data.data() + 2080 * 4 + 2) ==
               Catch::Approx(std::pow(std::log2(60001.0f), 2.0f)).epsilon(0.002f));
         check_neutral_output(result, 2080, 60000.0f);
+    }
+}
+
+namespace
+{
+texture_data temporal_checker(float scale)
+{
+    texture_data texture;
+    texture.width = 256;
+    texture.height = 128;
+    texture.format = texture_format::rgba32f;
+    texture.color_space = texture_color_space::linear;
+    texture.pixels.resize(texture.width * texture.height * 4 * sizeof(float));
+    for (unsigned y = 0; y < texture.height; ++y)
+        for (unsigned x = 0; x < texture.width; ++x)
+        {
+            const float value = ((x + y) % 2 ? 2.0f : 0.5f) * scale;
+            const std::array rgba{value, value, value, 1.0f};
+            std::memcpy(texture.pixels.data() + (y * texture.width + x) * sizeof(rgba), rgba.data(), sizeof(rgba));
+        }
+    return texture;
+}
+} // namespace
+
+TEST_CASE("Vulkan temporal blending follows current exposure across radiance scales",
+          "[gpu][capture][calibration][temporal-exposure]")
+{
+    // A uniform previous frame lies inside the new checkerboard's neighborhood
+    // bounds. This measures actual history blending, not just finite storage.
+    for (const bool half_precision : {false, true})
+    {
+        capture_fixture fixture(false, anti_aliasing_method::taa,
+                                half_precision ? render_quality_tier::low : render_quality_tier::medium, half_precision,
+                                {.sharpening = 0.0f});
+        auto& exposure = fixture.world.camera.exposure;
+        exposure.minimum_ev100 = -20;
+        exposure.maximum_ev100 = 40;
+        for (const float scale : {1.0f / 128.0f, 128.0f, 2097152.0f})
+        {
+            if (half_precision && scale > 65504.0f) continue;
+            const auto checker = fixture.service.create_texture(temporal_checker(scale));
+            for (unsigned mode = 0; mode < 5; ++mode)
+            {
+                CAPTURE(scale, mode, half_precision);
+                constant_background(fixture, scale);
+                exposure.mode = mode == 3 ? exposure_mode::automatic : exposure_mode::manual;
+                exposure.manual_ev100 = std::log2(scale * 8.0f);
+                exposure.compensation_ev = 0.0f;
+                ++fixture.world.world_epoch;
+                fixture.render(0.0f);
+                // Exercise immediate manual EV and compensation edits, partial
+                // highlight reactivity, and automatic exposure without a reset.
+                if (mode == 1 || mode == 3) exposure.compensation_ev = 4.0f;
+                if (mode == 2) exposure.manual_ev100 -= 4.0f;
+                if (mode == 4) exposure.compensation_ev = 8.0f;
+                fixture.world.environment.source = sky_source_mode::hdri;
+                fixture.world.environment.hdri_texture = checker;
+                const auto result =
+                    fixture.capture(0.0f, false,
+                                    {render_capture_channel::scene_color, render_capture_channel::temporal_color,
+                                     render_capture_channel::output_color});
+                REQUIRE(result.profile.temporal.history_valid);
+                unsigned measured = 0, blended = 0, rejected = 0;
+                for (unsigned y = 1; y < 63; ++y)
+                    for (unsigned x = 1; x < 63; ++x)
+                    {
+                        const auto pixel = y * 64 + x;
+                        const float current = hdr_pixel(result, pixel)[0] / scale;
+                        float low = current, high = current;
+                        for (int dy = -1; dy <= 1; ++dy)
+                            for (int dx = -1; dx <= 1; ++dx)
+                            {
+                                const float neighbor = hdr_pixel(result, pixel + dy * 64 + dx)[0] / scale;
+                                low = std::min(low, neighbor);
+                                high = std::max(high, neighbor);
+                            }
+                        if (low > 0.99f || high < 1.01f || std::abs(current - 1.0f) < 0.1f) continue;
+                        const float reactive =
+                            std::round(
+                                std::clamp((current * scale * result.exposure_multiplier - 1.0f) * 0.25f, 0.0f, 1.0f) *
+                                255) /
+                            255;
+                        const float weight = 0.45f * (1.0f - reactive);
+                        const float expected = current * (1.0f - weight) + weight;
+                        const float actual =
+                            hdr_pixel(result, pixel, render_capture_channel::temporal_color)[0] / scale;
+                        // Vulkan permits either adjacent integer for float-to-UNORM
+                        // conversion. Propagate one R8 mask step into color error.
+                        const float mask_error = 0.45f * std::abs(current - 1.0f) / 255.0f;
+                        REQUIRE(actual ==
+                                Catch::Approx(expected).margin(mask_error + (half_precision ? 0.003f : 0.0002f)));
+                        if (weight > 0.1f) ++blended;
+                        if (weight == 0.0f) ++rejected;
+                        ++measured;
+                    }
+                REQUIRE(measured > 100);
+                if (mode == 4)
+                    CHECK(rejected == measured);
+                else
+                    CHECK(blended > 100);
+                // The output must use this same frame's exposure, exactly once.
+                const float resolved = hdr_pixel(result, 2080, render_capture_channel::temporal_color)[0];
+                check_neutral_output(result, 2080, resolved);
+            }
+        }
+    }
+}
+
+TEST_CASE("Vulkan metering is independent of temporal history and sharpening",
+          "[gpu][capture][calibration][temporal-exposure]")
+{
+    capture_fixture reference(false, anti_aliasing_method::disabled);
+    capture_fixture temporal(false, anti_aliasing_method::taa, render_quality_tier::medium, false,
+                             {.sharpening = 1.0f});
+    const auto run = [](capture_fixture& fixture)
+    {
+        constant_background(fixture, 128.0f);
+        fixture.world.camera.exposure.mode = exposure_mode::automatic;
+        fixture.render(0.0f);
+        fixture.world.environment.source = sky_source_mode::hdri;
+        fixture.world.environment.hdri_texture = fixture.service.create_texture(temporal_checker(128.0f));
+        return calibration_capture(fixture);
+    };
+    const auto raw = run(reference);
+    const auto filtered = run(temporal);
+    REQUIRE(filtered.profile.temporal.history_valid);
+    CHECK(filtered.metered_ev100 == Catch::Approx(raw.metered_ev100).margin(0.0001f));
+    CHECK(filtered.metered_sample_weight == raw.metered_sample_weight);
+    for (unsigned pixel = 0; pixel < 4096; ++pixel)
+        CHECK(hdr_pixel(filtered, pixel)[0] == Catch::Approx(hdr_pixel(raw, pixel)[0]).epsilon(0.0001f));
+}
+
+TEST_CASE("Vulkan exposure resets on orientation and projection cuts without camera translation",
+          "[gpu][capture][calibration][temporal-exposure]")
+{
+    for (const auto aa : {anti_aliasing_method::disabled, anti_aliasing_method::taa})
+    {
+        capture_fixture fixture(false, aa);
+        auto& exposure = fixture.world.camera.exposure;
+        exposure.mode = exposure_mode::automatic;
+        exposure.brighten_speed = exposure.darken_speed = 0.0f;
+        constant_background(fixture, 1.0f);
+        CHECK(calibration_capture(fixture).exposure_ev100 == Catch::Approx(3.0f).margin(0.056f));
+        constant_background(fixture, 4096.0f);
+        CHECK(calibration_capture(fixture).exposure_ev100 == Catch::Approx(3.0f).margin(0.056f));
+        fixture.world.camera.forward = {1.0f, 0.0f, 0.0f};
+        const auto rotated = calibration_capture(fixture);
+        CHECK(rotated.exposure_ev100 == Catch::Approx(15.0f).margin(0.056f));
+        CHECK_FALSE(rotated.profile.temporal.history_valid);
+        constant_background(fixture, 1.0f);
+        CHECK(calibration_capture(fixture).exposure_ev100 == Catch::Approx(15.0f).margin(0.056f));
+        fixture.world.camera.projection(0, 0) *= 2.0f;
+        const auto projected = calibration_capture(fixture);
+        CHECK(projected.exposure_ev100 == Catch::Approx(3.0f).margin(0.056f));
+        CHECK_FALSE(projected.profile.temporal.history_valid);
     }
 }
 

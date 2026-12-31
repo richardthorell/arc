@@ -380,6 +380,7 @@ struct temporal_mask_push_constants
     std::uint32_t history_valid{};
     float disocclusion_threshold{0.01f};
     float reactive_response{1.0f};
+    float compensation_ev{};
 };
 
 struct velocity_dilation_push_constants
@@ -1441,7 +1442,9 @@ private:
 
     bool ensure_exposure_pipelines();
 
-    void dispatch_exposure(VkCommandBuffer command_buffer);
+    void dispatch_luminance_histogram(VkCommandBuffer command_buffer);
+
+    void dispatch_exposure_resolve(VkCommandBuffer command_buffer);
 
     bool ensure_sky_pipeline();
 
@@ -1809,6 +1812,7 @@ private:
     VkDescriptorSetLayout output_transform_descriptor_set_layout_{};
     VkDescriptorPool output_transform_descriptor_pool_{};
     VkDescriptorSet output_transform_descriptor_set_{};
+    VkDescriptorSet exposure_descriptor_set_{};
     VkPipelineLayout output_transform_pipeline_layout_{};
     VkPipeline output_transform_pipeline_{};
     gpu_buffer exposure_buffer_;
@@ -1817,6 +1821,8 @@ private:
     VkPipelineLayout exposure_resolve_pipeline_layout_{};
     VkPipeline exposure_resolve_pipeline_{};
     bool exposure_needs_reset_{true};
+    bool exposure_histogram_recorded_{};
+    bool exposure_resolve_recorded_{};
     VkPipelineLayout sky_pipeline_layout_{};
     VkPipeline sky_pipeline_{};
     VkPipelineLayout shadow_pipeline_layout_{};

@@ -386,7 +386,7 @@ void vulkan_render_backend::append_render_world(const render_world_event& event)
         }
     }
 
-    if (!frame_camera_valid_ ||
+    if (!frame_camera_valid_ || packet.camera.camera_cut ||
         math::length_squared(math::sub(packet.camera.position, frame_camera_.position)) > 100.0f)
         exposure_needs_reset_ = true;
     if (temporal_world_id_ != packet.gpu_scene_world_id || temporal_view_id_ != packet.render_view_id ||

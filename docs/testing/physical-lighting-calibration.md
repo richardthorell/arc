@@ -106,6 +106,42 @@ frame, resolved EV100, multiplier, unclamped metered EV100 and histogram sample
 weight. The latter is a weighted count, not the number of full-resolution pixels.
 The meter is available in manual mode for comparison without controlling output.
 
+## Temporal exposure contract
+
+The histogram meters current scene-linear color after opaque/transparent lighting
+and before temporal reconstruction and sharpening. It must not meter a previous
+frame, a temporal blend, or sharpened presentation color. The resolved exposure
+is available to both the temporal mask and output transform in the same frame;
+automatic adaptation advances only once per presentation. Histogram and resolve
+have separate graph execution/profiling boundaries.
+
+The existing highlight-reactivity heuristic is evaluated in exposed linear RGB:
+`clamp((maxRGB * exposure_multiplier - 1) * 0.25 * reactive_response, 0, 1)`.
+The shader evaluates it in log space to avoid overflow at extreme radiance.
+Thus multiplying radiance by `2^k` and increasing EV100 by `k` preserves history
+weight. This is a highlight heuristic, not a replacement for future material or
+transparency-specific reactive masks. Temporal color remains raw scene-linear
+radiance; changing exposure does not rescale or erase color history.
+
+A manual EV or compensation change affects the mask and output immediately.
+Automatic exposure uses the current adapted GPU EV, not the CPU readback or the
+previous presentation EV. Camera orientation/projection cuts reset exposure as
+well as temporal history, including when position is unchanged. Ordinary view
+movement continues to adapt over elapsed presentation time.
+
+Three native `[temporal-exposure]` cases check actual history blending across
+radiance scales, metering independence from TAA/sharpening, and exposure reset
+on orientation/projection cuts. The blending specimen transitions from a uniform
+previous frame to a checkerboard whose neighborhood bounds contain that history.
+It checks normalized resolved radiance against fixed expected weights for manual
+EV, compensation, automatic EV, partial highlight response and full rejection.
+Full-range Medium and forced half-float Low are exercised separately. An
+independent graph test checks forward/deferred and TAA/upscale dependencies.
+The blending tolerance includes one R8 mask step propagated into color plus
+0.0002 normalized float32 error (0.003 for half float). This follows Vulkan's
+[float-to-UNORM conversion allowance](https://docs.vulkan.org/spec/latest/chapters/fundamentals.html#fundamentals-fpfixedconv),
+not a tolerance regenerated from the rendered image.
+
 ## Native acceptance
 
 Build `arc_render_tests`, `arc_render_vulkan_tests` and `arc_editor_host_tests`

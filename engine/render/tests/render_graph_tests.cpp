@@ -712,3 +712,43 @@ TEST_CASE("Radiance graph formats and memory estimates follow the backend range"
     const auto compiled = graph.compile().value();
     CHECK(compiled.lifetimes[hdr.index].estimated_bytes == 2560ull * 1440ull * 16ull);
 }
+
+TEST_CASE("Exposure meters current scene before temporal reconstruction and supplies the reactive mask")
+{
+    using namespace arc::render;
+    for (const auto path : {render_path::forward_plus, render_path::deferred})
+        for (const bool upscale : {false, true})
+        {
+            resolved_render_config config;
+            config.path = path;
+            config.features.temporal_antialiasing = true;
+            config.features.temporal_upscaling = upscale;
+            config.temporal.sharpening = 1.0f;
+            const auto graph = make_scene_draw_graph("exposure", config, false).compile();
+            REQUIRE(graph);
+            const auto& compiled = graph.value();
+            const auto index = [&](builtin_render_pass builtin)
+            {
+                const auto it = std::find_if(compiled.passes.begin(), compiled.passes.end(),
+                                             [&](const auto& pass) { return pass.builtin == builtin; });
+                REQUIRE(it != compiled.passes.end());
+                return static_cast<std::size_t>(it - compiled.passes.begin());
+            };
+            const auto histogram = index(builtin_render_pass::luminance_histogram);
+            const auto exposure = index(builtin_render_pass::exposure_resolve);
+            const auto masks = index(builtin_render_pass::reactive_mask);
+            const auto resolve =
+                index(upscale ? builtin_render_pass::temporal_upscale : builtin_render_pass::temporal_antialiasing);
+            CHECK(index(builtin_render_pass::forward_transparent) < histogram);
+            CHECK(histogram < exposure);
+            CHECK(exposure < masks);
+            CHECK(masks < resolve);
+            CHECK(resolve < index(builtin_render_pass::spatial_sharpen));
+            CHECK(resolve < index(builtin_render_pass::output_transform));
+            REQUIRE(compiled.passes[histogram].reads.size() == 1);
+            CHECK(compiled.passes[histogram].reads[0].resource == "scene_color");
+            CHECK(std::any_of(
+                compiled.passes[masks].reads.begin(), compiled.passes[masks].reads.end(), [&](const auto& read)
+                { return read.resource == "view_exposure" && read.usage == render_resource_usage::storage_buffer; }));
+        }
+}
