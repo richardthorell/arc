@@ -1,10 +1,79 @@
 #include "../material_shader_dependency.h"
 #include "../material_texture_manifest.h"
+#include "../material_parameter_layout.h"
+#include <arc/render_tools/render_tools.h>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <string_view>
 #include <vector>
+#include <algorithm>
+
+TEST_CASE("Cooked graph parameters use compiled offsets and exclude resource slots")
+{
+    using namespace arc::render;
+    const auto graph = tools::compile_material_graph_json(R"({"version":1,"nodes":[
+      {"id":"color","type":"vector3","values":{"value":[0.2,0.4,0.8]},"parameter":{"exposed":true,"name":"Tint"}},
+      {"id":"uv","type":"vector2","values":{"value":[0.25,0.75]},"parameter":{"exposed":true,"name":"UV"}},
+      {"id":"texture","type":"textureSample2D","values":{},"parameter":{"exposed":true,"name":"Texture"}},
+      {"id":"mix","type":"multiply","values":{}},
+      {"id":"out","type":"output","values":{}}],"connections":[
+      {"from":{"nodeId":"uv","pin":"value"},"to":{"nodeId":"texture","pin":"uv"}},
+      {"from":{"nodeId":"texture","pin":"rgb"},"to":{"nodeId":"mix","pin":"a"}},
+      {"from":{"nodeId":"color","pin":"value"},"to":{"nodeId":"mix","pin":"b"}},
+      {"from":{"nodeId":"mix","pin":"result"},"to":{"nodeId":"out","pin":"baseColor"}}]})");
+    REQUIRE(graph);
+    const auto evaluator = tools::make_graph_material_evaluator(graph.value());
+    REQUIRE(evaluator);
+    tools::slang_shader_compiler compiler;
+    if (!compiler.available()) SKIP("Pinned Slang is required for executable cooker layout coverage");
+    auto parameters = evaluator.value().parameters;
+    bool initialized{};
+    for (const auto pass : {material_pass::forward, material_pass::gbuffer, material_pass::depth})
+    {
+        const auto source = tools::generate_material_pass_slang(evaluator.value(), {}, pass);
+        REQUIRE(source);
+        auto compiled = compiler.compile({.source_path = "cooker-layout.generated.slang",
+                                          .source_override = source.value().source,
+                                          .entry_point = "main",
+                                          .profile = "spirv_1_5",
+                                          .domain = shader_domain::surface,
+                                          .stage = shader_stage::fragment,
+                                          .target = shader_target::spirv,
+                                          .required_passes = {pass}});
+        REQUIRE(compiled);
+        const auto original = compiled.value().reflection;
+        const auto error =
+            arc::tools::detail::apply_graph_parameter_layout(parameters, compiled.value().reflection, initialized);
+        INFO(error);
+        REQUIRE(error.empty());
+        for (const auto& p : parameters)
+        {
+            if (p.type == shader_parameter_type::texture_2d)
+            {
+                CHECK(p.size == 0);
+                CHECK(p.default_value.empty());
+                continue;
+            }
+            const auto field =
+                std::ranges::find(original.parameters, "arc_param_" + std::to_string(p.id.representation()),
+                                  &shader_parameter_descriptor::name);
+            if (field != original.parameters.end())
+            {
+                CHECK(p.offset == field->offset);
+                CHECK(p.size == field->size);
+            }
+            CHECK_FALSE(p.default_value.empty());
+        }
+        if (pass == material_pass::forward)
+        {
+            auto corrupt = original;
+            REQUIRE_FALSE(corrupt.parameters.empty());
+            corrupt.parameters.front().offset += 16;
+            CHECK_FALSE(arc::tools::detail::apply_graph_parameter_layout(parameters, corrupt, initialized).empty());
+        }
+    }
+}
 
 namespace
 {

@@ -252,8 +252,10 @@ AO/roughness/metallic map to R/G/B, base color and emissive use sRGB, and packed
 maps and normals use linear sampling. Original compressed DDS mip chains are
 preserved. BC5 normal maps reconstruct positive Z from their two stored channels.
 Foliage uses the authored `masked` blend mode. Unknown blend modes now fail
-material validation instead of silently becoming opaque; material cooker 15
-requires recooking cached materials after this correction.
+material validation instead of silently becoming opaque. Material cooker 16
+and instance cooker 2 require recooking: graph parameters now use compiled
+shader offsets, and texture bindings occupy no uniform-buffer bytes. Earlier
+cooks could read the wrong UV scale and collapse texture samples to one texel.
 Normal maps keep their DirectX green channel with the FBX importer's
 V-down tangent basis. UV scale/offset and normal convention remain instance
 parameters. No Bistro filename rules exist in the engine.
