@@ -298,6 +298,7 @@ export function ViewportPanel({
   const consumedMovementKeysRef = useRef(new Set<string>());
   const movementLastTickRef = useRef<number | null>(null);
   const lastAttachAttemptRef = useRef(0);
+  const attachInFlightRef = useRef(false);
   const viewportAttachedRef = useRef(false);
   const lastViewportBoundsRef = useRef('');
   const pendingViewportBoundsRef = useRef<ViewportBounds | null>(null);
@@ -424,13 +425,14 @@ export function ViewportPanel({
   }, [sendGridColor]);
 
   const attachViewport = useCallback(async () => {
-    if (!viewportAvailable || (streamedAvailable && sharedFailureRef.current)) {
+    if (!viewportAvailable || attachInFlightRef.current || (streamedAvailable && sharedFailureRef.current)) {
       return;
     }
     const bounds = viewportBounds();
     if (!bounds || bounds.width < 2 || bounds.height < 2) {
       return;
     }
+    attachInFlightRef.current = true;
     try {
       lastAttachAttemptRef.current = Date.now();
       const response = (await (streamedAvailable
@@ -461,6 +463,8 @@ export function ViewportPanel({
         return;
       }
       setViewportError(reason);
+    } finally {
+      attachInFlightRef.current = false;
     }
   }, [recordSharedFailure, sendGridColor, streamedAvailable, viewportAvailable, viewportBounds, viewportId]);
 
@@ -583,7 +587,9 @@ export function ViewportPanel({
             setLocalGridVisible(response.payload.renderOptions.grid);
           if (!streamedAvailable || !sharedFailureRef.current) setViewportError('');
           if (
-            (!response.payload.submitted || response.payload.frameIndex === 0) &&
+            // Frame zero is a valid first frame. Slow pipeline preparation must
+            // not recreate an accepted surface while its producer is working.
+            (!viewportAttachedRef.current || (!streamedAvailable && !response.payload.submitted)) &&
             (!streamedAvailable || !sharedFailureRef.current) &&
             Date.now() - lastAttachAttemptRef.current >= 1000
           )
