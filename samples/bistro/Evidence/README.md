@@ -148,6 +148,34 @@ The earlier 75-second run's screen-recording attempt captured blank window frame
 could not obtain foreground access. Those recordings provide no visual-motion
 evidence. Manual keyboard/mouse traversal and editor Play/Stop remain open.
 
+## Editor inspection and remaining Play/Stop gate
+
+![Editor inspection after preserving the initializing viewport surface](editor-inspection-2026-12-31.png)
+
+The [editor diagnostic record](editor-inspection-2026-12-31.json) preserves scene,
+camera, shader and path identity. The initial viewport stalled while polling
+repeatedly replaced a successfully attached surface before its first frame.
+Keeping that surface attached and preventing overlapping attach requests fixes
+the reproduction. All 14 viewport component tests, focused lint and the full
+TypeScript check pass. The live viewport then advanced; a six-channel capture
+at frame 129 reports no anomalies and zero Vulkan validation errors. The image
+was inspected and is diagnostic evidence, not a reviewed golden.
+
+The subsequent Play attempt exposed a separate native scheduling deadlock.
+Thread stacks show the viewport thread waiting for the main-thread-affinity
+physics job while the host main thread waits for the viewport-held mutex.
+The regression reproduces that dependency and passes after allowing any worker
+to run physics while retaining exclusive world access. The native host required
+termination; Play/Stop and clean editor shutdown have not passed. Shared-texture
+release errors also remain unresolved. No authoring edits were saved.
+
+Next session: rebuild the development SDK, native host and BistroEditor module
+with the physics fix, then repeat Play, movement, pause/resume, Stop and clean
+shutdown. Complete manual input/motion review, shadow opacity and glass fidelity,
+frozen golden tolerances and the dedicated full-asset workflow. The measured
+Shipping performance target remains unmet; continue profiling CPU preparation
+and command recording separately from capture and validation runs.
+
 Environment artwork: Amazon Lumberyard Bistro, distributed by NVIDIA ORCA under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Original attribution and
 notices are preserved in `Content/Source/Bistro` and described in the sample's
