@@ -590,7 +590,8 @@ bool vulkan_render_backend::ensure_gpu_bindless_pipelines()
     multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
     VkPipelineDepthStencilStateCreateInfo depth{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
     depth.depthTestEnable = VK_TRUE;
-    depth.depthWriteEnable = VK_FALSE;
+    // Replace conservative prepass depth with the actual visible surface.
+    depth.depthWriteEnable = VK_TRUE;
     depth.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
     const std::array dynamic_states{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
     VkPipelineDynamicStateCreateInfo dynamic{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
@@ -631,6 +632,7 @@ bool vulkan_render_backend::ensure_gpu_bindless_pipelines()
                                                                 &gpu_bindless_gbuffer_pipeline_);
 
     VkPipelineColorBlendAttachmentState transparent_attachment{};
+    depth.depthWriteEnable = VK_FALSE;
     transparent_attachment.blendEnable = VK_TRUE;
     transparent_attachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
     transparent_attachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;

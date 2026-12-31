@@ -710,6 +710,39 @@ TEST_CASE("Vulkan compiled room remains visible after moving the camera inside",
     }
 }
 
+TEST_CASE("Vulkan opaque G-buffer depth matches sloped geometry without shadow bias", "[gpu][capture][depth]")
+{
+    for (const unsigned path : {0u, 1u, 2u})
+    {
+        INFO("material path " << path);
+        capture_fixture fixture(path != 0u, anti_aliasing_method::disabled);
+        mesh_data mesh;
+        mesh.vertices.resize(4);
+        const float xy[4][2]{{-0.8f, -0.8f}, {0.8f, -0.8f}, {0.8f, 0.8f}, {-0.8f, 0.8f}};
+        for (std::size_t i = 0; i < 4; ++i)
+        {
+            mesh.vertices[i].position[0] = xy[i][0];
+            mesh.vertices[i].position[1] = xy[i][1];
+            mesh.vertices[i].position[2] = 0.4f + 0.2f * xy[i][0];
+            mesh.vertices[i].normal[2] = 1;
+        }
+        mesh.indices = {0, 1, 2, 0, 2, 3};
+        fixture.world.items[0].mesh = fixture.service.create_mesh(std::move(mesh));
+        if (path == 2u) fixture.world.items[0].material = fixture.service.create_material(compiled_material());
+        const auto captured =
+            fixture.capture(0, false, {render_capture_channel::linear_depth, render_capture_channel::object_id});
+        const auto& depth = channel(captured, render_capture_channel::linear_depth);
+        for (const auto x : {16u, 32u, 48u})
+        {
+            float z;
+            const auto pixel = 32u * fixture.extent + x;
+            std::memcpy(&z, depth.data.data() + pixel * sizeof(z), sizeof(z));
+            const float ndc_x = (static_cast<float>(x) + 0.5f) * 2.0f / fixture.extent - 1.0f;
+            CHECK(z == Catch::Approx(0.4f + 0.2f * ndc_x).margin(0.00001f));
+        }
+    }
+}
+
 TEST_CASE("Vulkan compiled materials preserve camera direction and texture-space skinned motion", "[gpu][capture]")
 {
     capture_fixture fixture(true);

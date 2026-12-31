@@ -898,9 +898,9 @@ bool vulkan_render_backend::create_runtime_gbuffer_pipeline(gpu_material& materi
     multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
     VkPipelineDepthStencilStateCreateInfo depth{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
     depth.depthTestEnable = VK_TRUE;
-    // Compiled cutouts evaluate opacity here, rather than in the conventional
-    // depth prepass, which cannot execute their authored material graph.
-    depth.depthWriteEnable = material.data.alpha_mode == material_alpha_mode::masked ? VK_TRUE : VK_FALSE;
+    // Publish unbiased camera depth after the conservative prepass. Cutouts also
+    // evaluate graph opacity here because the generic prepass cannot do so.
+    depth.depthWriteEnable = VK_TRUE;
     depth.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
     std::array<VkPipelineColorBlendAttachmentState, 6> attachments{};
     for (auto& attachment : attachments)

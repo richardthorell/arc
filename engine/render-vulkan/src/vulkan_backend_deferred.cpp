@@ -72,7 +72,9 @@ bool vulkan_render_backend::ensure_gbuffer_pipeline()
     VkPipelineDepthStencilStateCreateInfo depth{};
     depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
     depth.depthTestEnable = VK_TRUE;
-    depth.depthWriteEnable = VK_FALSE;
+    // The shared prepass uses conservative shadow bias. Publish unbiased camera
+    // depth with the G-buffer so reconstruction follows the actual surface.
+    depth.depthWriteEnable = VK_TRUE;
     depth.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
 
     std::array<VkPipelineColorBlendAttachmentState, 6> attachments{};
