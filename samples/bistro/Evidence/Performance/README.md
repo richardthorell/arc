@@ -28,7 +28,27 @@ limits on some slow frames. These results do not establish paced delivery,
 [1080p frames](baseline-1080p-frames.csv),
 [1440p frames](baseline-1440p-frames.csv).
 
-The subsequent hierarchy change avoids emitting changes for static components
-and keeps derived bounds current. Its focused regression failed before the fix;
-all 169 integrated scene tests pass afterward. A repeat Shipping measurement is
-required before claiming a performance improvement.
+## Repeat after depth and hierarchy corrections
+
+The hierarchy change avoids emitting changes for static components while keeping
+derived bounds current. Its focused regression failed before the fix; all 169
+integrated scene tests pass afterward. The second package also includes the
+unbiased camera-depth correction confirmed by the reviewed awning capture.
+The repeat uses the same hardware, route, warmup and measurement duration.
+
+| Native resolution | Average FPS | 1% low FPS | Median ms | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1920 × 1080 | 23.10 | 9.45 | 40.63 | 56.96 | 93.42 |
+| 2560 × 1440 | 22.55 | 11.84 | 42.75 | 56.10 | 69.29 |
+
+Mean extraction falls to 9.12/8.79 ms and sampled peak private memory to
+7.34/7.64 GB. Total frame time is essentially unchanged; these single repeats
+do not establish a frame-rate improvement. GPU pass sums average 3.23/4.10 ms.
+No 60 Hz or paced-delivery acceptance is claimed.
+
+[Repeat reports and machine identity](corrected-2026-12-31.json),
+[1080p frames](corrected-1080p-frames.csv),
+[1440p frames](corrected-1440p-frames.csv).
+
+These reports precede the new CPU API timings and submitted-triangle counters;
+their missing fields are retained honestly rather than reconstructed later.
