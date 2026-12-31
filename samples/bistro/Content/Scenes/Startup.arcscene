@@ -119811,12 +119811,12 @@
           "version": 2
         },
         "MeshRenderer": {
-          "castsShadows": true,
+          "castsShadows": false,
           "receivesShadows": true,
           "representationPolicy": 1,
           "typeId": "a7c00000000000010000000000000008",
           "version": 5,
-          "visible": true
+          "visible": false
         },
         "Name": {
           "typeId": "a7c00000000000010000000000000001",
@@ -333763,7 +333763,7 @@
   "formatVersion": 3,
   "integrity": {
     "algorithm": "sha256",
-    "payloadHash": "26bed45624f79e5015bdf2755054faf1d3ad3603184cfc7923c1952ccfb0f009"
+    "payloadHash": "585c1a423d35d0df9b2fc02e3af8f32ac1f48de2caf7d11b0f59bf642ac42ca5"
   },
   "scene": {
     "id": "df48af42-eb3c-4b07-8df5-b0b899a23554",

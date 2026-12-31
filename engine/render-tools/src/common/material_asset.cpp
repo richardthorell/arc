@@ -165,6 +165,11 @@ material_authoring_result parse_material_authoring_json(std::string_view source)
             {.code = material_asset_error_code::unsupported_version, .message = std::move(message)});
     }
 
+    if (const auto mode = document.find("blendMode");
+        mode != document.end() && (!mode->is_string() || (*mode != "opaque" && *mode != "masked" && *mode != "blend")))
+        return material_authoring_result::failure({.code = material_asset_error_code::invalid_document,
+                                                   .message = "Material blendMode must be opaque, masked or blend"});
+
     for (const auto field : legacy_material_fields)
         if (document.contains(field))
             return material_authoring_result::failure(

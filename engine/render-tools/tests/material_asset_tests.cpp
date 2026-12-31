@@ -58,6 +58,20 @@ arc::render::tools::material_package_v4 compiled_package()
 
 } // namespace
 
+TEST_CASE("material authoring rejects invalid blend modes instead of making cutouts opaque")
+{
+    using namespace arc::render::tools;
+    for (const auto mode : {R"("mask")", R"("unknown")", "null", "1", "true"})
+    {
+        const auto source =
+            std::string{R"({"version":4,"graph":{"version":1,"nodes":[],"connections":[]},"blendMode":)"} + mode + '}';
+        const auto result = parse_material_authoring_json(source);
+        REQUIRE_FALSE(result);
+        CHECK(result.error().code == material_asset_error_code::invalid_document);
+        CHECK(result.error().message.find("blendMode") != std::string::npos);
+    }
+}
+
 TEST_CASE("material authoring accepts the current graph schema")
 {
     constexpr std::string_view source = R"({

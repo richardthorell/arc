@@ -70,9 +70,11 @@ corrects it by scale `1.0951403702647888` and translation
 [Alignment.json](Authoring/Alignment.json) records 54 corresponding facade
 sections whose corrected world bounds agree within 0.001 mm. Those repeated
 interior facade sections are hidden; the exterior owns the visible shell. The
-two closed-door meshes are hidden to leave an open entrance. All original
+two closed-door meshes and the remaining closed-door glass panel are hidden
+to leave an open entrance. A headless capsule route isolated that glass panel
+as a collision blocker. All original
 source triangles remain in their FBX assets. The assembled visible scene has
-3,824 material sections and 4,122,981 triangles; traversal still requires review.
+3,823 material sections and 4,122,953 triangles; full traversal still requires review.
 
 To explicitly accept changed assembly settings in an existing authored scene:
 
@@ -155,6 +157,9 @@ source mapping is data in [MaterialRecipe.json](Authoring/MaterialRecipe.json):
 AO/roughness/metallic map to R/G/B, base color and emissive use sRGB, and packed
 maps and normals use linear sampling. Original compressed DDS mip chains are
 preserved. BC5 normal maps reconstruct positive Z from their two stored channels.
+Foliage uses the authored `masked` blend mode. Unknown blend modes now fail
+material validation instead of silently becoming opaque; material cooker 15
+requires recooking cached materials after this correction.
 Normal maps keep their DirectX green channel with the FBX importer's
 V-down tangent basis. UV scale/offset and normal convention remain instance
 parameters. No Bistro filename rules exist in the engine.
