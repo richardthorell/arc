@@ -121,6 +121,9 @@ source mapping is data in [MaterialRecipe.json](Authoring/MaterialRecipe.json):
 AO/roughness/metallic map to R/G/B, base color and emissive use sRGB, and packed
 maps and normals use linear sampling. Original compressed DDS mip chains are
 preserved. BC5 normal maps reconstruct positive Z from their two stored channels.
+Foliage uses the authored `masked` blend mode. Unknown blend modes now fail
+material validation instead of silently becoming opaque; material cooker 15
+requires recooking cached materials after this correction.
 Normal maps keep their DirectX green channel with the FBX importer's
 V-down tangent basis. UV scale/offset and normal convention remain instance
 parameters. No Bistro filename rules exist in the engine.

@@ -97,7 +97,7 @@ def family_document(family: str) -> dict:
         link("emissive-strength", "value", "emission", "b")
         link("emission", "result", "output", "emissive")
     return {"version": 4, "name": f"Bistro {family.title()}", "domain": "surface",
-            "blendMode": "blend" if transparent else "mask" if family == "foliage" else "opaque",
+            "blendMode": "blend" if transparent else "masked" if family == "foliage" else "opaque",
             "shadingModel": "transmission" if transparent else "standard",
             "doubleSided": transparent or family == "foliage", "alphaCutoff": 0.5,
             "graph": {"version": 1, "nodes": nodes, "connections": links}}

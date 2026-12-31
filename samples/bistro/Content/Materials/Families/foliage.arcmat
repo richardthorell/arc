@@ -2,7 +2,7 @@
   "version": 4,
   "name": "Bistro Foliage",
   "domain": "surface",
-  "blendMode": "mask",
+  "blendMode": "masked",
   "shadingModel": "standard",
   "doubleSided": true,
   "alphaCutoff": 0.5,
