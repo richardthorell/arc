@@ -59,4 +59,8 @@ if(BUILD_TESTING)
             "$<TARGET_FILE:arc-project-cli>" "${CMAKE_SOURCE_DIR}/templates" "${PROJECT_VERSION}"
             "${_arc_dev_root}" "$<CONFIG>" "${CMAKE_COMMAND}" ${_arc_dev_templates})
     set_tests_properties(arc-development-sdk-projects PROPERTIES TIMEOUT 3600 RUN_SERIAL TRUE)
+    add_test(NAME arc-physics-installed-sdk
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/engine/physics/test_support/sdk_smoke.py"
+            "${_arc_dev_root}/$<CONFIG>" "$<CONFIG>" "${CMAKE_COMMAND}")
+    set_tests_properties(arc-physics-installed-sdk PROPERTIES TIMEOUT 900 RUN_SERIAL TRUE)
 endif()

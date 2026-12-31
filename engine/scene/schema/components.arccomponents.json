@@ -730,6 +730,109 @@
                            "version":  4,
                            "customSerialization":  true,
                            "description":  "Reflected scene data for the Area Light component."
-                       }
-                   ]
+                       },
+{
+    "type": "static_collider_component",
+    "id": "a7c0000000000001000000000000002b",
+    "display": "Static Collider",
+    "version": 1,
+    "description": "Simplified static collision loaded from a cooked collision asset.",
+    "fields": [
+        {
+            "name": "shape",
+            "id": "0000000000000001",
+            "kind": "asset",
+            "description": "Collision shape asset.",
+            "unit": "none",
+            "constraints": {}
+        },
+        {
+            "name": "enabled",
+            "id": "0000000000000002",
+            "kind": "bool",
+            "description": "Enable collision.",
+            "unit": "none",
+            "constraints": {}
+        }
+    ]
+},
+{
+    "type": "character_controller_component",
+    "id": "a7c0000000000001000000000000002c",
+    "display": "Character Controller",
+    "version": 1,
+    "description": "Upright kinematic capsule with its feet at the entity origin.",
+    "fields": [
+        {
+            "name": "height",
+            "id": "0000000000000001",
+            "kind": "float",
+            "description": "Total capsule height.",
+            "unit": "meters",
+            "constraints": {
+                "minimum": 0.01
+            }
+        },
+        {
+            "name": "radius",
+            "id": "0000000000000002",
+            "kind": "float",
+            "description": "Capsule radius.",
+            "unit": "meters",
+            "constraints": {
+                "minimum": 0.01
+            }
+        },
+        {
+            "name": "max_slope_degrees",
+            "id": "0000000000000003",
+            "kind": "float",
+            "description": "Maximum walkable slope.",
+            "unit": "degrees",
+            "constraints": {
+                "minimum": 0,
+                "maximum": 89
+            }
+        },
+        {
+            "name": "step_height",
+            "id": "0000000000000004",
+            "kind": "float",
+            "description": "Maximum stair rise.",
+            "unit": "meters",
+            "constraints": {
+                "minimum": 0
+            }
+        },
+        {
+            "name": "ground_snap_distance",
+            "id": "0000000000000005",
+            "kind": "float",
+            "description": "Maximum downward ground snap.",
+            "unit": "meters",
+            "constraints": {
+                "minimum": 0
+            }
+        },
+        {
+            "name": "jump_speed",
+            "id": "0000000000000006",
+            "kind": "float",
+            "description": "Initial upward jump speed.",
+            "unit": "meters_per_second",
+            "constraints": {
+                "minimum": 0
+            }
+        },
+        {
+            "name": "enabled",
+            "id": "0000000000000007",
+            "kind": "bool",
+            "description": "Enable the character controller.",
+            "unit": "none",
+            "constraints": {}
+        }
+    ]
+}
+]
 }

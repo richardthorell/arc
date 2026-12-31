@@ -40,11 +40,17 @@ if(ARC_FETCH_THIRD_PARTY)
         target_compile_options(Jolt PRIVATE -w)
     endif()
 
-    # Keep the fetched Jolt target build-tree-only. The installed ARC SDK
-    # exports the private wrapper so arc-physics' static-library dependency graph
-    # remains valid without exposing Jolt as an SDK dependency before the backend
-    # itself is shipped.
-    target_link_libraries(arc-third-party-jolt INTERFACE "$<BUILD_INTERFACE:Jolt>")
+    # Static ARC physics consumers need the solver at final link, including SDK
+    # projects. Its headers and compile definitions remain private to arc-physics.
+    target_link_libraries(arc-third-party-jolt INTERFACE Jolt)
+    set_target_properties(Jolt PROPERTIES EXPORT_NAME _JoltLibrary)
+    install(TARGETS Jolt EXPORT ARCTargets
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT sdk-private
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT sdk-private
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT sdk-private)
+    configure_file("${jolt_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_BINARY_DIR}/Jolt-LICENSE.txt" COPYONLY)
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/Jolt-LICENSE.txt" DESTINATION share/arc/licenses COMPONENT sdk-private)
+    set_property(GLOBAL APPEND PROPERTY ARC_REQUIRED_RUNTIME_NOTICES "${CMAKE_CURRENT_BINARY_DIR}/Jolt-LICENSE.txt")
 else()
     message(FATAL_ERROR "arc-physics requires Jolt and ARC_FETCH_THIRD_PARTY is OFF")
 endif()
