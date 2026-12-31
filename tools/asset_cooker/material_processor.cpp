@@ -1,6 +1,7 @@
 #include "material_processor.h"
 #include "material_shader_dependency.h"
 #include "material_texture_manifest.h"
+#include "material_parameter_layout.h"
 
 #include <arc/render_tools/render_tools.h>
 
@@ -27,9 +28,11 @@ namespace
 using json = nlohmann::json;
 
 constexpr std::array material_passes{
-    std::pair{render::material_pass::depth, false},     std::pair{render::material_pass::shadow, false},
-    std::pair{render::material_pass::gbuffer, false},   std::pair{render::material_pass::forward, false},
-    std::pair{render::material_pass::forward, true},    std::pair{render::material_pass::motion, false},
+    // Establish the real uniform layout before depth/ID passes that may not
+    // consume material parameters at all.
+    std::pair{render::material_pass::forward, false},   std::pair{render::material_pass::forward, true},
+    std::pair{render::material_pass::gbuffer, false},   std::pair{render::material_pass::depth, false},
+    std::pair{render::material_pass::shadow, false},    std::pair{render::material_pass::motion, false},
     std::pair{render::material_pass::object_id, false}, std::pair{render::material_pass::selection, false}};
 
 std::string_view pass_name(render::material_pass pass) noexcept
@@ -398,7 +401,7 @@ public:
         descriptor_.id = assets::cook_processor_ids::material_instance;
         descriptor_.name = "ARC Material Instance";
         descriptor_.schema = assets::artifact_schemas::material_instance;
-        descriptor_.version = 1;
+        descriptor_.version = 2;
         descriptor_.schema_version = render::tools::material_instance_package_version;
         descriptor_.input_types = {assets::asset_types::material_instance};
     }
@@ -468,13 +471,7 @@ public:
         if (!evaluator) return failure(context, evaluator.error().message);
 
         auto parameters = evaluator.value().parameters;
-        std::uint32_t parameter_block_size{};
-        for (auto& parameter : parameters)
-        {
-            parameter.offset = parameter_block_size;
-            parameter_block_size += (parameter.size + 15u) & ~15u;
-        }
-        evaluator.value().parameters = parameters;
+        bool parameter_layout_initialized{};
 
         auto pass_material = authored_pass_material(authored.value());
         apply_graph_render_features(pass_material, compiled_graph.value().descriptor);
@@ -516,8 +513,10 @@ public:
                     {.generated_line = line,
                      .source = {.path = parent->source_path.generic_string(), .line = line, .graph_node_id = node}});
             std::ranges::sort(compiled.value().source_map, {}, &render::shader_source_map_entry::generated_line);
-            compiled.value().reflection.parameters = parameters;
-            compiled.value().reflection.parameter_block_size = parameter_block_size;
+            if (auto error = detail::apply_graph_parameter_layout(parameters, compiled.value().reflection,
+                                                                  parameter_layout_initialized);
+                !error.empty())
+                return failure(context, std::move(error));
 
             const auto entry_point =
                 render::make_shader_entry_point_id(request.entry_point, render::shader_stage::fragment);
@@ -653,7 +652,7 @@ public:
         descriptor_.id = assets::cook_processor_ids::material;
         descriptor_.name = "ARC Material";
         descriptor_.schema = assets::artifact_schemas::material;
-        descriptor_.version = 15;
+        descriptor_.version = 16;
         descriptor_.schema_version = render::tools::material_package_version;
         descriptor_.input_types = {assets::asset_types::material};
     }
@@ -733,13 +732,6 @@ public:
                                   .message = generated_evaluator.error().message}};
             evaluator = std::move(generated_evaluator).value();
             parameters = evaluator.parameters;
-            std::uint32_t parameter_block_size{};
-            for (auto& parameter : parameters)
-            {
-                parameter.offset = parameter_block_size;
-                parameter_block_size += (parameter.size + 15u) & ~15u;
-            }
-            evaluator.parameters = parameters;
         }
         else
         {
@@ -813,6 +805,7 @@ public:
             }
         }
 
+        bool parameter_layout_initialized{};
         for (const auto& [pass, virtual_shadows] : material_passes)
         {
             if (!render::material_supports_pass(pass_material, pass)) continue;
@@ -872,11 +865,13 @@ public:
                                     .line = line,
                                     .graph_node_id = node}});
                 std::ranges::sort(compiled.value().source_map, {}, &render::shader_source_map_entry::generated_line);
-                compiled.value().reflection.parameters = parameters;
-                std::uint32_t parameter_block_size{};
-                for (const auto& parameter : parameters)
-                    parameter_block_size = std::max(parameter_block_size, parameter.offset + parameter.size);
-                compiled.value().reflection.parameter_block_size = parameter_block_size;
+                if (auto error = detail::apply_graph_parameter_layout(parameters, compiled.value().reflection,
+                                                                      parameter_layout_initialized);
+                    !error.empty())
+                    return {.error = {.code = assets::asset_error_code::import_failed,
+                                      .guid = context.asset.guid,
+                                      .path = context.source.source_path,
+                                      .message = std::move(error)}};
             }
 
             const auto entry_point =
@@ -959,12 +954,13 @@ public:
                                         .graph_node_id = node}});
                     std::ranges::sort(neutral_compiled.value().source_map, {},
                                       &render::shader_source_map_entry::generated_line);
-                    neutral_compiled.value().reflection.parameters = parameters;
-                    std::uint32_t neutral_parameter_block_size{};
-                    for (const auto& parameter : parameters)
-                        neutral_parameter_block_size =
-                            std::max(neutral_parameter_block_size, parameter.offset + parameter.size);
-                    neutral_compiled.value().reflection.parameter_block_size = neutral_parameter_block_size;
+                    if (auto error = detail::apply_graph_parameter_layout(
+                            parameters, neutral_compiled.value().reflection, parameter_layout_initialized);
+                        !error.empty())
+                        return {.error = {.code = assets::asset_error_code::import_failed,
+                                          .guid = context.asset.guid,
+                                          .path = context.source.source_path,
+                                          .message = std::move(error)}};
                     render::shader_package neutral_package{
                         .id = program.package,
                         .generation = {std::max<std::uint64_t>(context.asset.generation, 1)},
