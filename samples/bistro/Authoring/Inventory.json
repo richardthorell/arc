@@ -1,0 +1,21 @@
+{
+  "formatVersion": 1,
+  "sources": {
+    "exterior": {
+      "instanceTriangles": 2832120,
+      "materials": 132,
+      "meshes": 1591,
+      "nodes": 1806,
+      "uniqueTriangles": 2832120,
+      "vertices": 2957567
+    },
+    "interior": {
+      "instanceTriangles": 1320323,
+      "materials": 74,
+      "meshes": 2289,
+      "nodes": 2895,
+      "uniqueTriangles": 1320323,
+      "vertices": 1075346
+    }
+  }
+}

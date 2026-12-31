@@ -112,6 +112,10 @@ struct mesh_data
     std::vector<mesh_skin_vertex> skin_vertices;
     std::vector<std::uint32_t> indices;
     std::size_t material_index{std::numeric_limits<std::size_t>::max()};
+    /** Stable source geometry/section identity, independent of instance names. */
+    std::string source_id;
+    /** Previous instance-based names retained for authored subresource bindings. */
+    std::vector<std::string> aliases;
 };
 
 /**
@@ -214,6 +218,10 @@ struct scene_import_options
     bool normalize_axes{true};
     bool normalize_units{true};
     const std::atomic_bool* cancel_requested{};
+    /** Publish extracted files/materials/manifest. Disable for read-only inspection and cooking. */
+    bool publish_assets{true};
+    /** Resolve texture references without decoding their payloads when false. */
+    bool load_textures{true};
 };
 
 /**
@@ -252,6 +260,8 @@ struct scene_import_node
     math::vector3f position{};
     math::quatf rotation{};
     math::vector3f scale = math::vector3f::one;
+    /** Stable source hierarchy path; mesh-less nodes preserve authored grouping. */
+    std::string source_id;
 };
 
 /**

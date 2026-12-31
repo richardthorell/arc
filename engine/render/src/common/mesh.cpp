@@ -578,6 +578,7 @@ void generate_tangents(mesh_data& mesh)
 {
     if (mesh.vertices.empty() || mesh.indices.size() < 3) return;
 
+    std::vector<math::vector3f> bitangents(mesh.vertices.size());
     for (auto& vertex : mesh.vertices)
         vertex.tangent[0] = vertex.tangent[1] = vertex.tangent[2] = 0.0f;
 
@@ -606,24 +607,30 @@ void generate_tangents(mesh_data& mesh)
 
         const float inv_det = 1.0f / determinant;
         const auto tangent = math::mul(math::sub(math::mul(edge1, duv2[1]), math::mul(edge2, duv1[1])), inv_det);
+        const auto bitangent = math::mul(math::sub(math::mul(edge2, duv1[0]), math::mul(edge1, duv2[0])), inv_det);
         accumulate_tangent(v0, tangent);
         accumulate_tangent(v1, tangent);
         accumulate_tangent(v2, tangent);
+        for (const auto vertex_index : {i0, i1, i2})
+            bitangents[vertex_index] = math::add(bitangents[vertex_index], bitangent);
     }
 
-    for (auto& vertex : mesh.vertices)
+    for (std::size_t index = 0; index < mesh.vertices.size(); ++index)
     {
+        auto& vertex = mesh.vertices[index];
         const auto normal = safe_normalize(vertex_normal(vertex), {0.0f, 1.0f, 0.0f});
         auto tangent = vertex_tangent(vertex);
         tangent = math::sub(tangent, math::mul(normal, math::dot(normal, tangent)));
-        tangent = safe_normalize(tangent, {1.0f, 0.0f, 0.0f});
+        const auto axis =
+            std::abs(normal[0]) < 0.9f ? math::vector3f{1.0f, 0.0f, 0.0f} : math::vector3f{0.0f, 1.0f, 0.0f};
+        tangent = safe_normalize(tangent, safe_normalize(math::cross(axis, normal), {0.0f, 0.0f, 1.0f}));
         vertex.normal[0] = normal[0];
         vertex.normal[1] = normal[1];
         vertex.normal[2] = normal[2];
         vertex.tangent[0] = tangent[0];
         vertex.tangent[1] = tangent[1];
         vertex.tangent[2] = tangent[2];
-        vertex.tangent[3] = 1.0f;
+        vertex.tangent[3] = math::dot(math::cross(normal, tangent), bitangents[index]) < 0.0f ? -1.0f : 1.0f;
     }
 }
 
@@ -1049,7 +1056,6 @@ void assign_map_texture(material_texture_indices& indices, material_texture_path
                         const std::string& texture_path, std::size_t material_texture_indices::*index_member,
                         std::string material_texture_paths::*path_member)
 {
-    if (texture_index == material_texture_indices::invalid) return;
     indices.*index_member = texture_index;
     paths.*path_member = texture_path;
 }
@@ -1094,53 +1100,60 @@ std::string texture_extension(const ufbx_texture* texture, const std::filesystem
 std::size_t import_texture(const ufbx_texture* texture, scene_import_result& result,
                            const scene_import_options& options, const std::filesystem::path& source_folder,
                            const std::filesystem::path& texture_folder,
-                           std::unordered_map<const ufbx_texture*, std::size_t>& texture_indices,
-                           std::string& relative_out)
+                           std::unordered_map<std::string, std::size_t>& texture_indices, std::string& relative_out)
 {
     if (!texture) return material_texture_indices::invalid;
-    if (const auto found = texture_indices.find(texture); found != texture_indices.end())
+    const auto source_path = first_existing_texture_path(source_folder, options.asset_root, texture);
+    const auto key = source_path.empty() ? "embedded/" + std::to_string(texture->element_id)
+                                         : source_path.lexically_normal().generic_string();
+    if (const auto found = texture_indices.find(key); found != texture_indices.end())
     {
         relative_out = result.textures[found->second].source_path.generic_string();
         return found->second;
     }
 
-    std::error_code ec;
-    std::filesystem::create_directories(texture_folder, ec);
-    if (ec)
-    {
-        result.diagnostics.push_back("failed to create texture import folder: " + ec.message());
-        return material_texture_indices::invalid;
-    }
-
-    const auto source_path = first_existing_texture_path(source_folder, options.asset_root, texture);
     const auto base_name = sanitize_asset_name(to_string(texture->name), "texture");
     const auto extension = texture_extension(texture, source_path);
-    const auto destination = texture_folder / (base_name + extension);
-
-    bool wrote_file = false;
-    if (texture->content.data && texture->content.size != 0)
+    auto destination = source_path;
+    const bool embedded = texture->content.data && texture->content.size != 0;
+    if (options.publish_assets && (options.copy_assets || embedded))
+        destination = texture_folder / (base_name + "_" + std::to_string(texture->element_id) + extension);
+    if (destination.empty() && embedded) destination = texture_folder / (base_name + extension);
+    relative_out = asset_relative_path(options.asset_root, destination).generic_string();
+    if (!embedded && source_path.empty())
     {
-        std::ofstream out(destination, std::ios::binary);
-        if (out)
-        {
-            out.write(reinterpret_cast<const char*>(texture->content.data),
-                      static_cast<std::streamsize>(texture->content.size));
-            wrote_file = static_cast<bool>(out);
-        }
-    }
-    else if (!source_path.empty())
-    {
-        std::filesystem::copy_file(source_path, destination, std::filesystem::copy_options::overwrite_existing, ec);
-        wrote_file = !ec;
-    }
-
-    if (!wrote_file)
-    {
-        result.diagnostics.push_back("texture could not be copied or extracted: " + base_name);
+        result.diagnostics.push_back("texture source is missing: " + to_string(texture->relative_filename));
         return material_texture_indices::invalid;
     }
 
-    auto loaded = load_texture_asset(destination);
+    if (options.publish_assets && (options.copy_assets || embedded))
+    {
+        std::error_code ec;
+        std::filesystem::create_directories(texture_folder, ec);
+        if (!ec && embedded)
+        {
+            std::ofstream out(destination, std::ios::binary);
+            out.write(reinterpret_cast<const char*>(texture->content.data),
+                      static_cast<std::streamsize>(texture->content.size));
+            if (!out) ec = std::make_error_code(std::errc::io_error);
+        }
+        else if (!ec && source_path != destination)
+            std::filesystem::copy_file(source_path, destination, std::filesystem::copy_options::overwrite_existing, ec);
+        if (ec)
+        {
+            result.diagnostics.push_back("texture could not be published: " + base_name + ": " + ec.message());
+            return material_texture_indices::invalid;
+        }
+    }
+
+    if (!options.load_textures) return material_texture_indices::invalid;
+    auto loaded =
+        embedded && !options.publish_assets
+            ? load_texture_asset_bytes(
+                  std::vector<std::byte>(static_cast<const std::byte*>(texture->content.data),
+                                         static_cast<const std::byte*>(texture->content.data) + texture->content.size),
+                  destination)
+            : load_texture_asset(destination);
     if (!loaded.succeeded())
     {
         result.diagnostics.push_back("imported texture could not be loaded: " + destination.filename().string() + " (" +
@@ -1152,7 +1165,7 @@ std::size_t import_texture(const ufbx_texture* texture, scene_import_result& res
     relative_out = loaded.texture.source_path.generic_string();
     const auto index = result.textures.size();
     result.textures.push_back(std::move(loaded.texture));
-    texture_indices[texture] = index;
+    texture_indices[key] = index;
     return index;
 }
 
@@ -1160,7 +1173,7 @@ std::size_t import_material(const ufbx_material* material, scene_import_result& 
                             const scene_import_options& options, const std::filesystem::path& source_folder,
                             const std::filesystem::path& import_folder,
                             std::unordered_map<const ufbx_material*, std::size_t>& material_indices,
-                            std::unordered_map<const ufbx_texture*, std::size_t>& texture_indices)
+                            std::unordered_map<std::string, std::size_t>& texture_indices)
 {
     if (!material) return material_texture_indices::invalid;
     if (const auto found = material_indices.find(material); found != material_indices.end()) return found->second;
@@ -1272,7 +1285,11 @@ std::size_t import_material(const ufbx_material* material, scene_import_result& 
     const auto material_folder = import_folder / "materials";
     imported.asset_path = material_folder / (sanitize_asset_name(imported.material.name, "material") + ".arcmat");
     std::string diagnostic;
-    if (!write_material_asset(imported.asset_path, imported, diagnostic)) result.diagnostics.push_back(diagnostic);
+    // Reimport must not overwrite an authored material. Explicit regeneration can
+    // publish into a fresh import directory while scene bindings retain overrides.
+    if (options.publish_assets && !std::filesystem::exists(imported.asset_path) &&
+        !write_material_asset(imported.asset_path, imported, diagnostic))
+        result.diagnostics.push_back(diagnostic);
 
     const auto index = result.materials.size();
     result.materials.push_back(std::move(imported));
@@ -1401,6 +1418,10 @@ scene_import_result load_fbx_scene_asset(const std::filesystem::path& path, cons
     load_options.ignore_animation = true;
     load_options.load_external_files = true;
     load_options.ignore_missing_external_files = true;
+    // Represent FBX's extra geometry/inheritance transforms as ordinary local
+    // TRS nodes. Baking them into each instance would destroy mesh sharing.
+    load_options.geometry_transform_handling = UFBX_GEOMETRY_TRANSFORM_HANDLING_HELPER_NODES;
+    load_options.inherit_mode_handling = UFBX_INHERIT_MODE_HANDLING_HELPER_NODES;
     if (options.normalize_axes) load_options.target_axes = ufbx_axes_right_handed_y_up;
     if (options.normalize_units) load_options.target_unit_meters = 1.0f;
 
@@ -1444,10 +1465,62 @@ scene_import_result load_fbx_scene_asset(const std::filesystem::path& path, cons
     };
     std::unique_ptr<ufbx_scene, scene_deleter> scene_guard(scene);
 
-    std::filesystem::create_directories(result.import_directory);
+    if (options.publish_assets) std::filesystem::create_directories(result.import_directory);
     std::unordered_map<const ufbx_material*, std::size_t> material_indices;
-    std::unordered_map<const ufbx_texture*, std::size_t> texture_indices;
+    std::unordered_map<std::string, std::size_t> texture_indices;
     std::unordered_map<const ufbx_skin_deformer*, std::size_t> skin_indices;
+    std::unordered_map<const ufbx_mesh*, std::vector<std::size_t>> mesh_indices;
+    std::unordered_map<const ufbx_node*, std::size_t> node_indices;
+    const auto source_segment = [](std::string_view name)
+    {
+        std::string encoded;
+        for (char ch : name)
+        {
+            if (ch == '%')
+                encoded += "%25";
+            else if (ch == '/')
+                encoded += "%2f";
+            else if (ch == '[')
+                encoded += "%5b";
+            else
+                encoded += ch;
+        }
+        return encoded;
+    };
+    std::function<std::size_t(const ufbx_node*)> ensure_node = [&](const ufbx_node* node)
+    {
+        if (const auto found = node_indices.find(node); found != node_indices.end()) return found->second;
+        const auto parent = node->parent ? static_cast<std::int32_t>(ensure_node(node->parent)) : -1;
+        std::size_t ordinal{};
+        if (node->parent)
+            for (const auto* sibling : node->parent->children)
+            {
+                if (sibling == node) break;
+                if (to_string(sibling->name) == to_string(node->name)) ++ordinal;
+            }
+        const auto name = to_string(node->name);
+        const auto identity = (parent < 0 ? std::string("node") : result.nodes[parent].source_id) + "/" +
+                              source_segment(name) + "[" + std::to_string(ordinal) + "]";
+        const auto index = result.nodes.size();
+        result.nodes.push_back({.name = name.empty() ? "Root" : name,
+                                .parent_index = parent,
+                                .position = to_vec3(node->local_transform.translation),
+                                .rotation = to_quat(node->local_transform.rotation),
+                                .scale = to_vec3(node->local_transform.scale),
+                                .source_id = identity});
+        node_indices.emplace(node, index);
+        return index;
+    };
+    for (const auto* node : scene->nodes)
+        ensure_node(node);
+    std::unordered_map<const ufbx_mesh*, std::string> mesh_identities;
+    std::unordered_map<std::string, std::size_t> mesh_name_ordinals;
+    for (const auto* mesh : scene->meshes)
+    {
+        const auto name = to_string(mesh->name);
+        mesh_identities.emplace(mesh, "mesh/" + source_segment(name) + "[" +
+                                          std::to_string(mesh_name_ordinals[name]++) + "]");
+    }
     const auto source_folder = path.parent_path();
 
     if (!report_progress(progress, scene_import_stage::building_materials, 0.38f, "Importing materials"))
@@ -1491,8 +1564,9 @@ scene_import_result load_fbx_scene_asset(const std::filesystem::path& path, cons
         if (!report_progress(progress, scene_import_stage::building_meshes, mesh_progress, "Building meshes"))
             return {.message = "FBX import cancelled"};
 
-        ufbx_transform node_transform = ufbx_matrix_to_transform(&node->node_to_world);
         ufbx_matrix normal_to_node = ufbx_matrix_for_normals(&node->geometry_to_node);
+        auto [cached, inserted] = mesh_indices.try_emplace(mesh);
+        if (inserted) cached->second.resize(mesh->material_parts.count, material_texture_indices::invalid);
 
         for (std::size_t part_index = 0; part_index < mesh->material_parts.count; ++part_index)
         {
@@ -1504,9 +1578,7 @@ scene_import_result load_fbx_scene_asset(const std::filesystem::path& path, cons
             if (imported_mesh.name.empty()) imported_mesh.name = to_string(mesh->name);
             if (imported_mesh.name.empty()) imported_mesh.name = "FBX Mesh";
             if (mesh->material_parts.count > 1) imported_mesh.name += " Part " + std::to_string(part_index);
-            imported_mesh.vertices.reserve(part.num_triangles * 3);
-            imported_mesh.indices.reserve(part.num_triangles * 3);
-            if (skin) imported_mesh.skin_vertices.reserve(part.num_triangles * 3);
+            imported_mesh.source_id = mesh_identities.at(mesh) + "/part/" + std::to_string(part.index);
             const bool has_imported_tangents = mesh->vertex_tangent.exists;
 
             const ufbx_material* material = nullptr;
@@ -1517,12 +1589,47 @@ scene_import_result load_fbx_scene_asset(const std::filesystem::path& path, cons
             const auto material_index = import_material(material, result, options, source_folder,
                                                         result.import_directory, material_indices, texture_indices);
             imported_mesh.material_index = material_index;
+            const auto attach_mesh = [&](std::size_t mesh_index)
+            {
+                auto& geometry = result.meshes[mesh_index];
+                if (std::find(geometry.aliases.begin(), geometry.aliases.end(), imported_mesh.name) ==
+                    geometry.aliases.end())
+                    geometry.aliases.push_back(imported_mesh.name);
+                const auto parent = node_indices.at(node);
+                if (mesh->material_parts.count == 1)
+                {
+                    auto& imported_node = result.nodes[parent];
+                    imported_node.mesh_index = mesh_index;
+                    imported_node.material_index = material_index;
+                    imported_node.skin_index = skin_index;
+                }
+                else
+                    result.nodes.push_back(
+                        {.name = imported_mesh.name,
+                         .mesh_index = mesh_index,
+                         .material_index = material_index,
+                         .skin_index = skin_index,
+                         .parent_index = static_cast<std::int32_t>(parent),
+                         .source_id = result.nodes[parent].source_id + "/part/" + std::to_string(part.index)});
+            };
+            if (cached->second[part_index] != material_texture_indices::invalid)
+            {
+                attach_mesh(cached->second[part_index]);
+                continue;
+            }
+            if (part.num_triangles > std::numeric_limits<std::uint32_t>::max() / 3)
+                return {.message = "FBX material section exceeds 32-bit index limits"};
+            imported_mesh.vertices.reserve(part.num_triangles * 3);
+            imported_mesh.indices.reserve(part.num_triangles * 3);
+            if (skin) imported_mesh.skin_vertices.reserve(part.num_triangles * 3);
+            std::vector<std::uint32_t> tri_indices;
 
             for (std::size_t face_index = 0; face_index < part.num_faces; ++face_index)
             {
+                if ((face_index & 4095u) == 0 && is_cancelled(options)) return {.message = "FBX import cancelled"};
                 const ufbx_face face = mesh->faces.data[part.face_indices.data[face_index]];
                 if (face.num_indices < 3) continue;
-                std::vector<std::uint32_t> tri_indices(face.num_indices * 3);
+                tri_indices.resize(face.num_indices * 3);
                 const auto tri_count = ufbx_triangulate_face(tri_indices.data(), tri_indices.size(), mesh, face);
                 for (std::size_t vertex_index = 0; vertex_index < tri_count * 3; ++vertex_index)
                 {
@@ -1553,8 +1660,8 @@ scene_import_result load_fbx_scene_asset(const std::filesystem::path& path, cons
                     normalize3(vertex.normal);
                     if (mesh->vertex_tangent.exists)
                     {
-                        const ufbx_vec3 tangent =
-                            ufbx_transform_direction(&normal_to_node, ufbx_get_vertex_vec3(&mesh->vertex_tangent, ix));
+                        const ufbx_vec3 tangent = ufbx_transform_direction(
+                            &node->geometry_to_node, ufbx_get_vertex_vec3(&mesh->vertex_tangent, ix));
                         vertex.tangent[0] = static_cast<float>(tangent.x);
                         vertex.tangent[1] = static_cast<float>(tangent.y);
                         vertex.tangent[2] = static_cast<float>(tangent.z);
@@ -1562,7 +1669,7 @@ scene_import_result load_fbx_scene_asset(const std::filesystem::path& path, cons
                         if (mesh->vertex_bitangent.exists)
                         {
                             const ufbx_vec3 bitangent = ufbx_transform_direction(
-                                &normal_to_node, ufbx_get_vertex_vec3(&mesh->vertex_bitangent, ix));
+                                &node->geometry_to_node, ufbx_get_vertex_vec3(&mesh->vertex_bitangent, ix));
                             const math::vector3f n{vertex.normal[0], vertex.normal[1], vertex.normal[2]};
                             const math::vector3f t{vertex.tangent[0], vertex.tangent[1], vertex.tangent[2]};
                             const math::vector3f b{static_cast<float>(bitangent.x), static_cast<float>(bitangent.y),
@@ -1586,23 +1693,47 @@ scene_import_result load_fbx_scene_asset(const std::filesystem::path& path, cons
 
             if (imported_mesh.vertices.empty() || imported_mesh.indices.empty()) continue;
 
+            // Split mirrored UV islands before indexing, then accumulate tangents
+            // on the shared vertices. Per-face tangents would prevent otherwise
+            // identical corners from sharing a vertex on curved surfaces.
+            if (!has_imported_tangents)
+                for (std::size_t index = 0; index < imported_mesh.vertices.size(); index += 3)
+                {
+                    auto* triangle = imported_mesh.vertices.data() + index;
+                    const auto uv1 = math::sub(vertex_uv(triangle[1]), vertex_uv(triangle[0]));
+                    const auto uv2 = math::sub(vertex_uv(triangle[2]), vertex_uv(triangle[0]));
+                    const float determinant = uv1[0] * uv2[1] - uv2[0] * uv1[1];
+                    const auto face_normal =
+                        math::cross(math::sub(vertex_position(triangle[1]), vertex_position(triangle[0])),
+                                    math::sub(vertex_position(triangle[2]), vertex_position(triangle[0])));
+                    for (std::size_t corner = 0; corner < 3; ++corner)
+                        triangle[corner].tangent[3] =
+                            determinant * math::dot(face_normal, vertex_normal(triangle[corner])) < 0.0f ? -1.0f : 1.0f;
+                }
+            const ufbx_vertex_stream streams[] = {
+                {imported_mesh.vertices.data(), imported_mesh.vertices.size(), sizeof(mesh_vertex)},
+                {imported_mesh.skin_vertices.data(), imported_mesh.skin_vertices.size(), sizeof(mesh_skin_vertex)}};
+            ufbx_error index_error{};
+            const auto unique_vertices = ufbx_generate_indices(streams, skin ? 2 : 1, imported_mesh.indices.data(),
+                                                               imported_mesh.indices.size(), nullptr, &index_error);
+            if (unique_vertices == 0) return {.message = "FBX vertex indexing failed"};
+            imported_mesh.vertices.resize(unique_vertices);
+            if (skin) imported_mesh.skin_vertices.resize(unique_vertices);
             if (!has_imported_tangents) generate_tangents(imported_mesh);
             const auto mesh_index = result.meshes.size();
+            const auto instance_name = imported_mesh.name;
             result.meshes.push_back(std::move(imported_mesh));
-            result.nodes.push_back({.name = result.meshes.back().name,
-                                    .mesh_index = mesh_index,
-                                    .material_index = material_index,
-                                    .skin_index = skin_index,
-                                    .position = to_vec3(node_transform.translation),
-                                    .rotation = to_quat(node_transform.rotation),
-                                    .scale = to_vec3(node_transform.scale)});
+            imported_mesh.name = instance_name;
+            cached->second[part_index] = mesh_index;
+            attach_mesh(mesh_index);
         }
     }
 
     if (!report_progress(progress, scene_import_stage::finalizing, 0.95f, "Writing import manifest"))
         return {.message = "FBX import cancelled"};
 
-    std::ofstream manifest(result.manifest_path, std::ios::binary);
+    std::ofstream manifest;
+    if (options.publish_assets) manifest.open(result.manifest_path, std::ios::binary);
     if (manifest)
     {
         manifest << "{\n";
@@ -1628,7 +1759,7 @@ scene_import_result load_fbx_scene_asset(const std::filesystem::path& path, cons
         manifest << "  ]\n";
         manifest << "}\n";
     }
-    else
+    else if (options.publish_assets)
     {
         result.diagnostics.push_back("failed to write import manifest");
     }

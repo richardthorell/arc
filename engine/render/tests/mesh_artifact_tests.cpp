@@ -31,7 +31,8 @@ void append_blob(std::vector<std::byte>& output, std::span<const std::byte> byte
     output.insert(output.end(), bytes.begin(), bytes.end());
 }
 
-void add_mesh(std::vector<std::byte>& output, std::string_view name, std::uint32_t lods = 1)
+void add_mesh(std::vector<std::byte>& output, std::string_view name, std::uint32_t lods = 1,
+              std::string_view source_id = {}, std::string_view alias = {})
 {
     using namespace arc::render;
     std::array<mesh_vertex, 3> vertices{};
@@ -40,6 +41,12 @@ void add_mesh(std::vector<std::byte>& output, std::string_view name, std::uint32
     vertices[2].position[2] = 1.0f;
     std::array<std::uint32_t, 3> indices{0, 1, 2};
     append_string(output, name);
+    if (!source_id.empty())
+    {
+        append_string(output, source_id);
+        append(output, std::uint32_t{1});
+        append_string(output, alias);
+    }
     append(output, static_cast<std::uint64_t>(7));
     append(output, lods);
     for (std::uint32_t lod = 0; lod < lods; ++lod)
@@ -130,4 +137,22 @@ TEST_CASE("V3.4c.1 rejects corrupt unselected LODs and duplicate mesh names")
     add_mesh(bytes, "Body");
     add_mesh(bytes, "Body");
     CHECK_FALSE(arc::render::decode_conventional_mesh_artifact(bytes, "Body"));
+}
+
+TEST_CASE("Mesh schema v3 resolves stable geometry IDs and legacy instance aliases", "[render][mesh]")
+{
+    std::vector<std::byte> bytes;
+    append_string(bytes, "ARC_MESH_3");
+    append(bytes, std::uint32_t{2});
+    add_mesh(bytes, "Shared Mesh", 1, "mesh/Body[0]/part/0", "Old Instance");
+    add_mesh(bytes, "Shared Mesh", 1, "mesh/Wheel[0]/part/0", "Old Wheel");
+    const auto stable = arc::render::decode_conventional_mesh_artifact(bytes, "mesh/Body[0]/part/0");
+    REQUIRE(stable);
+    CHECK(stable.value().mesh.source_id == "mesh/Body[0]/part/0");
+    const auto legacy = arc::render::decode_conventional_mesh_artifact(bytes, "Old Instance");
+    REQUIRE(legacy);
+    CHECK(legacy.value().mesh.source_id == stable.value().mesh.source_id);
+    CHECK_FALSE(arc::render::decode_conventional_mesh_artifact(bytes, "Shared Mesh"));
+    bytes.pop_back();
+    CHECK_FALSE(arc::render::decode_conventional_mesh_artifact(bytes, "mesh/Body[0]/part/0"));
 }

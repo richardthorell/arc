@@ -1,4 +1,5 @@
 #include <arc/editor/model_preview.h>
+#include <arc/scene/transforms.h>
 
 #include <algorithm>
 #include <cmath>
@@ -56,23 +57,18 @@ vec3 normalize(vec3 value) noexcept
     return magnitude > 1.0e-6f ? mul(value, 1.0f / magnitude) : vec3{};
 }
 
-vec3 rotate(const math::quatf& rotation, vec3 value) noexcept
+vec3 transform_position(const math::matrix4f& matrix, const render::mesh_vertex& vertex) noexcept
 {
-    const vec3 q{rotation[0], rotation[1], rotation[2]};
-    const vec3 t = mul(cross(q, value), 2.0f);
-    return add(add(value, mul(t, rotation[3])), cross(q, t));
+    const auto point =
+        math::transform_point(matrix, math::vector3f{vertex.position[0], vertex.position[1], vertex.position[2]});
+    return {point[0], point[1], point[2]};
 }
 
-vec3 transform_position(const render::scene_import_node& node, const render::mesh_vertex& vertex) noexcept
+vec3 transform_normal(const math::matrix4f& matrix, const render::mesh_vertex& vertex) noexcept
 {
-    const vec3 scaled{vertex.position[0] * node.scale[0], vertex.position[1] * node.scale[1],
-                      vertex.position[2] * node.scale[2]};
-    return add(rotate(node.rotation, scaled), {node.position[0], node.position[1], node.position[2]});
-}
-
-vec3 transform_normal(const render::scene_import_node& node, const render::mesh_vertex& vertex) noexcept
-{
-    return normalize(rotate(node.rotation, {vertex.normal[0], vertex.normal[1], vertex.normal[2]}));
+    const auto normal =
+        math::transform_vector(matrix, math::vector3f{vertex.normal[0], vertex.normal[1], vertex.normal[2]});
+    return normalize({normal[0], normal[1], normal[2]});
 }
 
 struct bounds3
@@ -171,12 +167,37 @@ model_preview_result render_model_preview(const render::scene_import_result& sce
     const std::uint32_t size = std::clamp(options.size, 32u, 256u);
     if (!scene.succeeded()) return {.message = "model preview requires imported mesh nodes"};
 
+    std::vector<math::matrix4f> world_matrices(scene.nodes.size());
+    std::vector<math::matrix4f> normal_matrices(scene.nodes.size());
+    for (std::size_t index = 0; index < scene.nodes.size(); ++index)
+    {
+        auto world = math::identity<float, 4>();
+        auto current = static_cast<std::int32_t>(index);
+        std::size_t visited{};
+        while (current >= 0)
+        {
+            if (static_cast<std::size_t>(current) >= scene.nodes.size() || ++visited > scene.nodes.size())
+                return {.message = "model preview has invalid node hierarchy"};
+            const auto& node = scene.nodes[current];
+            scene::transform_component local;
+            local.position = node.position;
+            local.rotation = node.rotation;
+            local.scale = node.scale;
+            world = math::matmul(scene::local_matrix(local), world);
+            current = node.parent_index;
+        }
+        world_matrices[index] = world;
+        math::matrix4f inverse;
+        normal_matrices[index] =
+            scene::inverse_affine(world, inverse) ? math::transpose(inverse) : math::identity<float, 4>();
+    }
+
     bounds3 bounds;
     for (const auto& node : scene.nodes)
     {
         if (node.mesh_index >= scene.meshes.size()) continue;
         for (const auto& vertex : scene.meshes[node.mesh_index].vertices)
-            bounds.include(transform_position(node, vertex));
+            bounds.include(transform_position(world_matrices[&node - scene.nodes.data()], vertex));
     }
     if (!bounds.valid) return {.message = "model preview has no renderable vertices"};
 
@@ -202,7 +223,8 @@ model_preview_result render_model_preview(const render::scene_import_result& sce
         if (node.mesh_index >= scene.meshes.size()) continue;
         for (const auto& vertex : scene.meshes[node.mesh_index].vertices)
         {
-            const vec3 relative = sub(transform_position(node, vertex), camera_position);
+            const vec3 relative =
+                sub(transform_position(world_matrices[&node - scene.nodes.data()], vertex), camera_position);
             const float depth = dot(relative, forward);
             if (depth <= 1.0e-4f) continue;
             screen_bounds.include(dot(relative, right) * focal / depth, dot(relative, up) * focal / depth);
@@ -256,12 +278,12 @@ model_preview_result render_model_preview(const render::scene_import_result& sce
             const auto i2 = mesh.indices[index + 2u];
             if (i0 >= mesh.vertices.size() || i1 >= mesh.vertices.size() || i2 >= mesh.vertices.size()) continue;
 
-            const auto world0 = transform_position(node, mesh.vertices[i0]);
-            const auto world1 = transform_position(node, mesh.vertices[i1]);
-            const auto world2 = transform_position(node, mesh.vertices[i2]);
-            auto normal0 = transform_normal(node, mesh.vertices[i0]);
-            auto normal1 = transform_normal(node, mesh.vertices[i1]);
-            auto normal2 = transform_normal(node, mesh.vertices[i2]);
+            const auto world0 = transform_position(world_matrices[&node - scene.nodes.data()], mesh.vertices[i0]);
+            const auto world1 = transform_position(world_matrices[&node - scene.nodes.data()], mesh.vertices[i1]);
+            const auto world2 = transform_position(world_matrices[&node - scene.nodes.data()], mesh.vertices[i2]);
+            auto normal0 = transform_normal(normal_matrices[&node - scene.nodes.data()], mesh.vertices[i0]);
+            auto normal1 = transform_normal(normal_matrices[&node - scene.nodes.data()], mesh.vertices[i1]);
+            auto normal2 = transform_normal(normal_matrices[&node - scene.nodes.data()], mesh.vertices[i2]);
             const vec3 face_normal = normalize(cross(sub(world1, world0), sub(world2, world0)));
             if (length(normal0) < 1.0e-4f) normal0 = face_normal;
             if (length(normal1) < 1.0e-4f) normal1 = face_normal;

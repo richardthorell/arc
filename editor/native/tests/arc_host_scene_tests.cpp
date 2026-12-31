@@ -718,6 +718,69 @@ TEST_CASE("Editor cookie and IES assignments load resources and retire cleared h
     CHECK_FALSE(resources->texture_alive(replacement));
 }
 
+TEST_CASE("Imported mesh bindings restore shared source geometry on scene reload", "[assets][fbx]")
+{
+    using namespace arc;
+    const auto root = std::filesystem::temp_directory_path() /
+                      ("arc-import-reopen-" + assets::to_string(assets::generate_asset_guid()));
+    struct cleanup
+    {
+        std::filesystem::path path;
+        ~cleanup()
+        {
+            std::error_code error;
+            std::filesystem::remove_all(path, error);
+        }
+    } remove{root};
+    std::filesystem::create_directories(root / "Content");
+    {
+        std::ofstream mesh(root / "Content/triangle.obj");
+        mesh << "v -3 0 0\nv 2 0 0\nv 0 4 0\nf 1 2 3\n";
+    }
+    editor::editor_scene_state authored;
+    std::vector<ecs::entity_guid> identities;
+    for (int index = 0; index < 2; ++index)
+    {
+        const auto entity = authored.scene.create();
+        authored.scene.emplace<scene::name_component>(entity, "Imported instance");
+        authored.scene.emplace<scene::transform_component>(entity);
+        authored.scene.emplace<scene::mesh_renderer_component>(entity);
+        editor::ensure_scene_authoring_metadata(authored);
+        const auto identity = editor::entity_guid_of(authored, entity);
+        identities.push_back(identity);
+        authored.asset_bindings.push_back(
+            {.entity = identity,
+             .source_kind = "imported",
+             .source = {.expected_type = assets::asset_types::imported_scene, .path_hint = "Content/triangle.obj"},
+             .subresource = "triangle"});
+    }
+    const auto saved = editor::save_scene_document(authored, root, root / "fixture.arcscene");
+    INFO(saved.message);
+    REQUIRE(saved.succeeded);
+    render::renderer renderer;
+    editor::editor_scene_state loaded;
+    const auto opened = editor::load_scene_document(loaded, renderer, root, root / "fixture.arcscene");
+    INFO(opened.message);
+    REQUIRE(opened.succeeded);
+    REQUIRE(opened.diagnostics.empty());
+    render::mesh_handle first;
+    for (const auto identity : identities)
+    {
+        const auto entity = editor::find_entity_by_guid(loaded, identity);
+        REQUIRE(loaded.scene.alive(entity));
+        const auto handle = loaded.scene.get<scene::mesh_renderer_component>(entity).mesh.conventional;
+        REQUIRE(handle.valid());
+        if (first.valid()) CHECK(handle == first);
+        first = handle;
+        const auto* mesh = renderer.mesh_data_for(handle);
+        REQUIRE(mesh);
+        CHECK(mesh->indices.size() == 3);
+        CHECK(mesh->vertices[0].position[0] == -3.0f);
+        CHECK(loaded.scene.has<scene::bounds_component>(entity));
+    }
+    CHECK_FALSE(std::filesystem::exists(root / "assets/imported"));
+}
+
 TEST_CASE("Light shaping assets enter saved scene dependencies and survive reload", "[shaping]")
 {
     using namespace arc;

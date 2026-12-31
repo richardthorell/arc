@@ -38,7 +38,8 @@ TEST_CASE("GLB mesh loader reads static triangle geometry")
     REQUIRE(result.mesh.vertices[0].tangent[0] == Catch::Approx(1.0f));
     REQUIRE(result.mesh.vertices[0].tangent[1] == Catch::Approx(0.0f));
     REQUIRE(result.mesh.vertices[0].tangent[2] == Catch::Approx(0.0f));
-    REQUIRE(result.mesh.vertices[0].tangent[3] == Catch::Approx(1.0f));
+    // V increases downwards in this fixture, so +V points along -Y.
+    REQUIRE(result.mesh.vertices[0].tangent[3] == Catch::Approx(-1.0f));
     REQUIRE(result.mesh.vertices[1].texcoord[1] == 1.0f);
     REQUIRE(result.mesh.material_index == 0);
     REQUIRE(result.textures.size() == 1);
@@ -203,7 +204,8 @@ TEST_CASE("scene asset loader imports static FBX meshes with ufbx")
     REQUIRE(result.succeeded());
     REQUIRE(result.meshes.size() >= 1);
     REQUIRE(result.nodes.size() >= 1);
-    REQUIRE(result.nodes.front().mesh_index < result.meshes.size());
+    REQUIRE(std::any_of(result.nodes.begin(), result.nodes.end(),
+                        [&](const auto& node) { return node.mesh_index < result.meshes.size(); }));
     REQUIRE(std::filesystem::exists(result.manifest_path));
     REQUIRE_FALSE(progress.empty());
     REQUIRE(progress.back().stage == arc::render::scene_import_stage::finalizing);
@@ -239,7 +241,118 @@ TEST_CASE("scene asset loader extracts FBX material assets and embedded textures
     REQUIRE_FALSE(result.textures.front().source_path.empty());
     REQUIRE(std::filesystem::exists(temp_root / result.textures.front().source_path));
 
+    const std::string authored = "{\"version\":3,\"name\":\"Authored override\"}\n";
+    {
+        std::ofstream material(result.materials.front().asset_path, std::ios::binary | std::ios::trunc);
+        material << authored;
+    }
+    REQUIRE(arc::render::load_scene_asset(fixture, options).succeeded());
+    std::ifstream material(result.materials.front().asset_path, std::ios::binary);
+    const std::string preserved{std::istreambuf_iterator<char>(material), std::istreambuf_iterator<char>()};
+    CHECK(preserved == authored);
+    material.close();
+
     std::filesystem::remove_all(temp_root, ec);
+}
+
+TEST_CASE("FBX read-only import preserves instance hierarchy without publishing files", "[render][fbx]")
+{
+    const auto fixture =
+        std::filesystem::path(ARC_RENDER_TEST_UFBX_DATA_ROOT) / "max_geometry_transform_instances_7700_binary.fbx";
+    const auto root = std::filesystem::temp_directory_path() / "arc-fbx-readonly-instance-test";
+    std::filesystem::remove_all(root);
+    arc::render::scene_import_options options;
+    options.asset_root = root;
+    options.import_directory = root / "generated";
+    options.copy_assets = false;
+    options.publish_assets = false;
+    options.load_textures = false;
+    const auto result = arc::render::load_scene_asset(fixture, options);
+    INFO(result.message);
+    REQUIRE(result.succeeded());
+    CHECK_FALSE(std::filesystem::exists(root));
+    std::size_t instances{};
+    for (std::size_t index = 0; index < result.nodes.size(); ++index)
+    {
+        const auto& node = result.nodes[index];
+        CHECK(node.parent_index < static_cast<std::int32_t>(index));
+        CHECK_FALSE(node.source_id.empty());
+        if (node.mesh_index < result.meshes.size()) ++instances;
+    }
+    CHECK(instances > result.meshes.size());
+    for (const auto& mesh : result.meshes)
+    {
+        CHECK_FALSE(mesh.source_id.empty());
+        CHECK_FALSE(mesh.aliases.empty());
+        CHECK(mesh.vertices.size() < mesh.indices.size());
+        for (const auto index : mesh.indices)
+            REQUIRE(index < mesh.vertices.size());
+    }
+    const auto repeated = arc::render::load_scene_asset(fixture, options);
+    REQUIRE(repeated.meshes.size() == result.meshes.size());
+    REQUIRE(repeated.nodes.size() == result.nodes.size());
+    for (std::size_t index = 0; index < result.meshes.size(); ++index)
+    {
+        CHECK(repeated.meshes[index].source_id == result.meshes[index].source_id);
+        CHECK(repeated.meshes[index].indices == result.meshes[index].indices);
+    }
+}
+
+TEST_CASE("FBX instances preserve distinct material assignments", "[render][fbx]")
+{
+    const auto fixture =
+        std::filesystem::path(ARC_RENDER_TEST_UFBX_DATA_ROOT) / "max_instanced_material_7700_binary.fbx";
+    arc::render::scene_import_options options;
+    options.publish_assets = false;
+    options.load_textures = false;
+    const auto result = arc::render::load_scene_asset(fixture, options);
+    REQUIRE(result.succeeded());
+    bool distinct_materials{};
+    for (const auto& first : result.nodes)
+        for (const auto& second : result.nodes)
+            if (first.mesh_index < result.meshes.size() && first.mesh_index == second.mesh_index &&
+                first.material_index != second.material_index)
+                distinct_materials = true;
+    CHECK(distinct_materials);
+}
+
+TEST_CASE("FBX shares smooth corners before generating tangents", "[render][fbx]")
+{
+    const auto fixture = std::filesystem::path(ARC_RENDER_TEST_ASSET_ROOT) / "fixtures/import/bent_quad.fbx";
+    arc::render::scene_import_options options;
+    options.publish_assets = false;
+    options.load_textures = false;
+    const auto result = arc::render::load_scene_asset(fixture, options);
+    INFO(result.message);
+    REQUIRE(result.succeeded());
+    REQUIRE(result.meshes.size() == 1);
+    const auto& mesh = result.meshes.front();
+    CHECK(mesh.vertices.size() == 4);
+    CHECK(mesh.indices.size() == 6);
+    for (const auto& vertex : mesh.vertices)
+    {
+        CHECK(vertex.tangent[2] == Catch::Approx(0.0f).margin(1e-6f));
+        CHECK(vertex.tangent[3] == -1.0f);
+        CHECK(vertex.tangent[0] * vertex.tangent[0] + vertex.tangent[1] * vertex.tangent[1] == Catch::Approx(1.0f));
+    }
+}
+
+TEST_CASE("FBX cancellation leaves no published import", "[render][fbx]")
+{
+    const auto fixture =
+        std::filesystem::path(ARC_RENDER_TEST_UFBX_DATA_ROOT) / "max_geometry_transform_instances_7700_binary.fbx";
+    std::atomic_bool cancelled{true};
+    arc::render::scene_import_options options;
+    options.publish_assets = false;
+    options.cancel_requested = &cancelled;
+    CHECK_FALSE(arc::render::load_scene_asset(fixture, options).succeeded());
+    cancelled = false;
+    options.import_directory = std::filesystem::temp_directory_path() / "arc-fbx-cancelled-readonly";
+    CHECK_FALSE(
+        arc::render::load_scene_asset(fixture, options, [](const auto& progress)
+                                      { return progress.stage != arc::render::scene_import_stage::building_meshes; })
+            .succeeded());
+    CHECK_FALSE(std::filesystem::exists(options.import_directory));
 }
 #endif
 

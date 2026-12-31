@@ -1,0 +1,287 @@
+{
+  "formatVersion": 1,
+  "method": "Match source root transforms; verify 54 shared facade world-space bounds after alignment. Bounds matching is not a full vertex/UV equality proof.",
+  "interiorScale": 1.0951403702647888,
+  "interiorTranslation": [
+    -0.07118412145619317,
+    0.03613963202291167,
+    -0.022997947465502166
+  ],
+  "landmarks": [
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_Bistro_bottom_135[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_Bistro_bottom_4141[0]",
+      "maximumBoundsErrorMeters": 7.021049341915386e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_Bistro_bottom_154[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_Bistro_bottom_4143[0]",
+      "maximumBoundsErrorMeters": 5.07390156556653e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_Bistro_bottom_156[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_Bistro_bottom_4145[0]",
+      "maximumBoundsErrorMeters": 4.756204052824842e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_42[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4665[0]",
+      "maximumBoundsErrorMeters": 1.8147950342495278e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_70[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4721[0]",
+      "maximumBoundsErrorMeters": 7.855960504343784e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_79[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4739[0]",
+      "maximumBoundsErrorMeters": 9.408614509709423e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_86[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4753[0]",
+      "maximumBoundsErrorMeters": 1.776230718064653e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_90[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4761[0]",
+      "maximumBoundsErrorMeters": 8.03273509930591e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_92[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4765[0]",
+      "maximumBoundsErrorMeters": 8.030879161680105e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_94[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4769[0]",
+      "maximumBoundsErrorMeters": 9.260261712995543e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_95[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4771[0]",
+      "maximumBoundsErrorMeters": 9.256510580257782e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_97[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4775[0]",
+      "maximumBoundsErrorMeters": 1.8941542023753755e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_113[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4807[0]",
+      "maximumBoundsErrorMeters": 1.796563786626848e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_125[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4829[0]",
+      "maximumBoundsErrorMeters": 6.3009753858978e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_126[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4831[0]",
+      "maximumBoundsErrorMeters": 4.6386788632446496e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_127[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4833[0]",
+      "maximumBoundsErrorMeters": 4.6386794849695434e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_130[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4839[0]",
+      "maximumBoundsErrorMeters": 5.441642869641328e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_138[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4855[0]",
+      "maximumBoundsErrorMeters": 6.109090922024052e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_139[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4857[0]",
+      "maximumBoundsErrorMeters": 5.908814326716083e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_140[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4859[0]",
+      "maximumBoundsErrorMeters": 4.913526918670641e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_141[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4861[0]",
+      "maximumBoundsErrorMeters": 9.213153973064436e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_143[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4865[0]",
+      "maximumBoundsErrorMeters": 1.3758705108557479e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_144[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4867[0]",
+      "maximumBoundsErrorMeters": 1.2534929183516397e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_146[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4871[0]",
+      "maximumBoundsErrorMeters": 1.3910809215644804e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_151[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4881[0]",
+      "maximumBoundsErrorMeters": 7.922509848157233e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_152[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4883[0]",
+      "maximumBoundsErrorMeters": 9.211676221809739e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_40[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4661[0]",
+      "maximumBoundsErrorMeters": 1.9623114511091444e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_89[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4759[0]",
+      "maximumBoundsErrorMeters": 1.5008245490832905e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_99[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4779[0]",
+      "maximumBoundsErrorMeters": 1.0504730241223115e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_105[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4791[0]",
+      "maximumBoundsErrorMeters": 1.9650879679034006e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_155[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4889[0]",
+      "maximumBoundsErrorMeters": 1.9699918141213857e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_156[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4891[0]",
+      "maximumBoundsErrorMeters": 1.9570091680520818e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_128[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4835[0]",
+      "maximumBoundsErrorMeters": 5.878435427320028e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_157[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4891[0]",
+      "maximumBoundsErrorMeters": 1.9570091680520818e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_88[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4757[0]",
+      "maximumBoundsErrorMeters": 6.111699324407027e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_102[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4785[0]",
+      "maximumBoundsErrorMeters": 5.158193783216802e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_71[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4723[0]",
+      "maximumBoundsErrorMeters": 7.693688708343416e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_62[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4705[0]",
+      "maximumBoundsErrorMeters": 8.423455000183822e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_80[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4741[0]",
+      "maximumBoundsErrorMeters": 5.158192628584857e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_78[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4737[0]",
+      "maximumBoundsErrorMeters": 1.0065051370133915e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_101[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4783[0]",
+      "maximumBoundsErrorMeters": 9.911971687870391e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_77[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4735[0]",
+      "maximumBoundsErrorMeters": 1.8921800659654764e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_85[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4751[0]",
+      "maximumBoundsErrorMeters": 1.4352800548067535e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_119[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4819[0]",
+      "maximumBoundsErrorMeters": 1.4514408874788387e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_110[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4801[0]",
+      "maximumBoundsErrorMeters": 1.8964725612136135e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_81[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4743[0]",
+      "maximumBoundsErrorMeters": 1.8822098724058378e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_142[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4863[0]",
+      "maximumBoundsErrorMeters": 1.376245624129524e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_82[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4745[0]",
+      "maximumBoundsErrorMeters": 1.6926800583405566e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_129[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4837[0]",
+      "maximumBoundsErrorMeters": 5.834777372371036e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_87[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4755[0]",
+      "maximumBoundsErrorMeters": 6.214806447246701e-08
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_3[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_4151[0]",
+      "maximumBoundsErrorMeters": 1.3310628510510014e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_4[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_4153[0]",
+      "maximumBoundsErrorMeters": 1.330036614177743e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_5[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_4155[0]",
+      "maximumBoundsErrorMeters": 1.9479036339475897e-07
+    },
+    {
+      "interior": "node/[0]/BistroInterior[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_120[0]",
+      "exterior": "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4821[0]",
+      "maximumBoundsErrorMeters": 3.6076274412266685e-08
+    }
+  ],
+  "hiddenSourceSections": 57,
+  "hiddenInstanceTriangles": 29490,
+  "visibleInstanceTriangles": 4122953,
+  "visibleMaterialSections": 3823,
+  "review": "Aligned doorway captured. A headless Jolt route isolated the remaining 28-triangle closed-door glass as a blocker; its authored visibility override opens the entrance. Full traversal and revised imagery remain pending."
+}

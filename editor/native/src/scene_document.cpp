@@ -1645,6 +1645,14 @@ static scene_document_result load_scene_document_payload(editor_scene_state& sta
     std::unordered_map<std::string, ecs::entity> entities;
     std::vector<std::pair<ecs::entity, std::string>> pending_parents;
     std::vector<std::pair<ecs::entity, std::string>> pending_suns;
+    struct imported_source
+    {
+        render::scene_import_result scene;
+        std::vector<render::mesh_handle> handles;
+        std::vector<geometric::box3f> bounds;
+    };
+    std::unordered_map<std::string, imported_source> imported_sources;
+    std::vector<render::mesh_handle> staged_meshes;
     try
     {
         for (const auto& record : document["entities"])
@@ -1848,7 +1856,8 @@ static scene_document_result load_scene_document_payload(editor_scene_state& sta
                 renderer_component.distance_field_resolution_bias = value.value("distanceFieldResolutionBias", 0.0f);
                 renderer_component.visible_in_hardware_tracing = value.value("visibleInHardwareTracing", true);
                 loaded.scene.emplace<scene::mesh_renderer_component>(entity, renderer_component);
-                diagnostics.push_back("Mesh asset for '" + id_text + "' used the default fallback");
+                if (binding_kind != "imported")
+                    diagnostics.push_back("Mesh asset for '" + id_text + "' used the default fallback");
                 if (components.contains("VirtualMeshRenderer"))
                     diagnostics.push_back("Migrated legacy VirtualMeshRenderer on '" + id_text +
                                           "' to the unified MeshRenderer component");
@@ -2299,12 +2308,82 @@ static scene_document_result load_scene_document_payload(editor_scene_state& sta
                 }
                 loaded.asset_bindings.push_back({guid, binding_kind, std::move(source_reference),
                                                  binding_json.value("subresource", ""), std::move(material_reference)});
+                if (binding_kind == "imported" && loaded.scene.has<scene::mesh_renderer_component>(entity))
+                {
+                    auto& binding = loaded.asset_bindings.back();
+                    auto source_path = std::filesystem::path(binding.source.path_hint);
+                    if (asset_registry && binding.source.guid.valid())
+                        if (const auto asset = asset_registry->find(binding.source.guid))
+                            source_path = asset->source_path;
+                    if (!source_path.is_absolute()) source_path = project_root / source_path;
+                    const auto key = source_path.lexically_normal().generic_string();
+                    auto [entry, inserted] = imported_sources.try_emplace(key);
+                    auto& source = entry->second;
+                    if (inserted)
+                    {
+                        render::scene_import_options options;
+                        options.asset_root = project_root;
+                        options.copy_assets = false;
+                        options.publish_assets = false;
+                        options.load_textures = false;
+                        source.scene = render::load_scene_asset(source_path, options);
+                        source.handles.resize(source.scene.meshes.size());
+                        source.bounds.resize(source.scene.meshes.size());
+                    }
+                    std::size_t selected = source.scene.meshes.size();
+                    for (std::size_t index = 0; index < source.scene.meshes.size(); ++index)
+                    {
+                        const auto& mesh = source.scene.meshes[index];
+                        if ((binding.subresource.empty() && source.scene.meshes.size() == 1) ||
+                            (!mesh.source_id.empty() && binding.subresource == mesh.source_id) ||
+                            binding.subresource == mesh.name ||
+                            std::find(mesh.aliases.begin(), mesh.aliases.end(), binding.subresource) !=
+                                mesh.aliases.end())
+                        {
+                            if (selected != source.scene.meshes.size())
+                                throw std::runtime_error("Ambiguous imported mesh subresource: " + binding.subresource);
+                            selected = index;
+                        }
+                    }
+                    if (selected == source.scene.meshes.size())
+                        diagnostics.push_back("Imported mesh '" + key + "' subresource '" + binding.subresource +
+                                              "' is unavailable; using fallback: " + source.scene.message);
+                    else
+                    {
+                        if (!source.handles[selected].valid())
+                        {
+                            const auto& mesh = source.scene.meshes[selected];
+                            math::vector3f minimum{std::numeric_limits<float>::max(), std::numeric_limits<float>::max(),
+                                                   std::numeric_limits<float>::max()};
+                            math::vector3f maximum{std::numeric_limits<float>::lowest(),
+                                                   std::numeric_limits<float>::lowest(),
+                                                   std::numeric_limits<float>::lowest()};
+                            for (const auto& vertex : mesh.vertices)
+                                for (std::size_t axis = 0; axis < 3; ++axis)
+                                {
+                                    minimum[axis] = std::min(minimum[axis], vertex.position[axis]);
+                                    maximum[axis] = std::max(maximum[axis], vertex.position[axis]);
+                                }
+                            source.bounds[selected] =
+                                geometric::box3f{geometric::point3f{minimum}, geometric::point3f{maximum}};
+                            source.handles[selected] = renderer.create_mesh(mesh);
+                            if (!source.handles[selected].valid())
+                                throw std::runtime_error("Imported mesh upload failed: " + key);
+                            staged_meshes.push_back(source.handles[selected]);
+                        }
+                        loaded.scene.get<scene::mesh_renderer_component>(entity).mesh = source.handles[selected];
+                        loaded.scene.emplace<scene::bounds_component>(entity, source.bounds[selected],
+                                                                      source.bounds[selected], true);
+                    }
+                }
                 const auto& stored_material = loaded.asset_bindings.back().material;
                 if (!stored_material.path_hint.empty() && loaded.scene.has<scene::mesh_renderer_component>(entity))
                 {
                     std::string material_message;
-                    const auto material_asset_root =
-                        asset_registry ? asset_registry->config().asset_root : project_root / "assets";
+                    const auto material_asset_root = asset_registry ? asset_registry->config().asset_root
+                                                     : !loaded.project_asset_roots.empty()
+                                                         ? loaded.project_asset_roots.front()
+                                                         : project_root / "assets";
                     if (!apply_material_asset_to_entity(loaded.material_library, renderer, material_asset_root,
                                                         project_root / stored_material.path_hint, loaded.scene, entity,
                                                         &material_message))
@@ -2327,6 +2406,8 @@ static scene_document_result load_scene_document_payload(editor_scene_state& sta
     }
     catch (const std::exception& error)
     {
+        for (const auto mesh : staged_meshes)
+            renderer.destroy_mesh(mesh);
         return {.message = std::string("scene validation failed: ") + error.what(),
                 .diagnostics = std::move(diagnostics)};
     }

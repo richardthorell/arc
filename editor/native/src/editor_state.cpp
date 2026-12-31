@@ -908,11 +908,12 @@ editor_scene_open_result apply_scene_import_result_to_editor(editor_scene_state&
 
     std::size_t created{};
     ecs::entity first_entity{};
+    std::vector<ecs::entity> imported_entities;
+    imported_entities.reserve(imported.nodes.size());
     for (const auto& node : imported.nodes)
     {
-        if (node.mesh_index >= meshes.size() || !meshes[node.mesh_index].valid()) continue;
-
         const auto entity = scene.scene.create();
+        imported_entities.push_back(entity);
         if (!first_entity.valid()) first_entity = entity;
 
         const auto material_index = node.material_index < materials.size() ? node.material_index : std::size_t{0};
@@ -925,8 +926,13 @@ editor_scene_open_result apply_scene_import_result_to_editor(editor_scene_state&
         scene.scene.emplace<scene::tag_component>(entity, "Imported");
         scene.scene.emplace<scene::active_component>(entity);
         scene.scene.emplace<scene::selection_component>(entity, false);
-        scene.scene.emplace<scene::bounds_component>(entity, bounds[node.mesh_index], bounds[node.mesh_index], true);
         scene.scene.emplace<scene::transform_component>(entity, transform);
+        scene.scene.emplace<scene::persistent_id_component>(entity, ecs::generate_entity_guid());
+        scene.scene.emplace<scene::hierarchy_component>(entity);
+        scene.imported_scene_entities.push_back(entity);
+        ++created;
+        if (node.mesh_index >= meshes.size() || !meshes[node.mesh_index].valid()) continue;
+        scene.scene.emplace<scene::bounds_component>(entity, bounds[node.mesh_index], bounds[node.mesh_index], true);
         const auto& imported_mesh = imported.meshes[node.mesh_index];
         const bool has_skin_stream =
             !imported_mesh.skin_vertices.empty() && imported_mesh.skin_vertices.size() == imported_mesh.vertices.size();
@@ -962,18 +968,23 @@ editor_scene_open_result apply_scene_import_result_to_editor(editor_scene_state&
             renderer_component.material = materials[material_index];
             scene.scene.emplace<scene::mesh_renderer_component>(entity, renderer_component);
         }
-        scene.scene.emplace<scene::persistent_id_component>(entity, ecs::generate_entity_guid());
-        scene.scene.emplace<scene::hierarchy_component>(entity);
         if (skinned_bound)
             scene.imported_skeletons.push_back({.entity = scene.scene.get<scene::persistent_id_component>(entity).value,
                                                 .skeleton = imported.skeletons[node.skin_index]});
-        scene.asset_bindings.push_back({.entity = scene.scene.get<scene::persistent_id_component>(entity).value,
-                                        .source_kind = "imported",
-                                        .source = {.expected_type = assets::asset_types::imported_scene,
-                                                   .path_hint = source_path.generic_string()},
-                                        .subresource = node.name});
-        scene.imported_scene_entities.push_back(entity);
-        ++created;
+        scene.asset_bindings.push_back(
+            {.entity = scene.scene.get<scene::persistent_id_component>(entity).value,
+             .source_kind = "imported",
+             .source = {.expected_type = assets::asset_types::imported_scene,
+                        .path_hint = source_path.generic_string()},
+             .subresource = imported_mesh.source_id.empty() ? imported_mesh.name : imported_mesh.source_id});
+    }
+
+    for (std::size_t index = 0; index < imported.nodes.size(); ++index)
+    {
+        const auto parent = imported.nodes[index].parent_index;
+        if (parent >= 0 && static_cast<std::size_t>(parent) < imported_entities.size())
+            scene::reparent(scene.scene, imported_entities[index], imported_entities[parent], {},
+                            scene::reparent_transform_policy::preserve_local);
     }
 
     if (first_entity.valid())

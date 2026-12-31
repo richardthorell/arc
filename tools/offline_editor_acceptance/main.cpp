@@ -1,5 +1,6 @@
 #include <arc/editor/arc_host.h>
 #include <arc/editor/scene_document.h>
+#include <arc/project/project.h>
 #include <arc/editor/data_asset_document.h>
 #include <algorithm>
 #include <filesystem>
@@ -11,6 +12,29 @@
 // toolbar. The external project's module uses only installed public SDK headers.
 int main(int argc, char** argv)
 {
+    if (argc == 4 && std::string_view(argv[1]) == "--validate-scene")
+    {
+        // Read-only file validation uses the same loader as project open. It is
+        // useful before starting an interactive editor for a large imported scene.
+        arc::render::renderer renderer;
+        arc::editor::editor_scene_state scene;
+        scene.project_root = std::filesystem::absolute(argv[2]);
+        for (const auto& entry : std::filesystem::directory_iterator(scene.project_root))
+        {
+            if (entry.path().extension() != ".arcproject") continue;
+            const auto descriptor = arc::project::load_descriptor(entry.path());
+            if (!descriptor) return 1;
+            const auto context = arc::project::resolve_context(entry.path(), descriptor.value());
+            if (!context) return 1;
+            scene.project_asset_roots = context.value().asset_roots;
+        }
+        const auto result = arc::editor::load_scene_document(scene, renderer, argv[2], argv[3]);
+        std::cout << result.message << '\n';
+        for (const auto& diagnostic : result.diagnostics)
+            std::cout << diagnostic << '\n';
+        std::cout << "Entities: " << result.entity_count << '\n';
+        return result.succeeded && result.diagnostics.empty() ? 0 : 1;
+    }
     const bool capture_baseline = argc == 7 && std::string_view(argv[4]) == "--capture-baseline";
     if (argc != 5 && !capture_baseline) return 2;
     try
