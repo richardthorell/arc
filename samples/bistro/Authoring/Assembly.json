@@ -29,6 +29,14 @@
               "castsShadows": false
             }
           }
+        },
+        "node/[0]/BistroExterior[0]/[0]/Bistro_Research_Exterior_Paris_Building_01_paris_building_01_bottom_4825[0]": {
+          "components": {
+            "MeshRenderer": {
+              "visible": false,
+              "castsShadows": false
+            }
+          }
         }
       }
     },

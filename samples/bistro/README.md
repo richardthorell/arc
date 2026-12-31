@@ -70,9 +70,11 @@ corrects it by scale `1.0951403702647888` and translation
 [Alignment.json](Authoring/Alignment.json) records 54 corresponding facade
 sections whose corrected world bounds agree within 0.001 mm. Those repeated
 interior facade sections are hidden; the exterior owns the visible shell. The
-two closed-door meshes are hidden to leave an open entrance. All original
+two closed-door meshes and the remaining closed-door glass panel are hidden
+to leave an open entrance. A headless capsule route isolated that glass panel
+as a collision blocker. All original
 source triangles remain in their FBX assets. The assembled visible scene has
-3,824 material sections and 4,122,981 triangles; traversal still requires review.
+3,823 material sections and 4,122,953 triangles; full traversal still requires review.
 
 To explicitly accept changed assembly settings in an existing authored scene:
 
