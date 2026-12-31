@@ -242,17 +242,23 @@ std::string windows_vulkan_presenter::present(std::uint32_t width, std::uint32_t
 {
     const auto started = std::chrono::steady_clock::now();
     if (!renderer_ || width == 0 || height == 0) return {};
+    // Keep first-frame startup diagnostics, but do not truncate/write a progress
+    // file four times per measured benchmark frame.
+    const bool log_stage = !session_->boot().launch.host.benchmark || frame_index_ == 0;
     auto* world = session_ && session_->runtime() ? session_->runtime()->worlds().find(active_.world) : nullptr;
     if (!world) return "Packaged presentation world is unavailable";
     session_->runtime()
         ->services()
         .find<project::runtime_render_control>(project::runtime_render_control_id)
         ->collect(world->id());
-    write_render_smoke_stage("extracting packaged scene frame");
+    if (log_stage) write_render_smoke_stage("extracting packaged scene frame");
     const auto extracted = scene::render_scene(world->entities(), *renderer_, width, height,
                                                render::render_mode::shaded, render::mesh_visualization_mode::standard,
                                                render::editor_overlay_mode::none, true, {}, delta_seconds);
-    write_render_smoke_stage("submitting packaged scene frame");
+    const auto extracted_at = std::chrono::steady_clock::now();
+    presentation_work_.extraction_ms = std::chrono::duration<double, std::milli>(extracted_at - started).count();
+    presentation_work_.scene_submitted_draws = extracted.submitted_draw_count;
+    if (log_stage) write_render_smoke_stage("submitting packaged scene frame");
     if (extracted.camera_found)
     {
         auto view_config = renderer_->resolved_config();
@@ -287,11 +293,15 @@ std::string windows_vulkan_presenter::present(std::uint32_t width, std::uint32_t
         auto submitted = renderer_->backend()->submit(packet, compiled.value());
         if (!submitted) return submitted.error().message;
     }
-    write_render_smoke_stage("presenting packaged surface frame");
+    const auto submitted_at = std::chrono::steady_clock::now();
+    presentation_work_.submission_ms = std::chrono::duration<double, std::milli>(submitted_at - extracted_at).count();
+    if (log_stage) write_render_smoke_stage("presenting packaged surface frame");
     auto presented = renderer_->backend()->present_surface_frame(width, height);
     if (!presented && presented.error().code != render::surface_frame_error_code::out_of_date)
         return presented.error().message;
-    write_render_smoke_stage("packaged surface frame presented");
+    if (log_stage) write_render_smoke_stage("packaged surface frame presented");
+    presentation_work_.backend_present_ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - submitted_at).count();
     present_milliseconds_ =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
     return {};

@@ -224,9 +224,11 @@ validation and capture. Native resolution is fixed and verified against the
 actual render extent. Reviewed image references are never changed automatically.
 
 The host writes per-frame CSV and JSON with average FPS, the reciprocal mean
-of the slowest 1% of frame times, median/p95/p99, CPU advance/present timings,
-unique completed GPU pass sums, memory, draw commands, uploads and pipeline
-creation counts. GPU pass sums are not GPU critical-path time. Separate
+of the slowest 1% of frame times, median/p95/p99, CPU advance, extraction,
+submission and backend-present timings, unique completed GPU pass sums,
+process memory, submitted scene draws, uploads and pipeline creation counts.
+Scene draws exclude additional shadow/depth commands, and streamed texture
+bytes do not represent total GPU allocation. GPU pass sums are not GPU critical-path time. Separate
 presentation wait timing and triangle counts are currently unavailable and
 reported as such. A completed run alone does not establish the 60 Hz target.
 Shipping measurements, paced delivery, visual route review and the 30-minute
