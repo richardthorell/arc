@@ -61,8 +61,27 @@ build generators may place executables directly in `tools/asset_cooker`.
 The committed startup scene is editable normally. Reimport adds new source
 nodes by deterministic identity and retains existing entities, material files,
 material bindings and transforms. Source deletions require explicit review;
-reimport does not delete an authored entity. Alignment and future doorway
-adjustments belong in [Assembly.json](Authoring/Assembly.json), never the FBX.
+reimport does not delete an authored entity. Alignment and doorway adjustments
+belong in [Assembly.json](Authoring/Assembly.json), never the FBX.
+
+The interior export has a different root scale and offset. The authored assembly
+corrects it by scale `1.0951403702647888` and translation
+`[-0.07118412145619317, 0.03613963202291167, -0.022997947465502166]` meters.
+[Alignment.json](Authoring/Alignment.json) records 54 corresponding facade
+sections whose corrected world bounds agree within 0.001 mm. Those repeated
+interior facade sections are hidden; the exterior owns the visible shell. The
+two closed-door meshes are hidden to leave an open entrance. All original
+source triangles remain in their FBX assets. The assembled visible scene has
+3,824 material sections and 4,122,981 triangles; traversal still requires review.
+
+To explicitly accept changed assembly settings in an existing authored scene:
+
+```powershell
+py -3 samples/bistro/tools/apply_assembly.py --inspector out/build/editor-vulkan/tools/asset_cooker/RelWithDebInfo/arc-scene-inspect.exe
+```
+
+This changes only the source-root transforms and listed component fields. Normal
+reimport continues to preserve existing authored overrides.
 For existing entities, editor-authored values take precedence over regenerated
 defaults. No doorway adjustments have been approved by visual traversal yet.
 
