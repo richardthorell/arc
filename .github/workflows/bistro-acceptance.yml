@@ -49,6 +49,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Scene import failed' }
           python samples/bistro/tools/package.py --sdk "$env:BISTRO_RUN/sdk" --cooker "$env:BISTRO_RUN/cooker-build/tools/asset_cooker/arc-cook.exe" --output "$env:BISTRO_RUN/package"
           if ($LASTEXITCODE -ne 0) { throw 'Bistro packaging failed' }
+      - name: Check sample controls and camera projection
+        run: |
+          cmake --build "$env:BISTRO_RUN/package/Build" --config Shipping --target BistroCameraCheck BistroWalkthroughCheck --parallel 2
+          if ($LASTEXITCODE -ne 0) { throw 'Sample fixture build failed' }
+          & "$env:BISTRO_RUN/package/Build/Shipping/BistroCameraCheck.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Camera projection fixture failed' }
+          & "$env:BISTRO_RUN/package/Build/Shipping/BistroWalkthroughCheck.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Scheduled gameplay fixture failed' }
       - name: Boot relocated Shipping package
         run: |
           python tools/verify_relocated_package.py --distribution "$env:BISTRO_RUN/package/Distribution" --timeout 600 --artifacts "$env:BISTRO_RUN/evidence/relocated" --expect-output 'ARC packaged client bootstrap smoke passed' -- --ci-smoke-step
