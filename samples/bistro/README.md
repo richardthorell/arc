@@ -118,6 +118,11 @@ sample; successful source acquisition or compilation alone is not visual accepta
 
 ## Collision and walkthrough development
 
+The installed-SDK package passed a relocated bootstrap and one scheduled gameplay
+step; see [the evidence record](Evidence/package-bootstrap.json). This exposed and
+fixed collider-reference serialization, sunlight-unit decoding and deferred ECS
+initialization defects. Rendered traversal and Shipping acceptance remain open.
+
 After source preparation and assembly, generate the normal collision assets and
 the player entity with the inspector built from this branch:
 
@@ -179,7 +184,7 @@ the source/font notices, and retains stage logs and elapsed build times. It
 refuses an existing output directory:
 
 ```powershell
-py -3 samples/bistro/tools/package.py --sdk path/to/installed/Shipping-sdk --output out/build/bistro-release-01
+py -3 samples/bistro/tools/package.py --sdk path/to/installed/Shipping-sdk --cooker path/to/Development/arc-cook.exe --output out/build/bistro-release-01
 # Development diagnostics use --configuration RelWithDebInfo and its matching SDK.
 ```
 
