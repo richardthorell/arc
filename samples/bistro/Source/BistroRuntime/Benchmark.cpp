@@ -1,4 +1,5 @@
 #include "BistroBenchmarkData.h"
+#include "Camera.h"
 #include <arc/ecs/system.h>
 #include <arc/project/runtime_benchmark_service.h>
 #include <arc/scene/components.h>
@@ -48,8 +49,7 @@ bool present_benchmark(arc::ecs::system_context& context)
         if (std::as_const(entities).get<scene::name_component>(entity).value != "Bistro Camera") continue;
         auto& transform = entities.get<scene::transform_component>(entity);
         transform.set_position(position);
-        transform.set_rotation(math::from_axis_angle(math::vector3f{0, 1, 0}, yaw) *
-                               math::from_axis_angle(math::vector3f{1, 0, 0}, pitch));
+        transform.set_rotation(camera_rotation(yaw, pitch));
         scene::mark_transform_subtree_dirty(entities, entity);
         benchmark->view_selected = true;
         return true;

@@ -133,6 +133,7 @@ std::string windows_benchmark::after_present(windows_vulkan_presenter& presenter
         const auto profile = presenter.profile();
         if (!state.service->view_selected) return "Project did not accept the requested benchmark view";
         if (profile.validation_error_count) return "Vulkan validation errors occurred during the benchmark";
+        state.report["validationErrors"] = profile.validation_error_count;
         if (!options.capture_directory && profile.validation_enabled)
             return "Timing run requires validation to be disabled";
         if (options.capture_directory && !profile.validation_enabled)
@@ -203,7 +204,19 @@ std::string windows_benchmark::after_present(windows_vulkan_presenter& presenter
                                         {"width", image.width},
                                         {"height", image.height}});
                 }
-                state.report["capture"] = {{"frame", profile.frame_index}, {"channels", channels}};
+                const auto& camera = capture.camera;
+                state.report["capture"] = {
+                    {"frame", capture.frame_index},
+                    {"channels", channels},
+                    {"builtinShaderBundle", capture.builtin_shader_bundle},
+                    {"cameraPosition", {camera.position[0], camera.position[1], camera.position[2]}},
+                    {"cameraForward", {camera.forward[0], camera.forward[1], camera.forward[2]}},
+                    {"compiledGbufferDraws", capture.profile.compiled_gbuffer_draws},
+                    {"compiledForwardDraws", capture.profile.compiled_forward_draws},
+                    {"exposureValid", capture.exposure_valid},
+                    {"exposureEV100", capture.exposure_ev100},
+                    {"exposureMultiplier", capture.exposure_multiplier},
+                    {"diagnostics", capture.diagnostics}};
                 state.captured = true;
             }
         }
