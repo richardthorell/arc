@@ -1,9 +1,15 @@
 #version 450
 
+#ifdef ARC_FULL_RANGE_HDR
+#define ARC_RADIANCE_FORMAT rgba32f
+#else
+#define ARC_RADIANCE_FORMAT rgba16f
+#endif
+
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 layout(set = 0, binding = 0) uniform sampler2D source_color;
-layout(rgba16f, set = 0, binding = 1) uniform writeonly image2D sharpened_color;
+layout(ARC_RADIANCE_FORMAT, set = 0, binding = 1) uniform writeonly image2D sharpened_color;
 
 layout(push_constant) uniform sharpen_constants
 {

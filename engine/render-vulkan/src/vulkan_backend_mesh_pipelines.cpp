@@ -605,7 +605,7 @@ bool vulkan_render_backend::ensure_gpu_bindless_pipelines()
     blend.attachmentCount = static_cast<std::uint32_t>(gbuffer_attachments.size());
     blend.pAttachments = gbuffer_attachments.data();
     const std::array<VkFormat, 6> gbuffer_formats{VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT,
-                                                  VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT,
+                                                  VK_FORMAT_R16G16B16A16_SFLOAT, scene_color_format_,
                                                   VK_FORMAT_R16G16_SFLOAT,       VK_FORMAT_R32_UINT};
     VkPipelineRenderingCreateInfo rendering{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
     rendering.colorAttachmentCount = static_cast<std::uint32_t>(gbuffer_formats.size());

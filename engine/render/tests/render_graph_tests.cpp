@@ -678,3 +678,37 @@ TEST_CASE("world environment graph selects off solid and HDRI sky paths without 
     REQUIRE_FALSE(contains(compiled, arc::render::builtin_render_pass::atmosphere_transmittance));
     REQUIRE_FALSE(contains(compiled, arc::render::builtin_render_pass::environment_prefilter));
 }
+
+TEST_CASE("Radiance graph formats and memory estimates follow the backend range", "[hdr]")
+{
+    using namespace arc::render;
+    for (bool full : {false, true})
+    {
+        resolved_render_config config;
+        config.path = render_path::deferred;
+        config.features.full_range_hdr = full;
+        config.features.temporal_antialiasing = true;
+        config.temporal.sharpening = 0.5f;
+        const auto compiled = make_scene_draw_graph("hdr", config, false).compile().value();
+        for (const auto name : {"scene_color", "gbuffer_emissive", "temporal_color_history", "temporal_sharpened"})
+        {
+            const auto found = std::find_if(compiled.resources.begin(), compiled.resources.end(),
+                                            [&](const auto& resource) { return resource.name == name; });
+            REQUIRE(found != compiled.resources.end());
+            CHECK(found->format == (full ? render_format::rgba32_float : render_format::rgba16_float));
+        }
+    }
+    render_graph graph;
+    const auto hdr = graph.add_resource({.name = "hdr",
+                                         .kind = render_resource_kind::color_texture,
+                                         .extent = {2560, 1440, 1},
+                                         .extent_mode = render_extent_mode::absolute,
+                                         .format = render_format::rgba32_float});
+    graph.add_pass({.name = "write",
+                    .writes = {{.handle = hdr,
+                                .kind = render_resource_kind::color_texture,
+                                .usage = render_resource_usage::color_attachment,
+                                .write = true}}});
+    const auto compiled = graph.compile().value();
+    CHECK(compiled.lifetimes[hdr.index].estimated_bytes == 2560ull * 1440ull * 16ull);
+}

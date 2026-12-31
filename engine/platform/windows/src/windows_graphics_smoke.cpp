@@ -51,12 +51,15 @@ std::string save_capture(const std::filesystem::path& directory, const std::stri
                  image.channel == render::render_capture_channel::object_id)
         {
             const bool is_hdr = image.channel == render::render_capture_channel::scene_color;
-            const auto expected =
-                is_hdr ? render::render_capture_format::rgba16_float : render::render_capture_format::r32_uint;
-            if (image.format != expected ||
-                image.data.size() != static_cast<std::size_t>(image.width) * image.height * (is_hdr ? 8u : 4u))
+            const bool full_hdr = is_hdr && image.format == render::render_capture_format::rgba32_float;
+            const auto expected = is_hdr ? (full_hdr ? render::render_capture_format::rgba32_float
+                                                     : render::render_capture_format::rgba16_float)
+                                         : render::render_capture_format::r32_uint;
+            if (image.format != expected || image.data.size() != static_cast<std::size_t>(image.width) * image.height *
+                                                                     (is_hdr ? (full_hdr ? 16u : 8u) : 4u))
                 return "Invalid graphics HDR/ObjectID capture";
-            std::ofstream file(directory / (name + (is_hdr ? ".rgba16f" : ".r32u")), std::ios::binary);
+            std::ofstream file(directory / (name + (is_hdr ? (full_hdr ? ".rgba32f" : ".rgba16f") : ".r32u")),
+                               std::ios::binary);
             file.write(reinterpret_cast<const char*>(image.data.data()),
                        static_cast<std::streamsize>(image.data.size()));
             if (!file) return "Cannot write graphics HDR/ObjectID capture";
@@ -214,9 +217,14 @@ std::string windows_graphics_smoke::after_present(windows_vulkan_presenter& pres
             return ++capture_wait_ <= 240 ? std::string{} : "Timed out waiting for graphics capture";
         if (!captured.succeeded) return "Graphics capture failed";
         if (auto error = save_capture(directory_, stage_.name, captured); !error.empty()) return error;
+        const auto hdr_image = std::find_if(captured.images.begin(), captured.images.end(), [](const auto& image)
+                                            { return image.channel == render::render_capture_channel::scene_color; });
+        const char* hdr_format =
+            hdr_image->format == render::render_capture_format::rgba32_float ? "rgba32f" : "rgba16f";
         std::ofstream report(directory_ / (stage_.name + ".json"));
-        report << "{\"frame\":" << captured.frame_index << ",\"width\":" << captured.camera.output_width
-               << ",\"height\":" << captured.camera.output_height << ",\"renderWidth\":" << captured.camera.render_width
+        report << "{\"hdrFormat\":" << std::quoted(hdr_format) << ",\"frame\":" << captured.frame_index
+               << ",\"width\":" << captured.camera.output_width << ",\"height\":" << captured.camera.output_height
+               << ",\"renderWidth\":" << captured.camera.render_width
                << ",\"renderHeight\":" << captured.camera.render_height
                << ",\"aa\":" << static_cast<unsigned>(profile.temporal.effective_method)
                << ",\"historyValid\":" << (profile.temporal.history_valid ? "true" : "false")

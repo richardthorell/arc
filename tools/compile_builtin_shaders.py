@@ -19,6 +19,10 @@ CONVENTIONAL_SHADOW_VARIANTS = {
     "deferred_lighting.frag", "terrain_surface_forward.frag"
 }
 
+FULL_RANGE_HDR_VARIANTS = {
+    "temporal_resolve.comp", "spatial_sharpen.comp", "virtual_geometry_material_resolve.comp"
+}
+
 
 def discover_sources(root: pathlib.Path) -> list[pathlib.Path]:
     return sorted(
@@ -115,6 +119,9 @@ def main() -> int:
     jobs = []
     for source in sources:
         jobs.append((source, shader_name(source, source_root), []))
+        if source.relative_to(source_root).as_posix() in FULL_RANGE_HDR_VARIANTS:
+            variant_path = source.with_name(source.stem + "_full_hdr" + source.suffix)
+            jobs.append((source, shader_name(variant_path, source_root), ["ARC_FULL_RANGE_HDR"]))
         if source.relative_to(source_root).as_posix() in CONVENTIONAL_SHADOW_VARIANTS:
             variant_path = source.with_name(source.stem + "_conventional" + source.suffix)
             jobs.append((source, shader_name(variant_path, source_root), ["ARC_DISABLE_VIRTUAL_SHADOW_SAMPLING"]))

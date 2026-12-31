@@ -398,7 +398,8 @@ resolved_render_config resolve_render_config(const renderer_config& config, cons
         submission = optional_features && capabilities.draw_indirect_count && capabilities.gpu_scene_indirect_count
                          ? gpu_submission_path::indirect_count
                          : gpu_submission_path::indirect;
-    result.features = {.dynamic_rendering = optional_features && capabilities.dynamic_rendering,
+    result.features = {.full_range_hdr = capabilities.full_range_hdr,
+                       .dynamic_rendering = optional_features && capabilities.dynamic_rendering,
                        .synchronization2 = optional_features && capabilities.synchronization2,
                        .timeline_semaphores = optional_features && capabilities.timeline_semaphores,
                        .descriptor_indexing = optional_features && capabilities.descriptor_indexing,
@@ -453,6 +454,8 @@ resolved_render_config resolve_render_config(const renderer_config& config, cons
         result.fallback_reasons.push_back(
             "virtual-texture feedback or sampling is unavailable or disabled; using conventional mip streaming");
 
+    if (!capabilities.full_range_hdr)
+        result.fallback_reasons.push_back("full-range HDR is unavailable; radiance components are limited to 65504");
     if (config.force_disable_optional_features)
         result.fallback_reasons.push_back("optional GPU features were disabled by renderer configuration");
     if (!capabilities.dynamic_rendering)

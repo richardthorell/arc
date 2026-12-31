@@ -33,6 +33,22 @@ class GraphicsEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(SmokeFailure, "extents differ"):
                 Capture(root, "test")
 
+    def test_float32_capture_preserves_solar_range_and_rejects_corruption(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            metadata = {"width": 4, "height": 4, "renderWidth": 4, "renderHeight": 4, "hdrFormat": "rgba32f"}
+            (root / "test.json").write_text(json.dumps(metadata))
+            (root / "test.ppm").write_bytes(b"P6\n4 4\n255\n" + bytes([100, 80, 60]) * 16)
+            (root / "test.r32u").write_bytes(bytes(64))
+            hdr = struct.pack("<4f", 1e9, .25, .125, 1) * 16
+            (root / "test.rgba32f").write_bytes(hdr)
+            self.assertEqual(Capture(root, "test").linear(15), (1e9, .25, .125))
+            for corrupted, message in ((hdr[:-1], "truncated"),
+                                       (struct.pack("<f", float("inf")) + hdr[4:], "non-finite")):
+                (root / "test.rgba32f").write_bytes(corrupted)
+                with self.assertRaisesRegex(SmokeFailure, message):
+                    Capture(root, "test")
+
     def test_timing_ignores_capture_stalls_and_rejects_missing_or_invalid_samples(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

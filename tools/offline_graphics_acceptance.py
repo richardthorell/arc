@@ -50,11 +50,15 @@ class Capture:
         require((self.metadata["width"], self.metadata["height"], self.metadata["renderWidth"],
                  self.metadata["renderHeight"]) == (self.width, self.height) * 2,
                 f"{name}: reference render/output extents differ")
-        self.hdr = (directory / f"{name}.rgba16f").read_bytes()
+        hdr_format = self.metadata.get("hdrFormat", "rgba16f")
+        require(hdr_format in ("rgba16f", "rgba32f"), f"{name}: unsupported HDR format")
+        self.hdr_layout = "<4f" if hdr_format == "rgba32f" else "<4e"
+        self.hdr_stride = struct.calcsize(self.hdr_layout)
+        self.hdr = (directory / f"{name}.{hdr_format}").read_bytes()
         self.ids = (directory / f"{name}.r32u").read_bytes()
-        require(len(self.hdr) == self.width * self.height * 8 and len(self.ids) == self.width * self.height * 4,
+        require(len(self.hdr) == self.width * self.height * self.hdr_stride and len(self.ids) == self.width * self.height * 4,
                 f"{name}: truncated HDR or ObjectID image")
-        require(all(math.isfinite(value) for pixel in struct.iter_unpack("<4e", self.hdr) for value in pixel),
+        require(all(math.isfinite(value) for pixel in struct.iter_unpack(self.hdr_layout, self.hdr) for value in pixel),
                 f"{name}: non-finite HDR pixel")
         self.samples = [y * self.width + x for y in range(2, self.height, 4) for x in range(2, self.width, 4)]
         require(any(max(self.color(i)) > 16 for i in self.samples), f"{name}: black output")
@@ -63,7 +67,7 @@ class Capture:
         return self.rgb[pixel * 3:pixel * 3 + 3]
 
     def linear(self, pixel):
-        return struct.unpack_from("<4e", self.hdr, pixel * 8)[:3]
+        return struct.unpack_from(self.hdr_layout, self.hdr, pixel * self.hdr_stride)[:3]
 
     def named_pixels(self, name):
         ids = {obj["id"] for obj in self.metadata["objects"] if obj["name"] == name}

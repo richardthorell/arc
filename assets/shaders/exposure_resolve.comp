@@ -4,7 +4,7 @@ layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
 
 layout(std430, set = 0, binding = 1) buffer exposure_buffer
 {
-    uint bins[256];
+    uint bins[512];
     float ev100;
     uint valid;
     float metered_ev100;
@@ -21,7 +21,7 @@ layout(push_constant) uniform exposure_constants
 void main()
 {
     uint total = 0u;
-    for (uint index = 0u; index < 256u; ++index)
+    for (uint index = 0u; index < 512u; ++index)
         total += exposure.bins[index];
 
     float target_ev = constants.timing_mode.z;
@@ -32,7 +32,7 @@ void main()
         uint cumulative = 0u;
         float weighted_log_sum = 0.0;
         uint accepted = 0u;
-        for (uint index = 0u; index < 256u; ++index)
+        for (uint index = 0u; index < 512u; ++index)
         {
             uint count = exposure.bins[index];
             uint begin = cumulative;
@@ -42,7 +42,7 @@ void main()
             if (accepted_end > accepted_begin)
             {
                 uint contribution = accepted_end - accepted_begin;
-                float t = (float(index) + 0.5) / 256.0;
+                float t = (float(index) + 0.5) / 512.0;
                 float log_luminance = mix(
                     constants.log_range_percentiles.x,
                     constants.log_range_percentiles.y,

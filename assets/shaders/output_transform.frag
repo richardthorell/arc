@@ -10,7 +10,7 @@ layout(set = 0, binding = 0) uniform sampler2D scene_color;
 layout(set = 0, binding = 2) uniform sampler2D selection_mask;
 layout(std430, set = 0, binding = 1) readonly buffer exposure_buffer
 {
-    uint bins[256];
+    uint bins[512];
     float ev100;
     uint valid;
     uint reserved0;

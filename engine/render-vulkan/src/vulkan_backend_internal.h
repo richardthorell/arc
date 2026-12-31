@@ -293,18 +293,18 @@ struct output_transform_push_constants
 
 struct histogram_push_constants
 {
-    float log_luminance_extent[4]{-12.0f, 16.0f, 1.0f, 1.0f};
+    float log_luminance_extent[4]{-20.0f, 36.0f, 1.0f, 1.0f};
     float metering[4]{};
 };
 
 struct exposure_resolve_push_constants
 {
-    float log_range_percentiles[4]{-12.0f, 16.0f, 0.005f, 0.98f};
+    float log_range_percentiles[4]{-20.0f, 36.0f, 0.005f, 0.98f};
     float limits_speeds[4]{-8.0f, 20.0f, 3.0f, 1.0f};
     float timing_mode[4]{0.0f, 1.0f, 10.0f, 0.0f};
 };
 
-inline constexpr VkDeviceSize exposure_histogram_bytes = sizeof(std::uint32_t) * 256u;
+inline constexpr VkDeviceSize exposure_histogram_bytes = sizeof(std::uint32_t) * 512u;
 inline constexpr VkDeviceSize exposure_buffer_bytes = exposure_histogram_bytes + sizeof(std::uint32_t) * 4u;
 
 struct shadow_uniform_data

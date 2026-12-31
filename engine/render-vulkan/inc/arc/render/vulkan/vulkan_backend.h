@@ -58,6 +58,8 @@ struct vulkan_backend_config
     viewport_output_type viewport_output{viewport_output_type::native_window};
     vulkan_frame_fault_fn frame_fault{};
     void* frame_fault_user_data{};
+    /** Diagnostic compatibility override; radiance components above 65504 are unsupported. */
+    bool force_half_precision_hdr{};
 };
 
 /**

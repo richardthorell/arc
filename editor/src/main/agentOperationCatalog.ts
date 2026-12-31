@@ -41,6 +41,8 @@ const captureOptions = z
     traceSource: z.boolean().optional(),
     distanceField: z.boolean().optional(),
     temporalConfidence: z.boolean().optional(),
+    temporalColor: z.boolean().optional(),
+    temporalMoments: z.boolean().optional(),
     motionVectors: z.boolean().optional(),
     waitFrames: z.number().int().min(0).max(120).optional(),
     maxWidth: z.number().int().min(1).max(1920).optional(),

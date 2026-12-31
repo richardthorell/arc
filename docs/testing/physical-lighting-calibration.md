@@ -34,6 +34,46 @@ moon, stars, clouds, or the physical atmosphere's exposure multiplier.
 The inspector exposes night-sky/cloud controls only for Physical Atmosphere;
 switching sources preserves those settings for a later return to that source.
 
+## HDR storage and diagnostics
+
+The Vulkan path selects RGBA32F for scene color, G-buffer emission, the forward
+scene-color copy, temporal color history and sharpening when the adapter supports
+all required operations. The capability check includes color attachment, blend,
+sampled image, linear filtering, storage image and transfer source/destination
+support, following [Vulkan format feature queries](https://docs.vulkan.org/spec/latest/chapters/formats.html).
+Both Low and higher quality tiers preserve this range on capable hardware.
+Albedo, normals, material properties and motion retain their existing formats.
+
+This is an unexposed scene-linear representation: capture values remain in nits,
+independent of camera EV and temporal history ownership. There is no hidden
+pre-exposure multiplier and no silent half-float conversion in capture. Generated
+material outputs remain float4 with the existing ABI; framebuffer formats and
+compute storage declarations select the actual storage precision together.
+
+Adapters missing any required operation keep the RGBA16F compatibility path.
+The startup diagnostic override `force_half_precision_hdr` exercises this same
+path on capable devices. Resolved configuration, logging and captures report its 65504 component
+limit. This path does not satisfy solar-radiance acceptance, and values above
+that limit are not supported. It is not advertised as physically calibrated HDR.
+
+Temporal moments store **log2(1 + luminance_nits)** and its square in RG16F.
+Raw squared luminance overflowed half-float above about 256 nits. Color history
+itself remains linear. Optional `temporalColor` and `temporalMoments` captures
+expose these representations; capture clients must use each image's format.
+The editor and packaged graphics checker preserve `rgba32f` raw bytes and also
+read existing `rgba16f` references. A diagnostic PNG clamps values to [0,1]; use
+raw artifacts for photometric comparison and `color` for the exposed SDR image.
+
+**Cost:** RGBA32F uses 16 bytes per pixel versus 8 for RGBA16F. At native 2560x1440,
+each widened image adds 28.125 MiB. Scene color plus emission add 56.25 MiB;
+the two temporal histories and two allocated sharpening images add 112.5 MiB;
+the forward scene-color copy can add another 28.125 MiB. These figures exclude
+alignment and all unchanged resources. Render-graph format estimates now reflect
+the wider radiance targets. Bandwidth also increases. This establishes a range
+reference for calibration, not a 1440p/60 performance claim. A future pre-exposed
+16-bit optimization must preserve these captures within reviewed tolerances,
+including bright-to-dark transitions, before replacing this path.
+
 ## Exposure and output contract
 
 The reflected-light meter uses ISO 100 and K=12.5:
@@ -50,7 +90,7 @@ It maps the metered luminance to 1/9.6 before tone mapping, not to an assumed
 0.18 display value. Doubling luminance adds one EV; adding one compensation EV
 doubles exposed RGB. Exposure and output encoding must each happen once.
 
-Automatic metering uses 256 equal log2 bins from -12 to +16 and trims the bottom
+Automatic metering uses 512 equal log2 bins from -20 to +36 and trims the bottom
 0.5% and top 2% of weighted samples. Bin quantization is at most 0.0546875 EV for
 an in-range uniform image. Average metering gives each sample weight 1.
 Center-weighted metering uses integer weights from 1 to 16 with a smooth radial
@@ -81,7 +121,8 @@ The suite captures raw scene color, SDR output and the deferred emissive channel
 multiplier and the exact built-in shader bundle. The suite never rewrites
 reference values. Assertions use fixed tolerances against analytical inputs:
 
-- Constant/HDRI fields at 0.001, 0.125, 1, 100, 1000 and 60000 nits on Low/Medium.
+- Constant/HDRI fields from 0.000001 through 1,000,000,000 nits on Low/Medium.
+  Fixtures extend camera EV limits explicitly; default authoring limits remain unchanged.
 - Manual exposure changes and limits, compensation, and exactly one fitted ACES
   and sRGB transform.
 - A dim central subject against bright surroundings, average versus center
@@ -97,7 +138,7 @@ reference values. Assertions use fixed tolerances against analytical inputs:
 The separate 30/60/120 FPS regression now exercises **automatic** adaptation
 using a known uniform luminance step. Manual EV is intentionally immediate.
 
-## Measured baseline, 2026-12-30
+## Measured baseline before the HDR-range change, 2026-12-30
 
 Windows / RTX 5070 Ti, Medium, native 64×64, AA disabled, synchronization
 validation enabled. The five calibration cases passed 1,206,638 assertions with
@@ -136,11 +177,11 @@ floor, while follow-sky ambient still uses tint × 0.28 independently of time.
 Deferred and forward IBL remain different and do not consume complete dedicated
 irradiance/specular/BRDF products. These are the next implementation targets.
 
-Calibrating the solar disk also requires an explicit HDR range strategy. At
+The previous RGBA16F-only path blocked solar disk calibration. At
 65000 lux and 0.2666° angular radius, a uniform disk requires roughly 10^9 nits
-(`E = pi × L × sin(radius)^2`), beyond the 65504 maximum of the current RGBA16F
-scene storage. Raising the current sky scalar cannot solve this; pre-exposure
-or a suitably ranged representation must accompany physical solar radiance.
+(`E = pi × L × sin(radius)^2`), beyond the 65504 maximum of the compatibility representation. The new RGBA32F
+radiance path removes this storage blocker on capable adapters. It does not
+calibrate the analytic sky or justify raising the old sky scalar.
 
 Day/night celestial/cloud transitions, calibrated HDRI assets, sky/receiver IBL
 agreement and reviewed reference scenes remain open. These 64×64 captures are

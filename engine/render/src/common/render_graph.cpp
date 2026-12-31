@@ -17,6 +17,8 @@ std::uint64_t format_bytes_per_pixel(render_format format) noexcept
 {
     switch (format)
     {
+        case render_format::rgba32_float:
+            return 16;
         case render_format::rgba16_float:
         case render_format::rg32_float:
             return 8;
@@ -637,6 +639,8 @@ std::string_view render_format_name(render_format format) noexcept
             return "rgba8";
         case render_format::rgba8_srgb:
             return "rgba8_srgb";
+        case render_format::rgba32_float:
+            return "rgba32f";
         case render_format::rgba16_float:
             return "rgba16f";
         case render_format::rg16_float:

@@ -485,9 +485,15 @@ export class AiGatewayServer {
         ? 'float32-le'
         : format === 'r32ui'
           ? 'uint32-le'
-          : format === 'rgba16f'
-            ? 'float16x4-le'
-            : 'uint8x4';
+          : format === 'rgba32f'
+            ? 'float32x4-le'
+            : format === 'rg16f'
+              ? 'float16x2-le'
+              : format === 'r8'
+                ? 'uint8'
+                : format === 'rgba16f'
+                  ? 'float16x4-le'
+                  : 'uint8x4';
     materialized.rawArtifact = {
       id: compressed.id,
       mimeType: compressed.mimeType,
@@ -534,6 +540,22 @@ export class AiGatewayServer {
           this.halfToByte(raw.readUInt16LE(offset + 6)),
         );
       }
+    } else if (format === 'rgba32f') {
+      for (let index = 0; index < pixels; ++index) {
+        const offset = index * 16;
+        const byte = (component: number) => {
+          const value = raw.readFloatLE(offset + component);
+          return Number.isFinite(value) ? Math.round(Math.max(0, Math.min(1, value)) * 255) : 0;
+        };
+        setPixel(index, byte(0), byte(4), byte(8), byte(12));
+      }
+    } else if (format === 'rg16f') {
+      for (let index = 0; index < pixels; ++index) {
+        const offset = index * 4;
+        setPixel(index, this.halfToByte(raw.readUInt16LE(offset)), this.halfToByte(raw.readUInt16LE(offset + 2)), 0);
+      }
+    } else if (format === 'r8') {
+      for (let index = 0; index < pixels; ++index) setPixel(index, raw[index], raw[index], raw[index]);
     } else if (format === 'r32ui') {
       for (let index = 0; index < pixels; ++index) {
         const id = raw.readUInt32LE(index * 4);

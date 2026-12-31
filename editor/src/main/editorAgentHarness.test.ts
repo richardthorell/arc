@@ -101,6 +101,15 @@ class MockHost implements AgentHarnessHost {
                   data: Buffer.from([255, 0, 0, 255, 0, 128, 0, 255]).toString('base64'),
                 },
                 {
+                  channel: 'sceneColor',
+                  format: 'rgba32f',
+                  width: 2,
+                  height: 1,
+                  data: Buffer.from(new Float32Array([1e9, 0.25, 0.125, 1, 1e6, 0.5, 0.125, 1]).buffer).toString(
+                    'base64',
+                  ),
+                },
+                {
                   channel: 'objectId',
                   format: 'r32ui',
                   width: 2,
@@ -572,11 +581,14 @@ describe('EditorAgentHarness', () => {
         depth: true,
         objectId: true,
         normals: true,
+        temporalColor: true,
+        temporalMoments: true,
       },
       'observer',
     )) as Record<string, unknown>;
     expect(capture).toMatchObject({ pending: false, sceneRevision: 4 });
     expect(host.commands.at(-1)?.type).toBe('viewport.capture');
+    expect(host.commands.at(-1)?.payload).toMatchObject({ temporalColor: true, temporalMoments: true });
     expect(host.queries.at(-1)?.type).toBe('viewport.captureResult');
     await expect(gateway.invoke('scene.save', {}, 'observer')).rejects.toThrow(/Unsupported agent harness method/);
   });
@@ -692,6 +704,7 @@ describe('EditorAgentHarness', () => {
       channels: {
         color: { value: [0, 128 / 255, 0, 1] },
         objectId: { id: 42, guid: 'entity-guid' },
+        sceneColor: { value: [1e6, 0.5, 0.125, 1], format: 'rgba32f' },
       },
     });
 
@@ -707,7 +720,10 @@ describe('EditorAgentHarness', () => {
     expect(comparison).toMatchObject({
       baselineCaptureId: first.captureId,
       currentCaptureId: second.captureId,
-      channels: { color: { comparable: true, meanAbsoluteError: 0 } },
+      channels: {
+        color: { comparable: true, meanAbsoluteError: 0 },
+        sceneColor: { comparable: true, meanAbsoluteError: 0 },
+      },
     });
   });
 

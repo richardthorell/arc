@@ -5,7 +5,7 @@ layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
 layout(set = 0, binding = 0) uniform sampler2D scene_color;
 layout(std430, set = 0, binding = 1) buffer exposure_buffer
 {
-    uint bins[256];
+    uint bins[512];
     float ev100;
     uint valid;
     uint reserved0;
@@ -45,6 +45,6 @@ void main()
         // Smooth radial preference, with nonzero peripheral contribution.
         weight = 1u + uint(round(15.0 * exp(-4.0 * dot(centered, centered))));
     }
-    // The resolve uses bin centers over 256 equal intervals.
-    atomicAdd(exposure.bins[min(uint(normalized * 256.0), 255u)], weight);
+    // The resolve uses bin centers over 512 equal intervals.
+    atomicAdd(exposure.bins[min(uint(normalized * 512.0), 511u)], weight);
 }
