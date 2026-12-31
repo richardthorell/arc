@@ -171,6 +171,23 @@ branch's SDK: decoded runtime meshes, shader arrays and textures now use shared
 immutable ownership, and the application configuration adds relative-pointer
 capture. Mixing old native objects or SDK libraries is unsupported.
 
+## Standalone packaging
+
+Build against an installed SDK of the same configuration. The recipe uses
+normal CMake runtime inventories, `arc-cook` and `arc-project package`, includes
+the source/font notices, and retains stage logs and elapsed build times. It
+refuses an existing output directory:
+
+```powershell
+py -3 samples/bistro/tools/package.py --sdk path/to/installed/Shipping-sdk --output out/build/bistro-release-01
+# Development diagnostics use --configuration RelWithDebInfo and its matching SDK.
+```
+
+Launch `Distribution/bin/BistroGame.exe` from the resulting directory. Source
+FBX, textures, scene files and intermediate caches are not required by the
+distribution. Copy the entire `Distribution` directory when relocating it.
+This recipe does not by itself establish traversal or performance acceptance.
+
 ## Materials, lighting and capture
 
 The sample uses six shared material families and 206 editable instances. The

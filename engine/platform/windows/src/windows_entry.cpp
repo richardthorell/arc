@@ -295,7 +295,8 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
                                           .x = raw.data.mouse.lLastX,
                                           .y = raw.data.mouse.lLastY});
             }
-            break; // DefWindowProc releases the foreground raw-input handle.
+            // DefWindowProc releases the foreground raw-input handle.
+            return DefWindowProcW(window, message, wparam, lparam);
 
         case WM_CANCELMODE:
             release_relative_mouse(state);
