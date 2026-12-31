@@ -55,7 +55,7 @@ struct character_state
     bool grounded{};
 };
 
-struct advance_result
+struct [[nodiscard]] advance_result
 {
     std::uint32_t steps{};
     double interpolation{};

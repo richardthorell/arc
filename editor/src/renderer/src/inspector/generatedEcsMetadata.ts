@@ -1165,5 +1165,162 @@ export const generatedEcsComponents = [
     "description": "Reflected scene data for the Area Light component.",
     "schemaVersion": 4,
     "fields": []
+  },
+  {
+    "id": "a7c0000000000001000000000000002b",
+    "canonicalName": "arc::scene.static_collider_component",
+    "displayName": "Static Collider",
+    "description": "Simplified static collision loaded from a cooked collision asset.",
+    "schemaVersion": 1,
+    "fields": [
+      {
+        "id": "0000000000000001",
+        "name": "shape",
+        "displayName": "Shape",
+        "description": "Collision shape asset.",
+        "unit": "none",
+        "constraints": {},
+        "kind": "asset",
+        "flags": [
+          "serialized",
+          "editable",
+          "prefab_override"
+        ]
+      },
+      {
+        "id": "0000000000000002",
+        "name": "enabled",
+        "displayName": "Enabled",
+        "description": "Enable collision.",
+        "unit": "none",
+        "constraints": {},
+        "kind": "bool",
+        "flags": [
+          "serialized",
+          "editable",
+          "prefab_override"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "a7c0000000000001000000000000002c",
+    "canonicalName": "arc::scene.character_controller_component",
+    "displayName": "Character Controller",
+    "description": "Upright kinematic capsule with its feet at the entity origin.",
+    "schemaVersion": 1,
+    "fields": [
+      {
+        "id": "0000000000000001",
+        "name": "height",
+        "displayName": "Height",
+        "description": "Total capsule height.",
+        "unit": "meters",
+        "constraints": {
+          "minimum": 0.01
+        },
+        "kind": "float",
+        "flags": [
+          "serialized",
+          "editable",
+          "prefab_override"
+        ]
+      },
+      {
+        "id": "0000000000000002",
+        "name": "radius",
+        "displayName": "Radius",
+        "description": "Capsule radius.",
+        "unit": "meters",
+        "constraints": {
+          "minimum": 0.01
+        },
+        "kind": "float",
+        "flags": [
+          "serialized",
+          "editable",
+          "prefab_override"
+        ]
+      },
+      {
+        "id": "0000000000000003",
+        "name": "max_slope_degrees",
+        "displayName": "Max Slope Degrees",
+        "description": "Maximum walkable slope.",
+        "unit": "degrees",
+        "constraints": {
+          "minimum": 0,
+          "maximum": 89
+        },
+        "kind": "float",
+        "flags": [
+          "serialized",
+          "editable",
+          "prefab_override"
+        ]
+      },
+      {
+        "id": "0000000000000004",
+        "name": "step_height",
+        "displayName": "Step Height",
+        "description": "Maximum stair rise.",
+        "unit": "meters",
+        "constraints": {
+          "minimum": 0
+        },
+        "kind": "float",
+        "flags": [
+          "serialized",
+          "editable",
+          "prefab_override"
+        ]
+      },
+      {
+        "id": "0000000000000005",
+        "name": "ground_snap_distance",
+        "displayName": "Ground Snap Distance",
+        "description": "Maximum downward ground snap.",
+        "unit": "meters",
+        "constraints": {
+          "minimum": 0
+        },
+        "kind": "float",
+        "flags": [
+          "serialized",
+          "editable",
+          "prefab_override"
+        ]
+      },
+      {
+        "id": "0000000000000006",
+        "name": "jump_speed",
+        "displayName": "Jump Speed",
+        "description": "Initial upward jump speed.",
+        "unit": "meters_per_second",
+        "constraints": {
+          "minimum": 0
+        },
+        "kind": "float",
+        "flags": [
+          "serialized",
+          "editable",
+          "prefab_override"
+        ]
+      },
+      {
+        "id": "0000000000000007",
+        "name": "enabled",
+        "displayName": "Enabled",
+        "description": "Enable the character controller.",
+        "unit": "none",
+        "constraints": {},
+        "kind": "bool",
+        "flags": [
+          "serialized",
+          "editable",
+          "prefab_override"
+        ]
+      }
+    ]
   }
 ] as const satisfies readonly GeneratedEcsComponentMetadata[]
