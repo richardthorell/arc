@@ -24,7 +24,8 @@ TEST_CASE("Static collision references survive scene encoding and cooked materia
     ecs::world world;
     REQUIRE(scene::materialize_cooked_scene(world, bytes.value()).empty());
     const auto entities = world.view<scene::static_collider_component>().entities();
-    REQUIRE(entities.size() == 1);
+    REQUIRE(world.live_count() == 1);
+    REQUIRE(entities.begin() != entities.end());
     const auto& decoded = world.get<scene::static_collider_component>(*entities.begin());
     CHECK(decoded.shape.guid == collider.shape.guid);
     CHECK(decoded.shape.expected_type == assets::asset_types::collision);
