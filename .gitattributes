@@ -23,3 +23,12 @@ CMakeLists.txt text eol=lf
 
 *.bat text eol=crlf
 *.cmd text eol=crlf
+
+# Original, reimportable Bistro source assets. Authored JSON and notices remain text.
+samples/bistro/Content/Source/**/*.fbx filter=lfs diff=lfs merge=lfs -text
+samples/bistro/Content/Source/**/*.dds filter=lfs diff=lfs merge=lfs -text
+samples/bistro/Content/Source/**/*.tga filter=lfs diff=lfs merge=lfs -text
+samples/bistro/Content/Source/**/*.TGA filter=lfs diff=lfs merge=lfs -text
+samples/bistro/Content/Source/**/*.hdr filter=lfs diff=lfs merge=lfs -text
+# Keep upstream notices byte-identical to the source manifest on every platform.
+samples/bistro/ThirdParty/ORCA/* -text
