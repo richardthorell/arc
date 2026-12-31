@@ -50,6 +50,29 @@ background visibility and depth through holes in both draw orders (90 assertions
 validation enabled). A new full-scene visual review is still required. Compiled
 graph opacity in shadow passes remains separate unfinished work.
 
+The standalone package exposed two additional cooked-material defects: texture
+bindings did not enable runtime sampling, and graph uniform offsets were guessed
+instead of taken from Slang reflection. Material cooker 16 / instance cooker 2
+correct both parent and specialized-instance layouts. Clean/warm Materials
+Baseline cook/package verification and seven cooker tests (58 assertions with
+the pinned Slang compiler) pass. The complete integrated scene recooks 841 artifacts.
+
+![Packaged Bistro foliage and textured scooter](packaged-foliage-2026-12-31.png)
+
+This new 1920×1080 packaged capture was inspected after both fixes. Surface
+detail, the blue scooter, signs and alpha-cutout shrubs are visible; earlier
+packaged flat-texture images are rejected as references. The run completed and
+exited with zero reported Vulkan validation errors. Its
+[diagnostic report](packaged-foliage-report.json) records camera/path/exposure,
+shader identity and machine-readable timings. This is not a golden or performance
+acceptance: it uses RelWithDebInfo, validation and readbacks. First presentation
+took 166.3 seconds after 24.2 seconds of startup/hydration. The short 15-frame
+sample averaged 355.6 ms, mostly in backend presentation (323.5 ms); extraction
+averaged 8.6 ms and submission 16.6 ms. GPU pass sums averaged 20.6 ms and are not
+GPU critical-path duration. Shipping measurements must precede optimization
+claims. Shadow opacity, transparency fidelity and the remaining views still
+require review.
+
 The live close retest also failed to exit normally after the window-close request;
 the owned editor process tree was terminated to allow rebuilding. Bounded
 shared-texture waits alone have not established clean shutdown acceptance. The
