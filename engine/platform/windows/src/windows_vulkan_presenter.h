@@ -67,12 +67,19 @@ public:
         policy.project_overrides.maximum_render_scale = 1.0f;
         renderer_->set_profile_document(std::move(policy));
     }
-    void request_graphics_capture(std::uint64_t id)
+    void request_graphics_capture(std::uint64_t id, bool detailed = false)
     {
-        renderer_->request_frame_capture(
-            {.capture_id = id,
-             .channels = {render::render_capture_channel::output_color, render::render_capture_channel::scene_color,
-                          render::render_capture_channel::object_id}});
+        render::render_frame_capture_request request{.capture_id = id,
+                                                     .channels = {render::render_capture_channel::output_color,
+                                                                  render::render_capture_channel::scene_color,
+                                                                  render::render_capture_channel::object_id}};
+        if (detailed)
+            for (const auto channel :
+                 {render::render_capture_channel::linear_depth, render::render_capture_channel::world_normal,
+                  render::render_capture_channel::base_color, render::render_capture_channel::material_properties,
+                  render::render_capture_channel::motion_vectors, render::render_capture_channel::temporal_confidence})
+                request.channels.push_back(channel);
+        renderer_->request_frame_capture(std::move(request));
     }
     [[nodiscard]] render::render_backend_frame_profile profile() const
     {

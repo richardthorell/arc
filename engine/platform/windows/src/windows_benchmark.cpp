@@ -184,7 +184,7 @@ std::string windows_benchmark::after_present(windows_vulkan_presenter& presenter
                                      work.extraction_ms, work.submission_ms, work.backend_present_ms});
             if (options.capture_directory && !state.capture_requested)
             {
-                presenter.request_graphics_capture(1);
+                presenter.request_graphics_capture(1, true);
                 state.capture_requested = true;
             }
         }
@@ -216,6 +216,16 @@ std::string windows_benchmark::after_present(windows_vulkan_presenter& presenter
                     {"builtinShaderBundle", capture.builtin_shader_bundle},
                     {"cameraPosition", {camera.position[0], camera.position[1], camera.position[2]}},
                     {"cameraForward", {camera.forward[0], camera.forward[1], camera.forward[2]}},
+                    {"nearPlane", camera.near_plane},
+                    {"farPlane", camera.far_plane},
+                    {"gpuVisibility",
+                     {{"enabled", capture.profile.gpu_scene.enabled},
+                      {"hzb", capture.profile.gpu_scene.hzb_occlusion},
+                      {"historyValid", capture.profile.gpu_scene.history_valid},
+                      {"candidates", capture.profile.gpu_scene.candidate_instances},
+                      {"frustumRejected", capture.profile.gpu_scene.frustum_rejected},
+                      {"occlusionRejected", capture.profile.gpu_scene.occlusion_rejected},
+                      {"fallback", capture.profile.gpu_scene.fallback_reason}}},
                     {"compiledGbufferDraws", capture.profile.compiled_gbuffer_draws},
                     {"compiledForwardDraws", capture.profile.compiled_forward_draws},
                     {"exposureValid", capture.exposure_valid},

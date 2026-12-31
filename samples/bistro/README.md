@@ -219,7 +219,9 @@ py -3 tools/run_benchmark.py --distribution path/to/Distribution --output out/bu
 `--allow-development` explicitly permits RelWithDebInfo diagnostics. Every run
 uses a new output directory, records the distribution checksum and machine
 configuration, and exits automatically. Capture runs enable validation and
-store raw output/HDR/object-ID channels separately; timing runs disable
+store raw output/HDR/object-ID, depth, normals, base color, material properties,
+motion and temporal-confidence channels separately, with camera clipping planes
+and GPU visibility counters; timing runs disable
 validation and capture. Native resolution is fixed and verified against the
 actual render extent. Reviewed image references are never changed automatically.
 
