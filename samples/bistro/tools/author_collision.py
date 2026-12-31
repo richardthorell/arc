@@ -40,7 +40,8 @@ def initialize_selection(source: dict, report: dict) -> dict:
     return {"formatVersion": 1, "source": source["path"],
             "rootMatrix": [scale[0], 0, 0, position[0], 0, scale[1], 0, position[1],
                            0, 0, scale[2], position[2], 0, 0, 0, 1],
-            "targetRatio": 0.25, "maxErrorMeters": 0.005, "nodeIds": selected}
+            "worldBounds": {"minimum": [-100, -4, -100], "maximum": [100, 3.5, 100]},
+            "targetRatio": 0.25, "maxErrorMeters": 0.02, "nodeIds": selected}
 
 
 def build(inspector: Path, initialize: bool) -> None:

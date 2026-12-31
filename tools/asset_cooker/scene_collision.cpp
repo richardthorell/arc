@@ -8,6 +8,7 @@
 #include <cmath>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -40,6 +41,16 @@ bool write_scene_collision(const arc::render::scene_import_result& scene, std::s
             throw std::runtime_error("invalid collision simplification settings");
 
         using point = std::array<float, 3>;
+        std::optional<std::array<point, 2>> bounds;
+        if (recipe.contains("worldBounds"))
+        {
+            bounds = std::array<point, 2>{recipe.at("worldBounds").at("minimum").get<point>(),
+                                          recipe.at("worldBounds").at("maximum").get<point>()};
+            for (unsigned axis = 0; axis < 3; ++axis)
+                if (!std::isfinite((*bounds)[0][axis]) || !std::isfinite((*bounds)[1][axis]) ||
+                    (*bounds)[0][axis] >= (*bounds)[1][axis])
+                    throw std::runtime_error("worldBounds must have finite, increasing extents");
+        }
         std::map<point, std::uint32_t> welded;
         std::vector<point> positions;
         std::vector<std::uint32_t> indices;
@@ -85,6 +96,16 @@ bool write_scene_collision(const arc::render::scene_import_result& scene, std::s
                 const auto& a = positions[triangle[0]];
                 const auto& b = positions[triangle[1]];
                 const auto& c = positions[triangle[2]];
+                if (bounds)
+                {
+                    bool outside{};
+                    for (unsigned axis = 0; axis < 3; ++axis)
+                        outside |= std::max({a[axis], b[axis], c[axis]}) < (*bounds)[0][axis] ||
+                                   std::min({a[axis], b[axis], c[axis]}) > (*bounds)[1][axis];
+                    // Retain crossing faces intact so the selection cannot
+                    // introduce cracks in walkable floors or tall wall planes.
+                    if (outside) continue;
+                }
                 point cross{};
                 for (unsigned axis = 0; axis < 3; ++axis)
                 {
@@ -97,8 +118,10 @@ bool write_scene_collision(const arc::render::scene_import_result& scene, std::s
                 std::rotate(triangle.begin(), std::min_element(triangle.begin(), triangle.end()), triangle.end());
                 if (triangles.insert(triangle).second) indices.insert(indices.end(), triangle.begin(), triangle.end());
             }
-            if (positions.size() > 1000000 || indices.size() > 3000000)
-                throw std::runtime_error("collision exceeds cooker limits");
+            // Source selections can exceed the cooked limit: simplification is
+            // what makes detailed architectural input suitable for collision.
+            if (positions.size() > 4000000 || indices.size() > 12000000)
+                throw std::runtime_error("collision source selection exceeds extraction limits");
         }
         if (!selected.empty()) throw std::runtime_error("selected source node was not found: " + *selected.begin());
         if (indices.empty()) throw std::runtime_error("selection has no nondegenerate triangles");
@@ -118,6 +141,8 @@ bool write_scene_collision(const arc::render::scene_import_result& scene, std::s
             if (added) vertices.push_back(positions[index]);
             index = entry->second;
         }
+        if (compact.size() > 1000000 || simplified.size() > 3000000)
+            throw std::runtime_error("simplified collision exceeds cooker limits; reduce the selection or detail");
         const json result{{"version", 1}, {"kind", "mesh"}, {"vertices", std::move(vertices)}, {"indices", simplified}};
         const auto encoded = result.dump();
         if (encoded.size() > 64 * 1024 * 1024) throw std::runtime_error("collision exceeds 64 MiB source limit");

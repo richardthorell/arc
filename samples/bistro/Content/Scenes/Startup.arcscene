@@ -69839,6 +69839,24 @@
       "ownerField": "0000000000000002",
       "pathHint": "Content/Materials/Instances/interior_005_ToffeeJar_Label.arcmatinst",
       "required": true
+    },
+    {
+      "expectedType": "a7ca55e7-0000-0001-0000-00000000000b",
+      "guid": "594ed127-954f-59ca-a397-63a606fc4063",
+      "ownerComponent": "a7c0000000000001000000000000002b",
+      "ownerEntity": "903c1fe8-6a84-5ada-b57a-bd7729766946",
+      "ownerField": "0000000000000001",
+      "pathHint": "Content/Collision/exterior.arccollision",
+      "required": true
+    },
+    {
+      "expectedType": "a7ca55e7-0000-0001-0000-00000000000b",
+      "guid": "cced20fb-71df-520b-b9c8-5785effadfc8",
+      "ownerComponent": "a7c0000000000001000000000000002b",
+      "ownerEntity": "0ff932c5-d0f8-5d89-9d2e-1081d8d0d897",
+      "ownerField": "0000000000000001",
+      "pathHint": "Content/Collision/interior.arccollision",
+      "required": true
     }
   ],
   "entities": [
@@ -333597,13 +333615,155 @@
       "id": "d28c98c5-666b-5cca-88ea-b70f4afe9276",
       "order": 4711,
       "parent": null
+    },
+    {
+      "components": {
+        "Active": {
+          "active": true,
+          "typeId": "a7c00000000000010000000000000004",
+          "version": 2
+        },
+        "Name": {
+          "typeId": "a7c00000000000010000000000000001",
+          "value": "Exterior Collision",
+          "version": 1
+        },
+        "StaticCollider": {
+          "enabled": true,
+          "shape": {
+            "expectedType": "a7ca55e7-0000-0001-0000-00000000000b",
+            "guid": "594ed127-954f-59ca-a397-63a606fc4063",
+            "pathHint": "Content/Collision/exterior.arccollision"
+          },
+          "typeId": "a7c0000000000001000000000000002b",
+          "version": 1
+        },
+        "Transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "typeId": "a7c00000000000010000000000000002",
+          "version": 1
+        }
+      },
+      "id": "903c1fe8-6a84-5ada-b57a-bd7729766946",
+      "order": 4712,
+      "parent": null
+    },
+    {
+      "components": {
+        "Active": {
+          "active": true,
+          "typeId": "a7c00000000000010000000000000004",
+          "version": 2
+        },
+        "Name": {
+          "typeId": "a7c00000000000010000000000000001",
+          "value": "Interior Collision",
+          "version": 1
+        },
+        "StaticCollider": {
+          "enabled": true,
+          "shape": {
+            "expectedType": "a7ca55e7-0000-0001-0000-00000000000b",
+            "guid": "cced20fb-71df-520b-b9c8-5785effadfc8",
+            "pathHint": "Content/Collision/interior.arccollision"
+          },
+          "typeId": "a7c0000000000001000000000000002b",
+          "version": 1
+        },
+        "Transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "typeId": "a7c00000000000010000000000000002",
+          "version": 1
+        }
+      },
+      "id": "0ff932c5-d0f8-5d89-9d2e-1081d8d0d897",
+      "order": 4713,
+      "parent": null
+    },
+    {
+      "components": {
+        "Active": {
+          "active": true,
+          "typeId": "a7c00000000000010000000000000004",
+          "version": 2
+        },
+        "CharacterController": {
+          "enabled": true,
+          "ground_snap_distance": 0.3,
+          "height": 1.8,
+          "jump_speed": 5.0,
+          "max_slope_degrees": 45.0,
+          "radius": 0.3,
+          "step_height": 0.3,
+          "typeId": "a7c0000000000001000000000000002c",
+          "version": 1
+        },
+        "Name": {
+          "typeId": "a7c00000000000010000000000000001",
+          "value": "Bistro Player",
+          "version": 1
+        },
+        "Transform": {
+          "position": [
+            -12.0,
+            0.7,
+            6.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "typeId": "a7c00000000000010000000000000002",
+          "version": 1
+        }
+      },
+      "id": "402a5299-41da-5ad4-b879-4fdc237aba02",
+      "order": 4714,
+      "parent": null
     }
   ],
   "format": "arc.scene",
   "formatVersion": 3,
   "integrity": {
     "algorithm": "sha256",
-    "payloadHash": "0765b6c387f3f440ac048d06af166102ead1c213a971f022f3236caeabcbe140"
+    "payloadHash": "26bed45624f79e5015bdf2755054faf1d3ad3603184cfc7923c1952ccfb0f009"
   },
   "scene": {
     "id": "df48af42-eb3c-4b07-8df5-b0b899a23554",

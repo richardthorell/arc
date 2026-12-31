@@ -48,6 +48,13 @@ def main():
         expected = {canonical([t[0], t[2], t[1]]) for t in expected}
         actual = triangles(mirrored, lambda p: tuple(round(v, 4) for v in p))
         assert actual == expected, "Mirrored/nonuniform transform lost geometry or winding"
+        recipe['worldBounds'] = {'minimum': [-100, -100, -100], 'maximum': [100, 100, 100]}
+        assert json.loads(extract()) == mirrored, 'Enclosing bounds changed collision'
+        recipe['worldBounds'] = {'minimum': [1000, 1000, 1000], 'maximum': [1001, 1001, 1001]}
+        assert 'nondegenerate' in extract(False)
+        recipe['worldBounds']['maximum'] = recipe['worldBounds']['minimum']
+        assert 'extents' in extract(False)
+        del recipe['worldBounds']
         recipe["nodeIds"] = ids + ["missing/source/node"]
         assert "not found" in extract(False)
         recipe["nodeIds"] = ids + ids

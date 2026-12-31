@@ -30,6 +30,11 @@ target_compile_features(BistroRuntime PUBLIC cxx_std_20)
 target_link_libraries(BistroRuntime PUBLIC ARC::Runtime ARC::Scene ARC::Project)
 target_include_directories(BistroRuntime PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Source/BistroRuntime"
   PRIVATE "${bistro_generated}")
+add_executable(BistroCollisionCheck EXCLUDE_FROM_ALL tools/collision_check.cpp)
+add_dependencies(BistroCollisionCheck BistroRuntime)
+target_compile_features(BistroCollisionCheck PRIVATE cxx_std_20)
+target_include_directories(BistroCollisionCheck PRIVATE "${bistro_generated}")
+target_link_libraries(BistroCollisionCheck PRIVATE ARC::physics)
 arc_generate_reflection(
   TARGET BistroRuntime
   NAMESPACE Bistro::generated

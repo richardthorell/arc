@@ -14,7 +14,7 @@ def generate(project: Path, output: Path) -> None:
     controls = json.loads((project / "Config/Input.json").read_text(encoding="utf-8"))
     if player.get("formatVersion") != 1:
         raise ValueError("Unsupported player settings")
-    names = ["height", "radius", "eyeHeight", "walkSpeed", "sprintSpeed", "slopeLimitDegrees",
+    names = ["height", "radius", "eyeHeight", "walkSpeed", "sprintSpeed", "acceleration", "braking", "slopeLimitDegrees",
              "stepHeight", "jumpSpeed", "mouseRadiansPerPixel", "spawnYawRadians", "recoveryHeight"]
     numbers = [player[n] for n in names] + player["spawn"]
     if len(player["spawn"]) != 3 or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in numbers):
@@ -22,7 +22,8 @@ def generate(project: Path, output: Path) -> None:
     if not (0 < player["radius"] * 2 <= player["height"] and 0 < player["eyeHeight"] <= player["height"]):
         raise ValueError("Invalid capsule dimensions or eye height")
     if not (0 < player["walkSpeed"] <= player["sprintSpeed"] and 0 <= player["slopeLimitDegrees"] < 90 and
-            0 <= player["stepHeight"] < player["height"] and player["jumpSpeed"] >= 0 and player["mouseRadiansPerPixel"] > 0):
+            0 <= player["stepHeight"] < player["height"] and player["jumpSpeed"] >= 0 and player["mouseRadiansPerPixel"] > 0 and
+            player["acceleration"] > 0 and player["braking"] > 0):
         raise ValueError("Invalid movement settings")
     output.mkdir(parents=True, exist_ok=True)
     lines = ["#pragma once", "#include <arc/math/vector.h>", "#include <cstddef>", "#include <span>",

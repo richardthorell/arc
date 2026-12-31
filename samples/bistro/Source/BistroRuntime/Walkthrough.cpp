@@ -29,6 +29,7 @@ struct walker
     render::font_atlas font;
     std::uint64_t input_epoch{};
     math::vector3f flight_previous{}, flight_position{}, last_walk_position{};
+    math::vector3f movement_velocity{};
     float yaw{data::spawnYawRadians}, pitch{};
     float frame_seconds{};
     std::int32_t mouse_x{}, mouse_y{};
@@ -59,6 +60,7 @@ struct walker
     {
         input.release_all();
         mouse_known = false;
+        movement_velocity = {};
     }
 };
 
@@ -252,10 +254,21 @@ void step_walkthrough(arc::ecs::system_context& context)
             velocity[1] = std::sin(state.pitch) * forward;
             velocity[0] = std::cos(state.yaw) * right - std::sin(state.yaw) * std::cos(state.pitch) * forward;
             velocity[2] = -std::sin(state.yaw) * right - std::cos(state.yaw) * std::cos(state.pitch) * forward;
-            state.flight_previous = state.flight_position;
-            state.flight_position = state.flight_position + velocity * context.fixed_delta_seconds();
         }
-        else if (!service.input(owner, {.horizontal_velocity = velocity, .jump = player.pressed("Jump")}))
+        const auto change = velocity - state.movement_velocity;
+        const float change_length = std::sqrt(change[0] * change[0] + change[1] * change[1] + change[2] * change[2]);
+        const float acceleration = (forward == 0 && right == 0) ? data::braking : data::acceleration;
+        if (change_length > 0)
+            state.movement_velocity =
+                state.movement_velocity +
+                change * std::min(1.0f, acceleration * context.fixed_delta_seconds() / change_length);
+        if (state.flying)
+        {
+            state.flight_previous = state.flight_position;
+            state.flight_position = state.flight_position + state.movement_velocity * context.fixed_delta_seconds();
+        }
+        else if (!service.input(owner,
+                                {.horizontal_velocity = state.movement_velocity, .jump = player.pressed("Jump")}))
             throw std::runtime_error("Bistro Player input was rejected");
     }
 }

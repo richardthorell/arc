@@ -127,8 +127,10 @@ The first run writes stable node selections to `Authoring/CollisionSelection-*.j
 Review those selections and the resulting doorway, stairs and prop collision.
 Subsequent runs reuse the selections and replace only the tool's two collision
 entities and player entity. Original FBX files remain unchanged. Selected mesh
-positions are welded and simplified with locked boundaries and a 5 mm error
-limit; this is a collision proxy, not the render mesh.
+positions are welded and simplified with locked boundaries and a 2 cm error
+limit. Triangle bounds outside the authored traversal region are excluded;
+crossing wall/floor faces remain intact. This is a collision proxy, not the
+render mesh.
 
 `Config/Player.json` controls capsule dimensions, speed, eye height, slope and
 step limits, spawn and recovery. `Config/Input.json` contains the ARC action
