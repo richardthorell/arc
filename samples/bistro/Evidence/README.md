@@ -80,8 +80,13 @@ rejected 3,789 of 3,823 instances, with no occlusion rejection. Packaged loading
 had never restored mesh bounds, so off-pivot geometry was culled using small
 boxes around entity pivots. Cooked mesh hydration now derives bounds from actual
 vertices; the focused missing/stale-bounds regression failed before this fix.
-Full-scene recapture remains required. Do not use the rejected view as a reference
-or interpret a clean validation report as visual correctness.
+The corrected [Shipping interior capture](packaged-interior-2026-12-31.png) was
+inspected: walls, floor, furniture and textured surfaces are visible again.
+Its [nine-channel report](packaged-interior-report.json) records 3,095 frustum
+rejections and 18 occlusion rejections, with zero validation errors. The complete
+scene suite passes 165 tests after the fix. The image is diagnostic evidence,
+not a frozen golden or lighting/glass quality acceptance. Do not use the rejected
+view as a reference or interpret a clean validation report as visual correctness.
 
 The live close retest also failed to exit normally after the window-close request;
 the owned editor process tree was terminated to allow rebuilding. Bounded
