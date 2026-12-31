@@ -20,6 +20,11 @@ if(ARC_FETCH_THIRD_PARTY)
     set(JPH_USE_CPU_COMPUTE OFF CACHE BOOL "" FORCE)
     # ARC uses MSVC's DLL runtime; Jolt defaults to the incompatible static runtime.
     set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE BOOL "" FORCE)
+    # UBSan instruments ARC's calls through Jolt virtual interfaces and needs
+    # the library's typeinfo. Keep vptr checks enabled at this boundary.
+    if(ARC_ENABLE_UNDEFINED_SANITIZER)
+        set(CPP_RTTI_ENABLED ON CACHE BOOL "Enable Jolt typeinfo for ARC UBSan" FORCE)
+    endif()
     set(ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
 
     FetchContent_Declare(
