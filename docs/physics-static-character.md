@@ -3,15 +3,19 @@
 ARC's `arc-physics` library implements `physics::backend` and `physics::world`
 with Jolt 5.6.0. Public headers contain ARC types. A world retains backend
 initialization, so destroying its factory does not invalidate bodies. Handles
-are unique across worlds and are never recycled. Use the owning runtime thread
-for world operations.
+are unique across worlds and are never recycled. Serialize all world operations,
+including reads and destruction; ownership may transfer between threads while
+the world is idle.
 
 `project::runtime_physics_service` attaches authored `StaticCollider` and
 `CharacterController` components before a runtime world starts. The packaged
 bootstrap and editor Play use this service. Its `arc.physics.step` system runs
-in the physics phase on the main thread, after movement and before abilities,
-AI, replication and presentation. Jolt uses its single-thread job implementation;
-the ARC scheduler owns ordering. Parallel solver jobs are not enabled.
+in the physics phase with exclusive world access, after movement and before
+abilities, AI, replication and presentation. It may execute on any worker and
+does not depend on the application's main thread pumping jobs when the editor
+advances the runtime from its viewport thread. Jolt uses its single-thread job
+implementation; the ARC scheduler owns ordering. Parallel solver jobs are not
+enabled.
 
 The solver uses 60 Hz fixed steps, at most eight per call, and reports dropped
 elapsed time and presentation interpolation. Character states contain previous
