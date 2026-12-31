@@ -73,12 +73,14 @@ struct walker_component
 std::optional<input::key> routed_key(std::int32_t code)
 {
     if (code >= 'A' && code <= 'Z') return static_cast<input::key>(static_cast<unsigned>(input::key::a) + code - 'A');
-    if (code >= 'a' && code <= 'z') return static_cast<input::key>(static_cast<unsigned>(input::key::a) + code - 'a');
+    // Both hosts normalize letters to uppercase. Lowercase ASCII overlaps
+    // Win32 function-key codes (for example F3 is 114, also ASCII 'r').
     if (code >= 112 && code <= 123) return static_cast<input::key>(static_cast<unsigned>(input::key::f1) + code - 112);
     switch (code)
     {
         case 16:
         case 160:
+        case 0x1010: // Editor's platform-neutral Shift code.
             return input::key::left_shift;
         case 161:
             return input::key::right_shift;
