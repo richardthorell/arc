@@ -1,0 +1,128 @@
+{
+  "format": "arc-project",
+  "formatVersion": 3,
+  "guid": "2a2e1d64-0256-4810-9c36-c33cf406871a",
+  "name": "Bistro",
+  "engineVersion": "0.1.0",
+  "paths": {
+    "source": "Source",
+    "content": "Content",
+    "config": "Config",
+    "plugins": "Plugins",
+    "saved": "Saved",
+    "intermediate": "Intermediate",
+    "build": "Build"
+  },
+  "assetRoots": [
+    "Content"
+  ],
+  "modules": [
+    {
+      "id": "Bistro.runtime",
+      "kind": "runtime",
+      "target": "BistroRuntime",
+      "sourceRoot": "Source/BistroRuntime",
+      "enabled": true,
+      "dependencies": [
+        {
+          "kind": "engine",
+          "id": "ARC.Runtime",
+          "version": "0.1.0"
+        }
+      ]
+    },
+    {
+      "id": "Bistro.editor",
+      "kind": "editor",
+      "target": "BistroEditor",
+      "sourceRoot": "Source/BistroEditor",
+      "enabled": true,
+      "dependencies": [
+        {
+          "kind": "project",
+          "id": "Bistro.runtime",
+          "version": ""
+        },
+        {
+          "kind": "engine",
+          "id": "ARC.EditorModuleSDK",
+          "version": "0.1.0"
+        }
+      ]
+    }
+  ],
+  "plugins": [],
+  "defaultScene": null,
+  "startupScenes": [
+    {
+      "guid": "df48af42-eb3c-4b07-8df5-b0b899a23554",
+      "expectedType": "scene",
+      "pathHint": "Content/Scenes/Startup.arcscene"
+    }
+  ],
+  "targetPlatforms": [
+    {
+      "id": "windows-x64-vulkan",
+      "enabled": true
+    }
+  ],
+  "platformSettings": {},
+  "toolchain": {
+    "compiler": "auto",
+    "minimumVersion": "",
+    "generator": "auto",
+    "architecture": "x86_64",
+    "cppStandard": 20
+  },
+  "buildConfigurations": [
+    "Debug",
+    "RelWithDebInfo",
+    "Shipping"
+  ],
+  "renderer": {
+    "backend": "vulkan",
+    "api": "1.2",
+    "quality": "standard"
+  },
+  "cookProfiles": [
+    {
+      "id": "windows-x64-vulkan",
+      "platform": "windows",
+      "architecture": "x86_64",
+      "renderer": "vulkan",
+      "api": "1.2",
+      "textures": {
+        "outputs": [
+          "bc"
+        ],
+        "quality": "balanced"
+      },
+      "configuration": "Shipping"
+    },
+    {
+      "id": "windows-x64-vulkan-development",
+      "platform": "windows",
+      "architecture": "x86_64",
+      "renderer": "vulkan",
+      "api": "1.2",
+      "textures": {
+        "outputs": [
+          "bc"
+        ],
+        "quality": "balanced"
+      },
+      "configuration": "RelWithDebInfo"
+    }
+  ],
+  "package": {
+    "applicationName": "Bistro",
+    "companyName": "",
+    "output": "Build/Packages",
+    "regionChunks": true
+  },
+  "settings": {
+    "editor": "Config/Editor.json",
+    "renderer": "Config/Renderer.json",
+    "input": "Config/Input.json"
+  }
+}

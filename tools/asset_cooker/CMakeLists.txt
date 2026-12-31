@@ -21,7 +21,20 @@ install(TARGETS arc-cook
     RUNTIME DESTINATION bin
     COMPONENT tools)
 
+add_executable(arc-scene-inspect scene_inspect.cpp)
+arc_configure_first_party_target(arc-scene-inspect)
+target_compile_features(arc-scene-inspect PRIVATE cxx_std_20)
+target_link_libraries(arc-scene-inspect PRIVATE arc-render arc-scene arc-persistence arc-third-party-json)
+set_target_properties(arc-scene-inspect PROPERTIES FOLDER "Tools")
+install(TARGETS arc-scene-inspect RUNTIME DESTINATION bin COMPONENT tools)
+
 if(BUILD_TESTING)
+    if(ARC_FETCH_UFBX OR ARC_USE_SYSTEM_UFBX)
+        add_test(NAME arc-conventional-mesh-cook
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/conventional_mesh_cook.py"
+                $<TARGET_FILE:arc-cook> "${CMAKE_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/conventional-mesh")
+        set_tests_properties(arc-conventional-mesh-cook PROPERTIES LABELS "integration;assets;cook" TIMEOUT 900)
+    endif()
     add_test(NAME arc-light-shaping-cook
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/light_shaping_cook.py"
             $<TARGET_FILE:arc-cook> "${CMAKE_CURRENT_BINARY_DIR}/light-shaping")

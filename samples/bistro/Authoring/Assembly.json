@@ -1,0 +1,26 @@
+{
+  "formatVersion": 1,
+  "scene": "Content/Scenes/Startup.arcscene",
+  "sources": [
+    {
+      "id": "exterior",
+      "path": "Content/Source/Bistro/BistroExterior.fbx",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 0, 1],
+      "scale": [1, 1, 1],
+      "nodeOverrides": {}
+    },
+    {
+      "id": "interior",
+      "path": "Content/Source/Bistro/BistroInterior_Wine.fbx",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 0, 1],
+      "scale": [1, 1, 1],
+      "nodeOverrides": {}
+    }
+  ],
+  "notes": [
+    "Both source coordinate systems are preserved. No source geometry is removed.",
+    "Doorway alignment and overlap adjustments require the rendered traversal review."
+  ]
+}

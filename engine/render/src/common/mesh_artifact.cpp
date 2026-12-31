@@ -72,8 +72,9 @@ core::result<decoded_conventional_mesh, std::string> decode_conventional_mesh_ar
 {
     reader input{bytes};
     std::string signature;
-    if (!input.read_string(signature) || signature != magic)
-        return core::result<decoded_conventional_mesh, std::string>::failure("Invalid .arcmesh schema-v2 magic");
+    if (!input.read_string(signature) || (signature != magic && signature != "ARC_MESH_3"))
+        return core::result<decoded_conventional_mesh, std::string>::failure("Invalid .arcmesh magic");
+    const bool identities = signature == "ARC_MESH_3";
 
     std::uint32_t mesh_count{};
     if (!input.read(mesh_count) || mesh_count == 0 || mesh_count > max_meshes)
@@ -88,13 +89,32 @@ core::result<decoded_conventional_mesh, std::string> decode_conventional_mesh_ar
     for (std::uint32_t m = 0; m < mesh_count; ++m)
     {
         std::string name;
+        std::string source_id;
+        std::vector<std::string> aliases;
         std::uint64_t material_index{};
         std::uint32_t lod_count{};
-        if (!input.read_string(name) || name.empty() || !names.insert(name).second || !input.read(material_index) ||
+        if (!input.read_string(name) || name.empty())
+            return core::result<decoded_conventional_mesh, std::string>::failure("Invalid .arcmesh name");
+        if (identities)
+        {
+            std::uint32_t alias_count{};
+            if (!input.read_string(source_id) || !input.read(alias_count) || alias_count > max_meshes)
+                return core::result<decoded_conventional_mesh, std::string>::failure(
+                    "Invalid .arcmesh source identity");
+            aliases.resize(alias_count);
+            for (auto& alias : aliases)
+                if (!input.read_string(alias) || alias.empty())
+                    return core::result<decoded_conventional_mesh, std::string>::failure("Invalid .arcmesh alias");
+        }
+        if (!names.insert(source_id.empty() ? name : source_id).second || !input.read(material_index) ||
             !input.read(lod_count) || lod_count == 0 || lod_count > max_lods)
             return core::result<decoded_conventional_mesh, std::string>::failure("Invalid .arcmesh mesh record");
 
-        const bool wanted = subresource.empty() || name == subresource;
+        const bool wanted = subresource.empty() || (!source_id.empty() && source_id == subresource) ||
+                            name == subresource ||
+                            std::find(aliases.begin(), aliases.end(), subresource) != aliases.end();
+        if (wanted && found)
+            return core::result<decoded_conventional_mesh, std::string>::failure("Ambiguous .arcmesh subresource name");
         for (std::uint32_t lod = 0; lod < lod_count; ++lod)
         {
             float ratio{}, geometric_error{};
@@ -130,6 +150,8 @@ core::result<decoded_conventional_mesh, std::string> decode_conventional_mesh_ar
             {
                 auto& mesh = selected.mesh;
                 mesh.name = name;
+                mesh.source_id = source_id;
+                mesh.aliases = aliases;
                 mesh.material_index = static_cast<std::size_t>(material_index);
                 if (static_cast<std::uint64_t>(mesh.material_index) != material_index)
                     return core::result<decoded_conventional_mesh, std::string>::failure(

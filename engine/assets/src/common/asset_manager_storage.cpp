@@ -457,7 +457,7 @@ std::vector<std::unique_ptr<asset_importer>> default_importers()
     result.push_back(std::make_unique<source_blob_importer>(importer_ids::gltf, asset_types::imported_scene, "glTF",
                                                             std::vector<std::string>{".glb", ".gltf"}));
     result.push_back(std::make_unique<source_blob_importer>(importer_ids::fbx, asset_types::imported_scene, "FBX",
-                                                            std::vector<std::string>{".fbx"}));
+                                                            std::vector<std::string>{".fbx"}, 2));
     result.push_back(std::make_unique<source_blob_importer>(importer_ids::obj, asset_types::imported_scene,
                                                             "Wavefront OBJ", std::vector<std::string>{".obj"}));
     result.push_back(std::make_unique<source_blob_importer>(importer_ids::binary, asset_types::binary_blob,
