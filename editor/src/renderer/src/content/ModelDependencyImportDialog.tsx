@@ -1,5 +1,5 @@
 import { FileBox, FileImage, FileText } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import type { ExternalModelImportPlan } from '../../../preload/externalModelImport';
 import { UiButton, UiDialog } from '../ui';
@@ -27,11 +27,16 @@ export function ModelDependencyImportDialog({ plan, destination, onCancel, onImp
     () => plan.dependencies.filter((dependency) => dependency.exists).map((dependency) => dependency.path),
     [plan],
   );
-  const [selected, setSelected] = useState<Set<string>>(() => new Set(availablePaths));
-
-  useEffect(() => {
-    setSelected(new Set(availablePaths));
-  }, [availablePaths, plan.sourcePath]);
+  const [selection, setSelection] = useState(() => ({ plan, paths: new Set(availablePaths) }));
+  // Initialize the new plan before its controls are committed. A passive
+  // mount effect can otherwise overwrite an immediate Clear/checkbox action.
+  if (selection.plan !== plan) setSelection({ plan, paths: new Set(availablePaths) });
+  const selected = selection.paths;
+  const setSelected = (update: Set<string> | ((current: Set<string>) => Set<string>)) =>
+    setSelection((current) => ({
+      plan: current.plan,
+      paths: typeof update === 'function' ? update(current.paths) : update,
+    }));
 
   const toggle = (path: string) =>
     setSelected((current) => {
