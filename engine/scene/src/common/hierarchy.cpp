@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <unordered_set>
+#include <utility>
 
 namespace arc::scene
 {
@@ -32,21 +33,52 @@ void update_subtree(ecs::world& scene, entity value, const math::matrix4f* paren
                     std::unordered_set<entity, ecs::entity_hash>& visited) noexcept
 {
     if (!scene.alive(value) || !visited.insert(value).second) return;
-    auto* transform = scene.try_get<transform_component>(value);
+    const auto& read = std::as_const(scene);
+    const auto* transform = read.try_get<transform_component>(value);
     if (transform)
     {
         const auto local = local_matrix(*transform);
-        transform->world = parent_world ? math::matmul(*parent_world, local) : local;
-        transform->dirty = false;
-        if (auto* bounds = scene.try_get<bounds_component>(value)) bounds->dirty = true;
+        const auto world_transform = parent_world ? math::matmul(*parent_world, local) : local;
+        // Direct component field edits remain supported. Compare derived values
+        // rather than requiring every existing authoring caller to mark dirty.
+        if (transform->dirty ||
+            !std::equal(world_transform.data(), world_transform.data() + 16, transform->world.data()))
+        {
+            auto& changed = scene.get<transform_component>(value);
+            changed.world = world_transform;
+            changed.dirty = false;
+        }
+        if (const auto* bounds = read.try_get<bounds_component>(value))
+        {
+            geometric::box3f world_bounds;
+            for (unsigned corner = 0; corner < 8; ++corner)
+            {
+                const math::vector3f point{(corner & 1u) ? bounds->local_bounds.max[0] : bounds->local_bounds.min[0],
+                                           (corner & 2u) ? bounds->local_bounds.max[1] : bounds->local_bounds.min[1],
+                                           (corner & 4u) ? bounds->local_bounds.max[2] : bounds->local_bounds.min[2]};
+                const geometric::point3f transformed{math::transform_point(world_transform, point)};
+                world_bounds = corner == 0 ? geometric::box3f{transformed, transformed}
+                                           : geometric::expand(world_bounds, transformed);
+            }
+            bool changed = bounds->dirty;
+            for (unsigned axis = 0; axis < 3; ++axis)
+                changed |= world_bounds.min[axis] != bounds->world_bounds.min[axis] ||
+                           world_bounds.max[axis] != bounds->world_bounds.max[axis];
+            if (changed)
+            {
+                auto& updated = scene.get<bounds_component>(value);
+                updated.world_bounds = world_bounds;
+                updated.dirty = false;
+            }
+        }
         parent_world = &transform->world;
     }
-    const auto* hierarchy = scene.try_get<hierarchy_component>(value);
+    const auto* hierarchy = read.try_get<hierarchy_component>(value);
     entity child = hierarchy ? hierarchy->first_child : entity{};
     std::unordered_set<entity, ecs::entity_hash> visited_siblings;
     while (scene.alive(child) && visited_siblings.insert(child).second)
     {
-        const auto* child_links = scene.try_get<hierarchy_component>(child);
+        const auto* child_links = read.try_get<hierarchy_component>(child);
         const entity next = child_links ? child_links->next_sibling : entity{};
         update_subtree(scene, child, parent_world, visited);
         child = next;

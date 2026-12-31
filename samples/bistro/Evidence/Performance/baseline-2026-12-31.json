@@ -1,0 +1,253 @@
+{
+  "formatVersion": 1,
+  "status": "measured baseline; 60 Hz target not met",
+  "sourceCommit": "c6829b4c",
+  "configuration": "Shipping",
+  "validation": false,
+  "capture": false,
+  "routeSeconds": 48,
+  "runSeconds": 60,
+  "warmupSeconds": 10,
+  "runs": {
+    "1080p": {
+      "backendPresentIncludingWaits": {
+        "averageFps": 41.26440274402838,
+        "maximumMs": 67.5499,
+        "meanMs": 24.233962774239256,
+        "medianMs": 22.9584,
+        "onePercentLowFps": 16.950725033361856,
+        "p95Ms": 30.4784,
+        "p99Ms": 50.3464,
+        "samples": 1413
+      },
+      "bookmark": "route",
+      "completed": true,
+      "configuration": "Shipping",
+      "cpuAdvance": {
+        "averageFps": 3375.181926605438,
+        "maximumMs": 13.1781,
+        "meanMs": 0.2962803255484785,
+        "medianMs": 0.2545,
+        "onePercentLowFps": 533.6464058914563,
+        "p95Ms": 0.4816,
+        "p99Ms": 0.8701,
+        "samples": 1413
+      },
+      "cpuExtraction": {
+        "averageFps": 99.10727491375377,
+        "maximumMs": 159.4665,
+        "meanMs": 10.090076645435273,
+        "medianMs": 9.1282,
+        "onePercentLowFps": 19.843836940810597,
+        "p95Ms": 13.5236,
+        "p99Ms": 23.9044,
+        "samples": 1413
+      },
+      "cpuPresentIncludingWaits": {
+        "averageFps": 23.78114860271743,
+        "maximumMs": 191.992,
+        "meanMs": 42.050113588110364,
+        "medianMs": 39.7146,
+        "onePercentLowFps": 9.110352792338315,
+        "p95Ms": 53.0349,
+        "p99Ms": 86.5017,
+        "samples": 1413
+      },
+      "cpuSubmission": {
+        "averageFps": 129.4329360783401,
+        "maximumMs": 43.0473,
+        "meanMs": 7.726008775654627,
+        "medianMs": 7.231,
+        "onePercentLowFps": 39.91635660527886,
+        "p95Ms": 10.252,
+        "p99Ms": 14.1007,
+        "samples": 1413
+      },
+      "driver": "NVIDIA",
+      "driverVersion": 2559967232,
+      "durationSeconds": 60.0,
+      "failure": "",
+      "firstPresentationMs": 2116.0205,
+      "format": "arc.benchmark",
+      "formatVersion": 1,
+      "frame": {
+        "averageFps": 23.527734450077403,
+        "maximumMs": 192.3898,
+        "meanMs": 42.503029865534295,
+        "medianMs": 40.1451,
+        "onePercentLowFps": 8.922748803860909,
+        "p95Ms": 54.1094,
+        "p99Ms": 92.16,
+        "samples": 1413
+      },
+      "gpu": "NVIDIA GeForce RTX 5070 Ti",
+      "gpuPassSum": {
+        "averageFps": 194.0745348709433,
+        "maximumMs": 7.130752000000002,
+        "meanMs": 5.152659521585278,
+        "medianMs": 5.154784,
+        "onePercentLowFps": 159.5675150155159,
+        "p95Ms": 5.962112000000001,
+        "p99Ms": 6.106784000000001,
+        "samples": 1413
+      },
+      "gpuTimestampSupport": true,
+      "hardwareThreads": 8,
+      "height": 1080,
+      "limitations": [
+        "GPU pass sums are not critical-path GPU duration; originating frame IDs are retained.",
+        "CPU present time includes renderer work and waits; separate presentation wait timing is unavailable.",
+        "Process memory is sampled every 60 presentations. Triangle counts and pipeline preparation time are not exposed by this host.",
+        "Scene draw counts are extraction submissions, excluding additional shadow/depth pass commands. Texture bytes cover managed streaming only, not total GPU allocation.",
+        "Frame intervals include loop and instrumentation overhead; capture-mode timings are diagnostic only."
+      ],
+      "mode": "timing",
+      "nativeResolution": true,
+      "peakSampledPrivateBytes": 8033316864,
+      "peakWorkingSetBytes": 5645144064,
+      "presentationWaitMs": null,
+      "projectGuid": "2a2e1d64-0256-4810-9c36-c33cf406871a",
+      "startupAndHydrationMs": 6883.9557,
+      "triangles": null,
+      "validationEnabled": false,
+      "validationErrors": 0,
+      "warmupSeconds": 10.0,
+      "width": 1920
+    },
+    "1440p": {
+      "backendPresentIncludingWaits": {
+        "averageFps": 41.99191266913264,
+        "maximumMs": 79.9226,
+        "meanMs": 23.814109347181002,
+        "medianMs": 22.4772,
+        "onePercentLowFps": 16.507981727079198,
+        "p95Ms": 30.011,
+        "p99Ms": 46.6273,
+        "samples": 1348
+      },
+      "bookmark": "route",
+      "completed": true,
+      "configuration": "Shipping",
+      "cpuAdvance": {
+        "averageFps": 3290.5472682965315,
+        "maximumMs": 18.8347,
+        "meanMs": 0.30390081602373864,
+        "medianMs": 0.2523,
+        "onePercentLowFps": 343.01198826898997,
+        "p95Ms": 0.4655,
+        "p99Ms": 0.7459,
+        "samples": 1348
+      },
+      "cpuExtraction": {
+        "averageFps": 101.11882883152273,
+        "maximumMs": 101.2149,
+        "meanMs": 9.88935504451037,
+        "medianMs": 8.9768,
+        "onePercentLowFps": 21.817653660955536,
+        "p95Ms": 12.6275,
+        "p99Ms": 24.0734,
+        "samples": 1348
+      },
+      "cpuPresentIncludingWaits": {
+        "averageFps": 22.66781023639297,
+        "maximumMs": 131.2666,
+        "meanMs": 44.115421364985174,
+        "medianMs": 41.9999,
+        "onePercentLowFps": 9.767515684711572,
+        "p95Ms": 55.0202,
+        "p99Ms": 89.2225,
+        "samples": 1348
+      },
+      "cpuSubmission": {
+        "averageFps": 96.04395518583348,
+        "maximumMs": 36.1682,
+        "meanMs": 10.411899406528192,
+        "medianMs": 10.0791,
+        "onePercentLowFps": 45.82504391021172,
+        "p95Ms": 13.5736,
+        "p99Ms": 16.7174,
+        "samples": 1348
+      },
+      "driver": "NVIDIA",
+      "driverVersion": 2559967232,
+      "durationSeconds": 60.0,
+      "failure": "",
+      "firstPresentationMs": 2538.4113,
+      "format": "arc.benchmark",
+      "formatVersion": 1,
+      "frame": {
+        "averageFps": 22.44219039094598,
+        "maximumMs": 131.8739,
+        "meanMs": 44.558930415430275,
+        "medianMs": 42.4087,
+        "onePercentLowFps": 9.564558446693846,
+        "p95Ms": 55.6531,
+        "p99Ms": 89.5645,
+        "samples": 1348
+      },
+      "gpu": "NVIDIA GeForce RTX 5070 Ti",
+      "gpuPassSum": {
+        "averageFps": 158.90881681945973,
+        "maximumMs": 9.654944,
+        "meanMs": 6.292917032640958,
+        "medianMs": 6.326720000000001,
+        "onePercentLowFps": 134.15085117565206,
+        "p95Ms": 7.06864,
+        "p99Ms": 7.178112,
+        "samples": 1348
+      },
+      "gpuTimestampSupport": true,
+      "hardwareThreads": 8,
+      "height": 1440,
+      "limitations": [
+        "GPU pass sums are not critical-path GPU duration; originating frame IDs are retained.",
+        "CPU present time includes renderer work and waits; separate presentation wait timing is unavailable.",
+        "Process memory is sampled every 60 presentations. Triangle counts and pipeline preparation time are not exposed by this host.",
+        "Scene draw counts are extraction submissions, excluding additional shadow/depth pass commands. Texture bytes cover managed streaming only, not total GPU allocation.",
+        "Frame intervals include loop and instrumentation overhead; capture-mode timings are diagnostic only."
+      ],
+      "mode": "timing",
+      "nativeResolution": true,
+      "peakSampledPrivateBytes": 8371113984,
+      "peakWorkingSetBytes": 5248237568,
+      "presentationWaitMs": null,
+      "projectGuid": "2a2e1d64-0256-4810-9c36-c33cf406871a",
+      "startupAndHydrationMs": 8130.4058,
+      "triangles": null,
+      "validationEnabled": false,
+      "validationErrors": 0,
+      "warmupSeconds": 10.0,
+      "width": 2560
+    }
+  },
+  "hardware": {
+    "os": "Windows-10-10.0.19045-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 94 Stepping 3, GenuineIntel",
+    "logicalProcessors": 8,
+    "windows": {
+      "gpu": [
+        {
+          "Name": "NVIDIA GeForce RTX 5070 Ti",
+          "DriverVersion": "32.0.16.1088"
+        }
+      ],
+      "cpu": [
+        {
+          "Name": "Intel(R) Core(TM) i7-6700K CPU @ 4.00GHz",
+          "NumberOfCores": 4,
+          "NumberOfLogicalProcessors": 8
+        }
+      ],
+      "os": {
+        "Caption": "Microsoft Windows 10 Home",
+        "Version": "10.0.19045",
+        "BuildNumber": "19045"
+      },
+      "system": {
+        "TotalPhysicalMemory": 17117343744
+      }
+    }
+  },
+  "distributionSha256": "c3950cc5f9a726bacb2fe05bb387f8ff8e3303bf3c2f14eb050a4348edca8596"
+}
