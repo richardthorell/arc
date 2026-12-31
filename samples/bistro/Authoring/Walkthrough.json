@@ -1,7 +1,12 @@
 {
   "formatVersion": 1,
-  "status": "initial route; collision and visual review pending",
+  "status": "headless collision route verified; gameplay and visual acceptance pending",
   "waypoints": [
+    [
+      -12,
+      0.29,
+      -2
+    ],
     [
       -6,
       0.37,
@@ -46,6 +51,11 @@
       -6,
       0.37,
       0
+    ],
+    [
+      -12,
+      0.29,
+      -2
     ],
     [
       -12,

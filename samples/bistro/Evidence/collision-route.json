@@ -1,0 +1,1225 @@
+{
+  "formatVersion": 1,
+  "kind": "headless-authored-collision-route",
+  "loops": 3,
+  "sourceSha256": {
+    "Content/Collision/exterior.arccollision": "4bf629b38b618764655a010cd1c9044e485b13b4516a1b24bbd4ca306e33f594",
+    "Content/Collision/interior.arccollision": "46f964a13abc13f9853608b0ed984967ea75fe8b355bee6264d2e03c94f69517",
+    "Config/Player.json": "a56bfd782daa17a2fd7cb0679f44c92d4dc088b1f94a48648db1ba266cf0ca12",
+    "Authoring/Walkthrough.json": "bf94e7925ef223b08ea246898c17f42186b12477d98adf328ada2d933b7219ff"
+  },
+  "runs": [
+    {
+      "fps": 30,
+      "exitCode": 0,
+      "complete": true,
+      "waypoints": [
+        {
+          "waypoint": 0,
+          "reached": true,
+          "frames": 79,
+          "position": [
+            -12.0005,
+            0.314289,
+            -1.89441
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 1,
+          "reached": true,
+          "frames": 65,
+          "position": [
+            -6.13203,
+            0.370583,
+            -0.0593739
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 2,
+          "reached": true,
+          "frames": 40,
+          "position": [
+            -2.60112,
+            0.625258,
+            -1.45686
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 3,
+          "reached": true,
+          "frames": 35,
+          "position": [
+            0.85695,
+            0.633958,
+            -1.97837
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 4,
+          "reached": true,
+          "frames": 31,
+          "position": [
+            1.95379,
+            0.633958,
+            -4.87785
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 5,
+          "reached": true,
+          "frames": 36,
+          "position": [
+            3.92714,
+            0.633958,
+            -7.88882
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 6,
+          "reached": true,
+          "frames": 34,
+          "position": [
+            2.04031,
+            0.633958,
+            -5.06043
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 7,
+          "reached": true,
+          "frames": 31,
+          "position": [
+            1.04262,
+            0.633958,
+            -2.12537
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 8,
+          "reached": true,
+          "frames": 35,
+          "position": [
+            -2.40245,
+            0.626205,
+            -1.51724
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 9,
+          "reached": true,
+          "frames": 38,
+          "position": [
+            -5.90388,
+            0.370583,
+            -0.0405381
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 10,
+          "reached": true,
+          "frames": 64,
+          "position": [
+            -11.8792,
+            0.317728,
+            -1.96682
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 11,
+          "reached": true,
+          "frames": 79,
+          "position": [
+            -11.9993,
+            0.287904,
+            5.9318
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 12,
+          "reached": true,
+          "frames": 78,
+          "position": [
+            -12.0005,
+            0.313731,
+            -1.86477
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 13,
+          "reached": true,
+          "frames": 65,
+          "position": [
+            -6.13471,
+            0.370583,
+            -0.0605718
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 14,
+          "reached": true,
+          "frames": 40,
+          "position": [
+            -2.61085,
+            0.625209,
+            -1.45266
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 15,
+          "reached": true,
+          "frames": 36,
+          "position": [
+            0.945579,
+            0.633958,
+            -1.99173
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 16,
+          "reached": true,
+          "frames": 31,
+          "position": [
+            1.97099,
+            0.633958,
+            -4.91723
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 17,
+          "reached": true,
+          "frames": 36,
+          "position": [
+            3.95019,
+            0.633958,
+            -7.92432
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 18,
+          "reached": true,
+          "frames": 34,
+          "position": [
+            2.06377,
+            0.633958,
+            -5.09563
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 19,
+          "reached": true,
+          "frames": 32,
+          "position": [
+            1.02382,
+            0.633958,
+            -2.06933
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 20,
+          "reached": true,
+          "frames": 35,
+          "position": [
+            -2.4301,
+            0.626078,
+            -1.5113
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 21,
+          "reached": true,
+          "frames": 38,
+          "position": [
+            -5.92949,
+            0.370583,
+            -0.0298479
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 22,
+          "reached": true,
+          "frames": 64,
+          "position": [
+            -11.891,
+            0.317587,
+            -1.97007
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 23,
+          "reached": true,
+          "frames": 79,
+          "position": [
+            -11.9994,
+            0.287953,
+            5.9287
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 24,
+          "reached": true,
+          "frames": 78,
+          "position": [
+            -12.0005,
+            0.313789,
+            -1.86788
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 25,
+          "reached": true,
+          "frames": 65,
+          "position": [
+            -6.13306,
+            0.370583,
+            -0.0598342
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 26,
+          "reached": true,
+          "frames": 40,
+          "position": [
+            -2.60464,
+            0.62524,
+            -1.45534
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 27,
+          "reached": true,
+          "frames": 35,
+          "position": [
+            0.853248,
+            0.633958,
+            -1.97777
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 28,
+          "reached": true,
+          "frames": 31,
+          "position": [
+            1.953,
+            0.633958,
+            -4.87614
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 29,
+          "reached": true,
+          "frames": 36,
+          "position": [
+            3.92612,
+            0.633958,
+            -7.88725
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 30,
+          "reached": true,
+          "frames": 34,
+          "position": [
+            2.03926,
+            0.633958,
+            -5.05885
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 31,
+          "reached": true,
+          "frames": 31,
+          "position": [
+            1.04201,
+            0.633958,
+            -2.12364
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 32,
+          "reached": true,
+          "frames": 35,
+          "position": [
+            -2.40333,
+            0.626201,
+            -1.51704
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 33,
+          "reached": true,
+          "frames": 38,
+          "position": [
+            -5.9047,
+            0.370583,
+            -0.0401983
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 34,
+          "reached": true,
+          "frames": 64,
+          "position": [
+            -11.884,
+            0.317674,
+            -1.96831
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 35,
+          "reached": true,
+          "frames": 79,
+          "position": [
+            -11.9994,
+            0.287927,
+            5.93037
+          ],
+          "grounded": true
+        }
+      ],
+      "error": ""
+    },
+    {
+      "fps": 60,
+      "exitCode": 0,
+      "complete": true,
+      "waypoints": [
+        {
+          "waypoint": 0,
+          "reached": true,
+          "frames": 158,
+          "position": [
+            -12.0005,
+            0.314289,
+            -1.89441
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 1,
+          "reached": true,
+          "frames": 130,
+          "position": [
+            -6.12621,
+            0.370583,
+            -0.0567598
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 2,
+          "reached": true,
+          "frames": 79,
+          "position": [
+            -2.62787,
+            0.625124,
+            -1.44575
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 3,
+          "reached": true,
+          "frames": 71,
+          "position": [
+            0.878654,
+            0.633958,
+            -1.98142
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 4,
+          "reached": true,
+          "frames": 62,
+          "position": [
+            1.95816,
+            0.633958,
+            -4.88738
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 5,
+          "reached": true,
+          "frames": 72,
+          "position": [
+            3.93278,
+            0.633958,
+            -7.89753
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 6,
+          "reached": true,
+          "frames": 67,
+          "position": [
+            2.0738,
+            0.633958,
+            -5.11064
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 7,
+          "reached": true,
+          "frames": 63,
+          "position": [
+            1.04593,
+            0.633958,
+            -2.13306
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 8,
+          "reached": true,
+          "frames": 70,
+          "position": [
+            -2.39792,
+            0.626226,
+            -1.51825
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 9,
+          "reached": true,
+          "frames": 76,
+          "position": [
+            -5.89965,
+            0.370583,
+            -0.0422941
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 10,
+          "reached": true,
+          "frames": 128,
+          "position": [
+            -11.8766,
+            0.317759,
+            -1.96613
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 11,
+          "reached": true,
+          "frames": 157,
+          "position": [
+            -11.9987,
+            0.288739,
+            5.88242
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 12,
+          "reached": true,
+          "frames": 155,
+          "position": [
+            -12.0005,
+            0.313721,
+            -1.86421
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 13,
+          "reached": true,
+          "frames": 131,
+          "position": [
+            -6.09156,
+            0.370583,
+            -0.041164
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 14,
+          "reached": true,
+          "frames": 79,
+          "position": [
+            -2.59809,
+            0.625273,
+            -1.45844
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 15,
+          "reached": true,
+          "frames": 70,
+          "position": [
+            0.860099,
+            0.633958,
+            -1.97889
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 16,
+          "reached": true,
+          "frames": 62,
+          "position": [
+            1.95446,
+            0.633958,
+            -4.8793
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 17,
+          "reached": true,
+          "frames": 72,
+          "position": [
+            3.92799,
+            0.633958,
+            -7.89014
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 18,
+          "reached": true,
+          "frames": 67,
+          "position": [
+            2.06891,
+            0.633958,
+            -5.10331
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 19,
+          "reached": true,
+          "frames": 63,
+          "position": [
+            1.04307,
+            0.633958,
+            -2.12503
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 20,
+          "reached": true,
+          "frames": 69,
+          "position": [
+            -2.35282,
+            0.626429,
+            -1.526
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 21,
+          "reached": true,
+          "frames": 77,
+          "position": [
+            -5.90456,
+            0.370583,
+            -0.0399329
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 22,
+          "reached": true,
+          "frames": 128,
+          "position": [
+            -11.879,
+            0.31773,
+            -1.96679
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 23,
+          "reached": true,
+          "frames": 157,
+          "position": [
+            -11.9987,
+            0.288748,
+            5.8818
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 24,
+          "reached": true,
+          "frames": 155,
+          "position": [
+            -12.0005,
+            0.313733,
+            -1.86484
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 25,
+          "reached": true,
+          "frames": 131,
+          "position": [
+            -6.09123,
+            0.370583,
+            -0.041014
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 26,
+          "reached": true,
+          "frames": 80,
+          "position": [
+            -2.62402,
+            0.625141,
+            -1.44604
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 27,
+          "reached": true,
+          "frames": 71,
+          "position": [
+            0.882111,
+            0.633958,
+            -1.98193
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 28,
+          "reached": true,
+          "frames": 62,
+          "position": [
+            1.95886,
+            0.633958,
+            -4.88892
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 29,
+          "reached": true,
+          "frames": 72,
+          "position": [
+            3.93368,
+            0.633958,
+            -7.89892
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 30,
+          "reached": true,
+          "frames": 67,
+          "position": [
+            2.07472,
+            0.633958,
+            -5.11202
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 31,
+          "reached": true,
+          "frames": 63,
+          "position": [
+            1.04648,
+            0.633958,
+            -2.13458
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 32,
+          "reached": true,
+          "frames": 70,
+          "position": [
+            -2.39714,
+            0.62623,
+            -1.51843
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 33,
+          "reached": true,
+          "frames": 76,
+          "position": [
+            -5.89893,
+            0.370583,
+            -0.0425949
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 34,
+          "reached": true,
+          "frames": 128,
+          "position": [
+            -11.8762,
+            0.317764,
+            -1.96602
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 35,
+          "reached": true,
+          "frames": 157,
+          "position": [
+            -11.9987,
+            0.288737,
+            5.88253
+          ],
+          "grounded": true
+        }
+      ],
+      "error": ""
+    },
+    {
+      "fps": 120,
+      "exitCode": 0,
+      "complete": true,
+      "waypoints": [
+        {
+          "waypoint": 0,
+          "reached": true,
+          "frames": 316,
+          "position": [
+            -12.0005,
+            0.314289,
+            -1.89441
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 1,
+          "reached": true,
+          "frames": 260,
+          "position": [
+            -6.12621,
+            0.370583,
+            -0.0567598
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 2,
+          "reached": true,
+          "frames": 158,
+          "position": [
+            -2.62787,
+            0.625124,
+            -1.44575
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 3,
+          "reached": true,
+          "frames": 142,
+          "position": [
+            0.878654,
+            0.633958,
+            -1.98142
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 4,
+          "reached": true,
+          "frames": 124,
+          "position": [
+            1.95816,
+            0.633958,
+            -4.88738
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 5,
+          "reached": true,
+          "frames": 144,
+          "position": [
+            3.93278,
+            0.633958,
+            -7.89753
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 6,
+          "reached": true,
+          "frames": 134,
+          "position": [
+            2.0738,
+            0.633958,
+            -5.11064
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 7,
+          "reached": true,
+          "frames": 126,
+          "position": [
+            1.04593,
+            0.633958,
+            -2.13306
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 8,
+          "reached": true,
+          "frames": 140,
+          "position": [
+            -2.39792,
+            0.626226,
+            -1.51825
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 9,
+          "reached": true,
+          "frames": 152,
+          "position": [
+            -5.89965,
+            0.370583,
+            -0.0422941
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 10,
+          "reached": true,
+          "frames": 256,
+          "position": [
+            -11.8766,
+            0.317759,
+            -1.96613
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 11,
+          "reached": true,
+          "frames": 314,
+          "position": [
+            -11.9987,
+            0.288739,
+            5.88242
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 12,
+          "reached": true,
+          "frames": 310,
+          "position": [
+            -12.0005,
+            0.313721,
+            -1.86421
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 13,
+          "reached": true,
+          "frames": 262,
+          "position": [
+            -6.09156,
+            0.370583,
+            -0.041164
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 14,
+          "reached": true,
+          "frames": 158,
+          "position": [
+            -2.59809,
+            0.625273,
+            -1.45844
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 15,
+          "reached": true,
+          "frames": 140,
+          "position": [
+            0.860099,
+            0.633958,
+            -1.97889
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 16,
+          "reached": true,
+          "frames": 124,
+          "position": [
+            1.95446,
+            0.633958,
+            -4.8793
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 17,
+          "reached": true,
+          "frames": 144,
+          "position": [
+            3.92799,
+            0.633958,
+            -7.89014
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 18,
+          "reached": true,
+          "frames": 134,
+          "position": [
+            2.06891,
+            0.633958,
+            -5.10331
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 19,
+          "reached": true,
+          "frames": 126,
+          "position": [
+            1.04307,
+            0.633958,
+            -2.12503
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 20,
+          "reached": true,
+          "frames": 138,
+          "position": [
+            -2.35282,
+            0.626429,
+            -1.526
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 21,
+          "reached": true,
+          "frames": 154,
+          "position": [
+            -5.90456,
+            0.370583,
+            -0.0399329
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 22,
+          "reached": true,
+          "frames": 256,
+          "position": [
+            -11.879,
+            0.31773,
+            -1.96679
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 23,
+          "reached": true,
+          "frames": 314,
+          "position": [
+            -11.9987,
+            0.288748,
+            5.8818
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 24,
+          "reached": true,
+          "frames": 310,
+          "position": [
+            -12.0005,
+            0.313733,
+            -1.86484
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 25,
+          "reached": true,
+          "frames": 262,
+          "position": [
+            -6.09123,
+            0.370583,
+            -0.041014
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 26,
+          "reached": true,
+          "frames": 160,
+          "position": [
+            -2.62402,
+            0.625141,
+            -1.44604
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 27,
+          "reached": true,
+          "frames": 142,
+          "position": [
+            0.882111,
+            0.633958,
+            -1.98193
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 28,
+          "reached": true,
+          "frames": 124,
+          "position": [
+            1.95886,
+            0.633958,
+            -4.88892
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 29,
+          "reached": true,
+          "frames": 144,
+          "position": [
+            3.93368,
+            0.633958,
+            -7.89892
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 30,
+          "reached": true,
+          "frames": 134,
+          "position": [
+            2.07472,
+            0.633958,
+            -5.11202
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 31,
+          "reached": true,
+          "frames": 126,
+          "position": [
+            1.04648,
+            0.633958,
+            -2.13458
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 32,
+          "reached": true,
+          "frames": 140,
+          "position": [
+            -2.39714,
+            0.62623,
+            -1.51843
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 33,
+          "reached": true,
+          "frames": 152,
+          "position": [
+            -5.89893,
+            0.370583,
+            -0.0425949
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 34,
+          "reached": true,
+          "frames": 256,
+          "position": [
+            -11.8762,
+            0.317764,
+            -1.96602
+          ],
+          "grounded": true
+        },
+        {
+          "waypoint": 35,
+          "reached": true,
+          "frames": 314,
+          "position": [
+            -11.9987,
+            0.288737,
+            5.88253
+          ],
+          "grounded": true
+        }
+      ],
+      "error": ""
+    }
+  ]
+}

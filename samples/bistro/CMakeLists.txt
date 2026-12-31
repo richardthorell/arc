@@ -71,7 +71,11 @@ if(WIN32)
       PROJECT_GUID "2a2e1d64-0256-4810-9c36-c33cf406871a" ENGINE_VERSION "0.1.0"
       PROFILE "${ARC_WORKFLOW_PROFILE}" RENDERER vulkan ROLE client
       LIBRARIES ARC::RenderVulkan
-      NOTICES "${CMAKE_CURRENT_SOURCE_DIR}/Content/Fonts/OFL.txt")
+      NOTICES "${CMAKE_CURRENT_SOURCE_DIR}/Content/Fonts/OFL.txt"
+        "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/ATTRIBUTION.md"
+        "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/ORCA/LICENSE.txt"
+        "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/ORCA/README.txt"
+        "${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/ORCA/CHANGELOG.txt")
   endif()
   add_custom_command(TARGET BistroGame POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different

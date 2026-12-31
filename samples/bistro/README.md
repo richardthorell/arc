@@ -9,7 +9,7 @@ acceptance evidence are tracked in [#1275](https://github.com/richardthorell/arc
 Install Git LFS before checkout, then run from the repository root:
 
 ```powershell
-git lfs pull --include="samples/bistro/Content/Source/**"
+git lfs pull --include="samples/bistro/Content/**"
 py -3 samples/bistro/tools/assets.py
 ```
 
@@ -134,7 +134,7 @@ limit. Triangle bounds outside the authored traversal region are excluded;
 crossing wall/floor faces remain intact. This is a collision proxy, not the
 render mesh.
 
-`Config/Player.json` controls capsule dimensions, speed, eye height, slope and
+`Config/Player.json` controls capsule dimensions, speed, acceleration, braking, eye height, slope and
 step limits, spawn and recovery. `Config/Input.json` contains the ARC action
 bindings. Rebuild the project after editing either file; the gameplay module
 embeds the settings and the OFL-licensed font so a relocated package does not
@@ -149,6 +149,27 @@ the validated spawn. Focus loss clears held input. Returning from free flight
 requires a non-overlapping capsule position and otherwise returns to the last
 walking position. These controls and collision still require the full traversal
 acceptance run; HUD frame statistics are not benchmark results.
+
+The authored proxies contain 157,541 exterior and 36,238 interior triangles
+(about 4.7% of the visible render geometry). Repeated generation produces
+byte-identical collision, metadata and scene files. The headless route completes
+three street/interior/return loops at each of 30, 60 and 120 Hz with every
+waypoint grounded. See [collision evidence](Evidence/collision-route.json).
+This validates the collision geometry and Jolt character, not the project input,
+camera, rendering or long-duration stability.
+
+Build the optional `BistroCollisionCheck` project target and repeat the check:
+
+```powershell
+py -3 samples/bistro/tools/check_collision.py --executable path/to/BistroCollisionCheck.exe --output samples/bistro/Saved/Collision/review.json
+```
+
+`Authoring/Walkthrough.json` stores the route, including the approach around
+the exterior scooter. The checker records source checksums and refuses to
+overwrite an existing report. Rebuild games and editor modules against this
+branch's SDK: decoded runtime meshes, shader arrays and textures now use shared
+immutable ownership, and the application configuration adds relative-pointer
+capture. Mixing old native objects or SDK libraries is unsupported.
 
 ## Materials, lighting and capture
 
