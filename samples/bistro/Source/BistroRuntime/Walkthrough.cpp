@@ -4,6 +4,7 @@
 #include <arc/input/input.h>
 #include <arc/project/input_config.h>
 #include <arc/project/runtime_physics_service.h>
+#include <arc/project/runtime_benchmark_service.h>
 #include <arc/scene/hierarchy.h>
 #include <arc/scene/ui_canvas.h>
 
@@ -17,6 +18,7 @@
 
 namespace Bistro
 {
+bool present_benchmark(arc::ecs::system_context& context);
 namespace
 {
 using namespace arc;
@@ -186,6 +188,10 @@ bool reset(walker& state, project::runtime_physics_service& service, framework::
 void step_walkthrough(arc::ecs::system_context& context)
 {
     using namespace arc;
+    if (const auto* benchmark =
+            context.service<project::runtime_benchmark_service>(project::runtime_benchmark_service_id);
+        benchmark && !benchmark->completed)
+        return;
     auto& service = physics(context);
     auto& world = context.owner();
     // Only the sample's authored player participates; other engine characters
@@ -276,6 +282,7 @@ void step_walkthrough(arc::ecs::system_context& context)
 void present_walkthrough(arc::ecs::system_context& context)
 {
     using namespace arc;
+    if (present_benchmark(context)) return;
     auto& service = physics(context);
     auto& world = context.owner();
     for (auto entity : world.view<walker_component>().entities())

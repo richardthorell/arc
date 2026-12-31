@@ -11,6 +11,7 @@
 #include <arc/framework/capabilities.h>
 #include <arc/io/virtual_file_system.h>
 #include <arc/project/distribution_manifest.h>
+#include <arc/project/runtime_benchmark.h>
 
 #include <filesystem>
 #include <string>
@@ -52,6 +53,7 @@ struct runtime_launch_host
     std::filesystem::path writable_storage_root; ///< Absolute OS-provided user-data root; not a source/cache path.
     framework::platform_capabilities capabilities;
     std::string device_profile; ///< Optional device/profile selector; empty delegates selection to runtime.
+    std::optional<runtime_benchmark_options> benchmark; ///< Explicit host diagnostics; absent for ordinary gameplay.
 };
 
 /**

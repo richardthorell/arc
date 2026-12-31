@@ -97,7 +97,7 @@ private:
 
     packaged_runtime_application(runtime_launch_role role, framework::application_config config,
                                  packaged_game_registrations registrations, std::vector<packaged_scene_payload> scenes,
-                                 runtime_catalog_session& catalog);
+                                 runtime_catalog_session& catalog, std::optional<runtime_benchmark_options> benchmark);
 
     runtime_launch_role role_{runtime_launch_role::client};
     framework::application_config config_;
@@ -105,6 +105,7 @@ private:
     std::vector<packaged_scene_payload> scenes_;
     runtime_catalog_session* catalog_{};
     runtime_physics_service* physics_{};
+    std::optional<runtime_benchmark_options> benchmark_;
 };
 
 using packaged_application_result = core::result<std::unique_ptr<packaged_runtime_application>, project_error>;

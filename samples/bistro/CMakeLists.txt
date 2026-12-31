@@ -18,6 +18,11 @@ find_package(ARC 0.1.0 EXACT CONFIG REQUIRED COMPONENTS ${arc_components})
 unset(arc_components)
 
 set(bistro_generated "${CMAKE_CURRENT_BINARY_DIR}/generated/bistro")
+add_custom_command(OUTPUT "${bistro_generated}/BistroBenchmarkData.h"
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_benchmark_data.py"
+    --project "${CMAKE_CURRENT_SOURCE_DIR}" --output "${bistro_generated}/BistroBenchmarkData.h"
+  DEPENDS tools/embed_benchmark_data.py Authoring/Bookmarks.json Authoring/BenchmarkRoute.json
+  VERBATIM)
 add_custom_command(
   OUTPUT "${bistro_generated}/BistroData.h" "${bistro_generated}/BistroFont.cpp"
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_game_data.py"
@@ -25,7 +30,7 @@ add_custom_command(
   DEPENDS tools/embed_game_data.py Config/Player.json Config/Input.json Content/Fonts/NotoSans.ttf
   VERBATIM)
 add_library(BistroRuntime STATIC Source/BistroRuntime/Runtime.cpp Source/BistroRuntime/Walkthrough.cpp
-  "${bistro_generated}/BistroFont.cpp")
+  Source/BistroRuntime/Benchmark.cpp "${bistro_generated}/BistroBenchmarkData.h" "${bistro_generated}/BistroFont.cpp")
 target_compile_features(BistroRuntime PUBLIC cxx_std_20)
 target_link_libraries(BistroRuntime PUBLIC ARC::Runtime ARC::Scene ARC::Project)
 target_include_directories(BistroRuntime PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Source/BistroRuntime"

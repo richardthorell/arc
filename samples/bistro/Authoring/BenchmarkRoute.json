@@ -1,0 +1,19 @@
+{
+  "formatVersion": 1,
+  "description": "Repeatable inspection camera through the open entrance. This camera route is not a character-collision acceptance test.",
+  "keyframes": [
+    {"seconds": 0, "position": [-12, 1.94, 6], "target": [-6, 2.1, 0]},
+    {"seconds": 4, "position": [-12, 1.94, -2], "target": [-2.5, 2.28, -1.5]},
+    {"seconds": 8, "position": [-6, 2.02, 0], "target": [1, 2.28, -2]},
+    {"seconds": 12, "position": [-2.5, 2.28, -1.5], "target": [2, 2.28, -5]},
+    {"seconds": 16, "position": [1, 2.28, -2], "target": [4, 2.28, -8]},
+    {"seconds": 20, "position": [2, 2.28, -5], "target": [5, 2.28, -12]},
+    {"seconds": 24, "position": [4, 2.28, -8], "target": [2, 2.28, -5]},
+    {"seconds": 28, "position": [2, 2.28, -5], "target": [-2.5, 2.28, -1.5]},
+    {"seconds": 32, "position": [1, 2.28, -2], "target": [-6, 2.02, 0]},
+    {"seconds": 36, "position": [-2.5, 2.28, -1.5], "target": [-12, 1.94, -2]},
+    {"seconds": 40, "position": [-6, 2.02, 0], "target": [-12, 1.94, 6]},
+    {"seconds": 44, "position": [-12, 1.94, -2], "target": [-6, 2.1, 0]},
+    {"seconds": 48, "position": [-12, 1.94, 6], "target": [-6, 2.1, 0]}
+  ]
+}

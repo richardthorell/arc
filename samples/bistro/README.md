@@ -188,6 +188,37 @@ FBX, textures, scene files and intermediate caches are not required by the
 distribution. Copy the entire `Distribution` directory when relocating it.
 This recipe does not by itself establish traversal or performance acceptance.
 
+## Packaged benchmark
+
+The packaged host accepts typed `--benchmark-*` options through the standard
+runtime launch descriptor. The sample embeds all ten bookmarks and
+`Authoring/BenchmarkRoute.json`; source folders are not consulted at runtime.
+The route is a timed inspection camera, not a substitute for character traversal.
+
+From the repository root, use a newly built **Shipping** distribution:
+
+```powershell
+py -3 tools/run_benchmark.py --distribution path/to/Distribution --output out/build/bistro-1080p-01 --duration 60
+py -3 tools/run_benchmark.py --distribution path/to/Distribution --output out/build/bistro-1440p-01 --width 2560 --height 1440 --duration 60
+py -3 tools/run_benchmark.py --distribution path/to/Distribution --output out/build/bistro-foliage-01 --bookmark 04-foliage-details --capture --duration 5
+```
+
+`--allow-development` explicitly permits RelWithDebInfo diagnostics. Every run
+uses a new output directory, records the distribution checksum and machine
+configuration, and exits automatically. Capture runs enable validation and
+store raw output/HDR/object-ID channels separately; timing runs disable
+validation and capture. Native resolution is fixed and verified against the
+actual render extent. Reviewed image references are never changed automatically.
+
+The host writes per-frame CSV and JSON with average FPS, the reciprocal mean
+of the slowest 1% of frame times, median/p95/p99, CPU advance/present timings,
+unique completed GPU pass sums, memory, draw commands, uploads and pipeline
+creation counts. GPU pass sums are not GPU critical-path time. Separate
+presentation wait timing and triangle counts are currently unavailable and
+reported as such. A completed run alone does not establish the 60 Hz target.
+Shipping measurements, paced delivery, visual route review and the 30-minute
+traversal acceptance remain pending.
+
 ## Materials, lighting and capture
 
 The sample uses six shared material families and 206 editable instances. The
