@@ -44,6 +44,8 @@ struct windows_benchmark::implementation
         std::uint32_t pipelines{}, uploads{}, requested_mips{};
         bool gpu_valid{};
         double extraction{}, submission{}, backend_present{};
+        render::render_backend_cpu_profile cpu;
+        std::uint64_t submitted_conventional_triangles{};
     };
     project::runtime_benchmark_service* service{};
     project::runtime_benchmark_options options;
@@ -101,9 +103,11 @@ std::string windows_benchmark::start(windows_vulkan_presenter& presenter, projec
             {"gpuTimestampSupport", caps.gpu_timestamps},
             {"limitations",
              {"GPU pass sums are not critical-path GPU duration; originating frame IDs are retained.",
-              "CPU present time includes renderer work and waits; separate presentation wait timing is unavailable.",
-              "Process memory is sampled every 60 presentations. Triangle counts and pipeline preparation time are not "
-              "exposed by this host.",
+              "CPU synchronization metrics measure API call duration, not display latency. Acquisition/fence waits "
+              "and queue-present calls are separate; resource preparation may contain additional waits.",
+              "Process memory is sampled every 60 presentations. Conventional triangle counts precede GPU visibility "
+              "and exclude virtual geometry and repeated shadow/depth draws. Pipeline time covers compiled material "
+              "creation calls, not all pipeline preparation or offline shader compilation.",
               "Scene draw counts are extraction submissions, excluding additional shadow/depth pass commands. "
               "Texture bytes cover managed streaming only, not total GPU allocation.",
               "Frame intervals include loop and instrumentation overhead; capture-mode timings are diagnostic only."}}};
@@ -147,6 +151,7 @@ std::string windows_benchmark::after_present(windows_vulkan_presenter& presenter
             return "Actual render extent differs from the requested benchmark resolution";
         if (state.presentations++ % 60 == 0)
         {
+            state.report["projectMetrics"] = state.service->project_metrics;
             PROCESS_MEMORY_COUNTERS_EX memory{};
             memory.cb = sizeof(memory);
             if (!GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory),
@@ -164,6 +169,9 @@ std::string windows_benchmark::after_present(windows_vulkan_presenter& presenter
             // Preserve that cost, then begin the requested warmup interval.
             state.report["firstPresentationMs"] = elapsed * 1000.0;
             state.report["validationEnabled"] = profile.validation_enabled;
+            state.report["firstPresentationCompiledPipelineCreationMs"] =
+                profile.cpu.available ? json(profile.cpu.compiled_pipeline_creation_ms) : json(nullptr);
+            state.report["firstPresentationCompiledPipelineCreations"] = profile.compiled_material_pipeline_creations;
             state.began = now;
             state.previous_present = now;
             return {};
@@ -175,13 +183,26 @@ std::string windows_benchmark::after_present(windows_vulkan_presenter& presenter
             for (const auto& pass : profile.pass_timings)
                 gpu += pass.milliseconds;
             const auto& work = presenter.presentation_work();
-            state.samples.push_back({elapsed - options.warmup_seconds, ms(now - state.previous_present), advance_ms,
-                                     presenter.present_milliseconds(), gpu, profile.frame_index,
-                                     profile.gpu_timing_frame_index, state.private_bytes, state.working_set,
-                                     profile.texture_streaming.gpu_resident_bytes, work.scene_submitted_draws,
-                                     profile.compiled_material_pipeline_creations, profile.gpu_scene.uploaded_instances,
-                                     profile.texture_streaming.requested_mips, profile.gpu_timings_available,
-                                     work.extraction_ms, work.submission_ms, work.backend_present_ms});
+            state.samples.push_back({elapsed - options.warmup_seconds,
+                                     ms(now - state.previous_present),
+                                     advance_ms,
+                                     presenter.present_milliseconds(),
+                                     gpu,
+                                     profile.frame_index,
+                                     profile.gpu_timing_frame_index,
+                                     state.private_bytes,
+                                     state.working_set,
+                                     profile.texture_streaming.gpu_resident_bytes,
+                                     work.scene_submitted_draws,
+                                     profile.compiled_material_pipeline_creations,
+                                     profile.gpu_scene.uploaded_instances,
+                                     profile.texture_streaming.requested_mips,
+                                     profile.gpu_timings_available,
+                                     work.extraction_ms,
+                                     work.submission_ms,
+                                     work.backend_present_ms,
+                                     profile.cpu,
+                                     profile.submitted_conventional_triangles});
             if (options.capture_directory && !state.capture_requested)
             {
                 presenter.request_graphics_capture(1, true);
@@ -239,6 +260,7 @@ std::string windows_benchmark::after_present(windows_vulkan_presenter& presenter
         {
             if (options.capture_directory && !state.captured) return "Benchmark ended before its capture completed";
             state.completed = true;
+            state.report["projectMetrics"] = state.service->project_metrics;
             state.service->completed = true;
         }
         return {};
@@ -261,12 +283,15 @@ std::string windows_benchmark::finish(std::string_view failure)
     try
     {
         std::vector<double> frames, advance, present, gpu, extraction, submission, backend_present;
+        std::vector<double> resource_wait, acquire, fence_wait, queue_submit, queue_present, pipeline_creation;
         std::set<std::uint64_t> gpu_frames;
         std::ofstream csv(state.csv);
         csv << "elapsedSeconds,frameMs,advanceMs,presentMs,gpuPassSumMs,profileFrame,gpuSourceFrame,gpuValid,"
                "privateBytes,workingSetBytes,streamedTextureResidentBytes,sceneSubmittedDraws,pipelineCreations,"
                "uploadedInstances,"
-               "requestedMips,extractionMs,submissionMs,backendPresentIncludingWaitsMs\n";
+               "requestedMips,extractionMs,submissionMs,backendPresentIncludingWaitsMs,cpuApiTimingsAvailable,"
+               "submissionResourceWaitMs,acquireMs,frameFenceWaitMs,queueSubmitMs,queuePresentMs,"
+               "compiledPipelineCreationMs,sceneSubmittedConventionalTriangles\n";
         for (const auto& sample : state.samples)
         {
             frames.push_back(sample.frame);
@@ -275,6 +300,15 @@ std::string windows_benchmark::finish(std::string_view failure)
             extraction.push_back(sample.extraction);
             submission.push_back(sample.submission);
             backend_present.push_back(sample.backend_present);
+            if (sample.cpu.available)
+            {
+                resource_wait.push_back(sample.cpu.submission_resource_wait_ms);
+                acquire.push_back(sample.cpu.acquire_ms);
+                fence_wait.push_back(sample.cpu.frame_fence_wait_ms);
+                queue_submit.push_back(sample.cpu.queue_submit_ms);
+                queue_present.push_back(sample.cpu.queue_present_ms);
+                pipeline_creation.push_back(sample.cpu.compiled_pipeline_creation_ms);
+            }
             if (sample.gpu_valid && sample.gpu > 0 && gpu_frames.insert(sample.gpu_frame).second)
                 gpu.push_back(sample.gpu);
             csv << std::setprecision(10) << sample.elapsed << ',' << sample.frame << ',' << sample.advance << ','
@@ -282,7 +316,11 @@ std::string windows_benchmark::finish(std::string_view failure)
                 << sample.gpu_valid << ',' << sample.private_bytes << ',' << sample.working_set << ','
                 << sample.texture_bytes << ',' << sample.draws << ',' << sample.pipelines << ',' << sample.uploads
                 << ',' << sample.requested_mips << ',' << sample.extraction << ',' << sample.submission << ','
-                << sample.backend_present << '\n';
+                << sample.backend_present << ',' << sample.cpu.available << ','
+                << sample.cpu.submission_resource_wait_ms << ',' << sample.cpu.acquire_ms << ','
+                << sample.cpu.frame_fence_wait_ms << ',' << sample.cpu.queue_submit_ms << ','
+                << sample.cpu.queue_present_ms << ',' << sample.cpu.compiled_pipeline_creation_ms << ','
+                << sample.submitted_conventional_triangles << '\n';
         }
         if (!csv) return "Cannot write benchmark frame metrics";
         state.report["completed"] = state.completed && failure.empty() && !frames.empty();
@@ -295,8 +333,22 @@ std::string windows_benchmark::finish(std::string_view failure)
         state.report["cpuSubmission"] = statistics(submission);
         state.report["backendPresentIncludingWaits"] = statistics(backend_present);
         state.report["gpuPassSum"] = statistics(gpu);
-        state.report["presentationWaitMs"] = nullptr;
-        state.report["triangles"] = nullptr;
+        state.report["cpuApiTimings"] = {{"submissionResourceWait", statistics(resource_wait)},
+                                         {"acquire", statistics(acquire)},
+                                         {"frameFenceWait", statistics(fence_wait)},
+                                         {"queueSubmit", statistics(queue_submit)},
+                                         {"queuePresent", statistics(queue_present)},
+                                         {"compiledPipelineCreation", statistics(pipeline_creation)}};
+        state.report["gpuVisibleTriangles"] = nullptr;
+        if (!state.samples.empty())
+        {
+            const auto [minimum, maximum] = std::minmax_element(
+                state.samples.begin(), state.samples.end(), [](const auto& a, const auto& b)
+                { return a.submitted_conventional_triangles < b.submitted_conventional_triangles; });
+            state.report["sceneSubmittedConventionalTriangles"] = {
+                {"minimum", minimum->submitted_conventional_triangles},
+                {"maximum", maximum->submitted_conventional_triangles}};
+        }
         state.report["peakSampledPrivateBytes"] = state.peak_private;
         state.report["peakWorkingSetBytes"] = state.peak_working_set;
         std::ofstream report(state.options.report);

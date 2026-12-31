@@ -1,5 +1,6 @@
 #include "Walkthrough.h"
 #include "BistroData.h"
+#include "BistroBenchmarkData.h"
 #include "Camera.h"
 
 #include <arc/input/input.h>
@@ -38,6 +39,9 @@ struct walker
     std::int32_t mouse_x{}, mouse_y{};
     bool mouse_known{}, paused{}, flying{}, help{true}, statistics{};
     std::string message;
+    std::size_t route_waypoint{};
+    std::uint64_t route_laps{}, route_reached{};
+    float route_waypoint_seconds{};
 
     explicit walker(ecs::entity camera_entity) : camera(camera_entity)
     {
@@ -189,15 +193,56 @@ bool reset(walker& state, project::runtime_physics_service& service, framework::
     state.message.clear();
     return true;
 }
+
+void route_input(walker& state, const physics::character_state& character,
+                 project::runtime_benchmark_service& benchmark, float delta)
+{
+    // This project-owned driver feeds the same semantic input/controller path
+    // as ordinary play. It never teleports the player or bypasses collision.
+    state.input.release_all();
+    state.paused = false;
+    auto& metrics = benchmark.project_metrics;
+    metrics["traversalLaps"] = static_cast<double>(state.route_laps);
+    metrics["waypointsReached"] = static_cast<double>(state.route_reached);
+    metrics["currentWaypoint"] = static_cast<double>(state.route_waypoint);
+    metrics["playerX"] = character.position[0];
+    metrics["playerY"] = character.position[1];
+    metrics["playerZ"] = character.position[2];
+    metrics["grounded"] = character.grounded ? 1.0 : 0.0;
+    if (character.position[1] < data::recoveryHeight)
+        throw std::runtime_error("Bistro walking benchmark fell out of collision");
+    if (benchmark.elapsed_seconds <= 0) return;
+    state.route_waypoint_seconds += delta;
+    if (state.route_waypoint_seconds > 30.0f)
+        throw std::runtime_error("Bistro walking benchmark stalled at waypoint " +
+                                 std::to_string(state.route_waypoint));
+    auto offset = data::walkthrough_route[state.route_waypoint] - character.position;
+    if (std::hypot(offset[0], offset[2]) < 0.2f && std::abs(offset[1]) < 0.15f && character.grounded)
+    {
+        ++state.route_reached;
+        state.route_waypoint_seconds = 0;
+        if (++state.route_waypoint == std::size(data::walkthrough_route))
+        {
+            state.route_waypoint = 0;
+            ++state.route_laps;
+        }
+        offset = data::walkthrough_route[state.route_waypoint] - character.position;
+    }
+    const auto desired_yaw = std::atan2(-offset[0], -offset[2]);
+    const auto turn = std::remainder(desired_yaw - state.yaw, 2.0f * math::pi<float>);
+    const auto look = -std::clamp(turn, -2.5f * delta, 2.5f * delta) / data::mouseRadiansPerPixel;
+    state.input.submit_axis(state.mouse, input::make_mouse_axis_control(input::mouse_axis::delta_x), look);
+    state.input.submit_axis(state.mouse, input::make_mouse_axis_control(input::mouse_axis::delta_y),
+                            state.pitch / data::mouseRadiansPerPixel);
+    state.input.submit_button(state.keyboard, input::make_key_control(input::key::w), std::abs(turn) < 0.15f);
+}
 } // namespace
 
 void step_walkthrough(arc::ecs::system_context& context)
 {
     using namespace arc;
-    if (const auto* benchmark =
-            context.service<project::runtime_benchmark_service>(project::runtime_benchmark_service_id);
-        benchmark && !benchmark->completed)
-        return;
+    auto* benchmark = context.service<project::runtime_benchmark_service>(project::runtime_benchmark_service_id);
+    if (benchmark && !benchmark->completed && benchmark->options.bookmark != "walk-route") return;
     auto& service = physics(context);
     auto& world = context.owner();
     // Only the sample's authored player participates; other engine characters
@@ -215,6 +260,10 @@ void step_walkthrough(arc::ecs::system_context& context)
         }
         const bool was_paused = state.paused;
         sample_input(state, context.input());
+        const auto character = service.character(owner);
+        if (!character) throw std::runtime_error("Bistro Player has no live capsule");
+        if (benchmark && !benchmark->completed)
+            route_input(state, *character, *benchmark, context.fixed_delta_seconds());
         const auto& player = state.input.player(0);
         if (player.pressed("Help")) state.help = !state.help;
         if (player.pressed("Statistics")) state.statistics = !state.statistics;
@@ -224,8 +273,6 @@ void step_walkthrough(arc::ecs::system_context& context)
             state.clear_input();
             (void)service.suspend(owner, state.paused || state.flying);
         }
-        const auto character = service.character(owner);
-        if (!character) throw std::runtime_error("Bistro Player has no live capsule");
         if (player.pressed("Reset") || (!state.flying && character->position[1] < data::recoveryHeight))
         {
             (void)reset(state, service, owner);
@@ -303,6 +350,10 @@ void present_walkthrough(arc::ecs::system_context& context)
         auto& camera = world.get<scene::transform_component>(state.camera);
         camera.set_position(previous * (1.0f - alpha) + current * alpha + math::vector3f{0, data::eyeHeight, 0});
         camera.set_rotation(camera_rotation(state.yaw, state.pitch));
+        if (auto* benchmark =
+                context.service<project::runtime_benchmark_service>(project::runtime_benchmark_service_id);
+            benchmark && benchmark->options.bookmark == "walk-route")
+            benchmark->view_selected = true;
         scene::mark_transform_subtree_dirty(world, state.camera);
         auto& draws = world.get<scene::ui_canvas_component>(state.camera).draws;
         draws.clear();

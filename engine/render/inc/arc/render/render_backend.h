@@ -1270,6 +1270,19 @@ struct render_ui_profile
     bool failed{};
 };
 
+/** CPU wall time inside backend API calls, distinct from GPU timestamps. */
+struct render_backend_cpu_profile
+{
+    bool available{};
+    double submission_resource_wait_ms{};
+    double acquire_ms{};
+    double frame_fence_wait_ms{};
+    double queue_submit_ms{};
+    double queue_present_ms{};
+    /** Compiled material pipeline creation calls only; excludes shader cooking. */
+    double compiled_pipeline_creation_ms{};
+};
+
 struct render_backend_frame_profile
 {
     std::uint64_t frame_index{};
@@ -1280,6 +1293,9 @@ struct render_backend_frame_profile
     std::uint32_t compiled_forward_draws{};
     std::uint32_t compiled_material_pipeline_creations{};
     std::uint32_t compiled_material_pipeline_cache_hits{};
+    /** Conventional scene triangles submitted before GPU visibility; excludes shadow/depth repeats. */
+    std::uint64_t submitted_conventional_triangles{};
+    render_backend_cpu_profile cpu;
     struct light_shaping_profile
     {
         std::uint32_t cookies{};

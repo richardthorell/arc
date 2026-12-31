@@ -51,12 +51,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Bistro packaging failed' }
       - name: Check sample controls and camera projection
         run: |
-          cmake --build "$env:BISTRO_RUN/package/Build" --config Shipping --target BistroCameraCheck BistroWalkthroughCheck --parallel 2
+          cmake --build "$env:BISTRO_RUN/package/Build" --config Shipping --target BistroCameraCheck BistroWalkthroughCheck BistroWalkingBenchmarkCheck --parallel 2
           if ($LASTEXITCODE -ne 0) { throw 'Sample fixture build failed' }
           & "$env:BISTRO_RUN/package/Build/Shipping/BistroCameraCheck.exe"
           if ($LASTEXITCODE -ne 0) { throw 'Camera projection fixture failed' }
           & "$env:BISTRO_RUN/package/Build/Shipping/BistroWalkthroughCheck.exe"
           if ($LASTEXITCODE -ne 0) { throw 'Scheduled gameplay fixture failed' }
+          & "$env:BISTRO_RUN/package/Build/Shipping/BistroWalkingBenchmarkCheck.exe" samples/bistro/Content/Collision/exterior.arccollision samples/bistro/Content/Collision/interior.arccollision
+          if ($LASTEXITCODE -ne 0) { throw 'Authored collision/gameplay route failed' }
       - name: Boot relocated Shipping package
         run: |
           python tools/verify_relocated_package.py --distribution "$env:BISTRO_RUN/package/Distribution" --timeout 600 --artifacts "$env:BISTRO_RUN/evidence/relocated" --expect-output 'ARC packaged client bootstrap smoke passed' -- --ci-smoke-step
@@ -74,10 +76,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw '1080p timing failed' }
           python tools/run_benchmark.py --distribution "$env:BISTRO_RUN/package/Distribution" --output "$env:BISTRO_RUN/evidence/timing-1440p" --duration 60 --width 2560 --height 1440
           if ($LASTEXITCODE -ne 0) { throw '1440p timing failed' }
-      - name: Run the camera route for thirty minutes
+      - name: Run the collision walking route for thirty minutes
         run: |
-          python tools/run_benchmark.py --distribution "$env:BISTRO_RUN/package/Distribution" --output "$env:BISTRO_RUN/evidence/stability-camera-route" --duration 1800
-          if ($LASTEXITCODE -ne 0) { throw 'Camera route stability run failed' }
+          python tools/run_benchmark.py --distribution "$env:BISTRO_RUN/package/Distribution" --output "$env:BISTRO_RUN/evidence/stability-walking-route" --bookmark walk-route --duration 1800
+          if ($LASTEXITCODE -ne 0) { throw 'Walking route stability run failed' }
+          $report = Get-Content "$env:BISTRO_RUN/evidence/stability-walking-route/report.json" -Raw | ConvertFrom-Json
+          if ($report.projectMetrics.traversalLaps -lt 3) { throw 'Walking route did not complete three laps' }
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:

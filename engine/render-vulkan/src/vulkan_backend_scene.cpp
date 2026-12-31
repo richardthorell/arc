@@ -1,5 +1,7 @@
 #include "vulkan_backend_internal.h"
 
+#include <chrono>
+
 namespace arc::render::vulkan::backend_detail
 {
 render_submit_result vulkan_render_backend::submit(const render_frame_packet& packet,
@@ -12,12 +14,17 @@ render_submit_result vulkan_render_backend::submit(const render_frame_packet& pa
     // Lighting, clustered lists and scene tables are shared by all frame slots.
     // Finish their readers before rewriting mapped storage or replacing buffers
     // and descriptors. Overlapping CPU updates requires per-frame generations.
+    last_profile_.cpu = {.available = true};
+    const auto wait_started = std::chrono::steady_clock::now();
     wait_for_in_flight_frames();
+    last_profile_.cpu.submission_resource_wait_ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - wait_started).count();
     last_profile_.frame_index = packet.frame_index;
     last_profile_.compiled_gbuffer_draws = 0;
     last_profile_.compiled_forward_draws = 0;
     last_profile_.compiled_material_pipeline_creations = 0;
     last_profile_.compiled_material_pipeline_cache_hits = 0;
+    last_profile_.submitted_conventional_triangles = 0;
     if (packet.frame_index != temporal_history_frame_ + 1u) temporal_history_valid_ = false;
     presentation_delta_seconds_ =
         std::isfinite(packet.presentation_delta_seconds) ? std::max(packet.presentation_delta_seconds, 0.0f) : 0.0f;
@@ -160,6 +167,9 @@ render_submit_result vulkan_render_backend::submit(const render_frame_packet& pa
         else if (const auto* marker = std::get_if<debug_marker_event>(&event.payload))
             pending_debug_markers_.push_back(marker->label);
     }
+    for (const auto& draw : frame_draws_)
+        if (const auto mesh = meshes_.find(resource_key(draw.mesh)); mesh != meshes_.end())
+            last_profile_.submitted_conventional_triangles += mesh->second.index_count / 3u;
     synchronize_water_simulations(packet.frame_index);
     if (!prepare_ui_images()) upload_batch_failed_ = true;
     if (virtual_geometry_tables_dirty_ && !rebuild_virtual_geometry_tables()) upload_batch_failed_ = true;

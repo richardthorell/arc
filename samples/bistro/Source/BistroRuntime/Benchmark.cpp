@@ -17,6 +17,7 @@ bool present_benchmark(arc::ecs::system_context& context)
     using namespace arc;
     auto* benchmark = context.service<project::runtime_benchmark_service>(project::runtime_benchmark_service_id);
     if (!benchmark || benchmark->completed) return false;
+    if (benchmark->options.bookmark == "walk-route") return false;
     math::vector3f position, target;
     if (benchmark->options.bookmark == "route")
     {

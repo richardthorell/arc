@@ -1,6 +1,8 @@
 #include "vulkan_backend_internal.h"
 #include "builtin_shaders.h"
 
+#include <chrono>
+
 namespace arc::render::vulkan::backend_detail
 {
 const char* vk_result_name(VkResult result) noexcept
@@ -413,6 +415,10 @@ void vulkan_render_backend::publish_frame_capture(render_frame_capture_result re
 
 surface_frame_result vulkan_render_backend::present_surface_frame(std::uint32_t width, std::uint32_t height)
 {
+    last_profile_.cpu.acquire_ms = 0;
+    last_profile_.cpu.frame_fence_wait_ms = 0;
+    last_profile_.cpu.queue_submit_ms = 0;
+    last_profile_.cpu.queue_present_ms = 0;
     std::string message;
     const bool rendered = render_native_viewport_frame(width, height, message);
     publish_frame_profile();
@@ -491,9 +497,12 @@ bool vulkan_render_backend::render_native_viewport_frame(std::uint32_t width, st
     const auto& sync = swapchain_.semaphores[swapchain_.semaphore_index];
     const VkSemaphore image_acquired_semaphore = sync.image_acquired;
     VkResult result = frame_fault_ ? frame_fault_(vulkan_frame_operation::acquire, frame_fault_user_data_) : VK_SUCCESS;
+    const auto acquire_started = std::chrono::steady_clock::now();
     if (result == VK_SUCCESS)
         result = vkAcquireNextImageKHR(device_, swapchain_.handle, UINT64_MAX, image_acquired_semaphore, VK_NULL_HANDLE,
                                        &swapchain_.frame_index);
+    last_profile_.cpu.acquire_ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - acquire_started).count();
     if (result == VK_ERROR_OUT_OF_DATE_KHR)
     {
         swapchain_rebuild_ = true;
@@ -536,7 +545,10 @@ bool vulkan_render_backend::render_native_viewport_frame(std::uint32_t width, st
     const VkSemaphore render_complete_semaphore = swapchain_.semaphores[swapchain_.frame_index].render_complete;
 
     auto* frame = &swapchain_.frames[swapchain_.frame_index];
+    const auto fence_started = std::chrono::steady_clock::now();
     result = vkWaitForFences(device_, 1, &frame->fence, VK_TRUE, UINT64_MAX);
+    last_profile_.cpu.frame_fence_wait_ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - fence_started).count();
     if (result != VK_SUCCESS)
     {
         message = "failed to wait for native viewport frame: " + describe_vk_result(result);
@@ -630,7 +642,10 @@ bool vulkan_render_backend::render_native_viewport_frame(std::uint32_t width, st
     result = vkResetFences(device_, 1, &frame->fence);
     if (result == VK_SUCCESS && frame_fault_)
         result = frame_fault_(vulkan_frame_operation::submit, frame_fault_user_data_);
+    const auto submit_started = std::chrono::steady_clock::now();
     if (result == VK_SUCCESS) result = vkQueueSubmit(queue_, 1, &submit, frame->fence);
+    last_profile_.cpu.queue_submit_ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - submit_started).count();
     if (result != VK_SUCCESS)
     {
         device_lost_ = result == VK_ERROR_DEVICE_LOST;
@@ -662,7 +677,10 @@ bool vulkan_render_backend::render_native_viewport_frame(std::uint32_t width, st
     present.pSwapchains = &swapchain_.handle;
     present.pImageIndices = &swapchain_.frame_index;
     result = frame_fault_ ? frame_fault_(vulkan_frame_operation::present, frame_fault_user_data_) : VK_SUCCESS;
+    const auto present_started = std::chrono::steady_clock::now();
     if (result == VK_SUCCESS) result = vkQueuePresentKHR(queue_, &present);
+    last_profile_.cpu.queue_present_ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - present_started).count();
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
     {
         swapchain_rebuild_ = true;

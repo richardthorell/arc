@@ -206,7 +206,12 @@ This recipe does not by itself establish traversal or performance acceptance.
 The packaged host accepts typed `--benchmark-*` options through the standard
 runtime launch descriptor. The sample embeds all ten bookmarks and
 `Authoring/BenchmarkRoute.json`; source folders are not consulted at runtime.
-The route is a timed inspection camera, not a substitute for character traversal.
+The default `route` is a timed inspection camera. `walk-route` instead follows
+the authored `Walkthrough.json` waypoints through the normal input actions,
+acceleration, capsule collision and interpolated first-person camera. It fails
+on a fall or a waypoint blocked for 30 simulation seconds, and reports laps,
+waypoints and player position in `projectMetrics`. It never teleports around
+obstacles. This automated driver does not validate desktop input ownership.
 
 From the repository root, use a newly built **Shipping** distribution:
 
@@ -230,20 +235,26 @@ the captured pixel values and the original raw buffer.
 The host writes per-frame CSV and JSON with average FPS, the reciprocal mean
 of the slowest 1% of frame times, median/p95/p99, CPU advance, extraction,
 submission and backend-present timings, unique completed GPU pass sums,
-process memory, submitted scene draws, uploads and pipeline creation counts.
+process memory, submitted scene draws/triangles, uploads and pipeline creation counts.
 Scene draws exclude additional shadow/depth commands, and streamed texture
-bytes do not represent total GPU allocation. GPU pass sums are not GPU critical-path time. Separate
-presentation wait timing and triangle counts are currently unavailable and
-reported as such. A completed run alone does not establish the 60 Hz target.
-Shipping measurements, paced delivery, visual route review and the 30-minute
-traversal acceptance remain pending.
+bytes do not represent total GPU allocation. GPU pass sums are not GPU critical-path time.
+CPU API timings separate the submission resource wait, swapchain acquisition,
+frame fence wait, queue submission and queue presentation calls. These measure
+time inside API calls, not display latency; resource preparation can contain
+additional waits. Conventional triangle counts precede GPU visibility and
+exclude repeated shadow/depth draws and virtual geometry. Compiled material
+pipeline creation time excludes offline shader compilation and other pipelines.
+A completed run alone does not establish the 60 Hz target. Shipping measurements
+are published in [Evidence/Performance](Evidence/Performance/README.md); paced
+delivery, visual walking-route review and 30-minute traversal acceptance remain
+pending.
 
 The manual `Bistro Windows Vulkan acceptance` Actions workflow requires a
 dedicated self-hosted Windows x64 runner labeled `arc-vulkan`, with an interactive
 desktop, Vulkan-capable GPU, Python, Git LFS, CMake, Ninja and Visual Studio 2022.
 It verifies LFS sources, builds a clean Shipping SDK, reimports and packages the
 sample, checks relocated startup, captures each bookmark, measures both target
-resolutions and runs the inspection route for thirty minutes. All builds finish
+resolutions and runs the collision walking route for thirty minutes. All builds finish
 before GPU runs begin. Artifacts preserve diagnostics and measurements; a human
 must still review images and separately validate editor Play/Stop and walking.
 The workflow has not yet been executed and does not assert release acceptance.

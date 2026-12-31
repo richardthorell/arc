@@ -9,14 +9,19 @@ import re
 def generate(project: Path, output: Path) -> None:
     bookmarks = json.loads((project / "Authoring/Bookmarks.json").read_text(encoding="utf-8"))
     route = json.loads((project / "Authoring/BenchmarkRoute.json").read_text(encoding="utf-8"))
-    if bookmarks["formatVersion"] != 1 or route["formatVersion"] != 1:
+    walkthrough = json.loads((project / "Authoring/Walkthrough.json").read_text(encoding="utf-8"))
+    if bookmarks["formatVersion"] != 1 or route["formatVersion"] != 1 or walkthrough["formatVersion"] != 1:
         raise ValueError("Unsupported bookmark/route version")
     views, keys = bookmarks["bookmarks"], route["keyframes"]
     if not 1 <= len(views) <= 128 or not 2 <= len(keys) <= 1024:
         raise ValueError("Invalid number of views or route keyframes")
     names = [v["id"] for v in views]
-    if len(set(names)) != len(names) or any(not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", n) or n == "route" for n in names):
+    if len(set(names)) != len(names) or any(not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", n) or n in ("route", "walk-route") for n in names):
         raise ValueError("Invalid or duplicate bookmark identifier")
+    waypoints = walkthrough["waypoints"]
+    if not 2 <= len(waypoints) <= 1024 or any(len(p) != 3 or any(
+            isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in p) for p in waypoints):
+        raise ValueError("Walkthrough needs bounded finite waypoints")
     for view in [*views, *keys]:
         for name in ["position", "target"]:
             values = view[name]
@@ -37,6 +42,8 @@ def generate(project: Path, output: Path) -> None:
     lines += ["{" + json.dumps(v["id"]) + "," + vector(v["position"]) + "," + vector(v["target"]) + "}," for v in views]
     lines += ["};", "inline const benchmark_key benchmark_route[]{"]
     lines += ["{" + repr(float(k["seconds"])) + "," + vector(k["position"]) + "," + vector(k["target"]) + "}," for k in keys]
+    lines += ["};", "inline const arc::math::vector3f walkthrough_route[]{"]
+    lines += [vector(p) + "," for p in waypoints]
     lines += ["};", "}", ""]
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text("\n".join(lines), encoding="utf-8")

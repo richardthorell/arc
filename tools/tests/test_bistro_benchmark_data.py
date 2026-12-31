@@ -25,6 +25,7 @@ class BenchmarkDataTests(unittest.TestCase):
             (project / "Authoring").mkdir()
             bookmarks = {"formatVersion": 1, "bookmarks": [{"id": "entrance", "position": [0, 1, 0], "target": [0, 1, -1]}]}
             (project / "Authoring/Bookmarks.json").write_text(json.dumps(bookmarks))
+            (project / "Authoring/Walkthrough.json").write_text(json.dumps({"formatVersion": 1, "waypoints": [[0, 0, 0], [0, 0, 1]]}))
             key = {"seconds": 0, "position": [0, 1, 0], "target": [0, 1, -1]}
             for second in [{**key, "seconds": 0}, {**key, "seconds": 1, "target": [0, 1, 0]},
                            {**key, "seconds": 1, "position": [float("nan"), 1, 0]}]:

@@ -3,6 +3,8 @@
 #include <arc/framework/service.h>
 #include <arc/project/runtime_benchmark.h>
 
+#include <map>
+
 namespace arc::project
 {
 inline constexpr auto runtime_benchmark_service_id = framework::make_runtime_service_id("arc.project.benchmark");
@@ -27,5 +29,8 @@ public:
     double elapsed_seconds{};
     bool view_selected{};
     bool completed{};
+    /** Project-defined progress counters, sampled by the host before teardown.
+     * Updated on the serial gameplay thread; names and values must be finite and bounded. */
+    std::map<std::string, double, std::less<>> project_metrics;
 };
 } // namespace arc::project
