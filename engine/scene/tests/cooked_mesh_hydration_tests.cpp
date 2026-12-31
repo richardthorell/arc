@@ -2,6 +2,8 @@
 
 #include <arc/ecs/hierarchy.h>
 #include <arc/scene/components.h>
+#include <arc/scene/hierarchy.h>
+#include <arc/scene/render_scene.h>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -89,4 +91,46 @@ TEST_CASE("V3.4d.1 refuses a second generation until the old mesh binding is rel
     REQUIRE(arc::scene::hydrate_cooked_scene_meshes(world, renderer, uploads, resources).empty());
     CHECK_FALSE(arc::scene::hydrate_cooked_scene_meshes(world, renderer, uploads, resources).empty());
     arc::scene::release_cooked_scene_meshes(world, renderer, resources);
+}
+
+TEST_CASE("cooked mesh hydration restores culling bounds for geometry away from its pivot", "[scene][cooked]")
+{
+    using namespace arc;
+    ecs::world world;
+    render::renderer renderer;
+    const ecs::entity_guid guid{9, 10};
+    const auto entity = make_entity(world, guid);
+    world.emplace<scene::transform_component>(entity).set_scale({-2, 3, 1});
+    const auto parent = world.create();
+    world.emplace<scene::transform_component>(parent).set_position({200, 0, 0});
+    REQUIRE(scene::reparent(world, entity, parent, {}, scene::reparent_transform_policy::preserve_local));
+    SECTION("missing bounds") {}
+    SECTION("stale bounds from an earlier mesh")
+    {
+        world.emplace<scene::bounds_component>(
+            entity, scene::bounds_component{.local_bounds = {{500, 500, 500}, {501, 501, 501}}, .dirty = false});
+    }
+    const auto camera = world.create();
+    world.emplace<scene::transform_component>(camera).set_position({0, 1, -2});
+    world.emplace<scene::camera_component>(camera);
+    auto mesh = triangle();
+    for (auto& vertex : mesh.vertices)
+    {
+        vertex.position[0] += 100;
+        vertex.position[2] -= 6;
+    }
+    const std::array uploads{scene::cooked_mesh_upload{.entity = guid, .mesh = std::move(mesh)}};
+    scene::cooked_mesh_residencies resources;
+    REQUIRE(scene::hydrate_cooked_scene_meshes(world, renderer, uploads, resources).empty());
+    REQUIRE(world.has<scene::bounds_component>(entity));
+    const auto& bounds = std::as_const(world).get<scene::bounds_component>(entity);
+    CHECK(bounds.local_bounds.min[0] == 100);
+    CHECK(bounds.local_bounds.max[0] == 101);
+    CHECK(bounds.local_bounds.min[2] == -6);
+    CHECK(bounds.local_bounds.max[2] == -5);
+    CHECK(bounds.dirty);
+    const auto extracted = scene::render_scene(world, renderer, 1280, 720);
+    REQUIRE(extracted.camera_found);
+    CHECK(extracted.submitted_draw_count == 1);
+    scene::release_cooked_scene_meshes(world, renderer, resources);
 }
