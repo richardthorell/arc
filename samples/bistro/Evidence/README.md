@@ -106,8 +106,8 @@ in this report must not be used as performance results.
 The live close retest also failed to exit normally after the window-close request;
 the owned editor process tree was terminated to allow rebuilding. Bounded
 shared-texture waits alone have not established clean shutdown acceptance. The
-run also logged Electron shared-texture release errors. Neither shutdown nor the
-30-minute stability gate is complete.
+run also logged Electron shared-texture release errors. At that stage, neither
+shutdown nor the 30-minute stability gate was complete.
 The close-dialog state was not recorded, so this does not isolate a shutdown
 deadlock from an unanswered save/discard dialog.
 
@@ -140,7 +140,11 @@ The [scheduled route fixture](scheduled-walking-route.json) also verifies three
 laps at each of 30/60/120 Hz using the regular input, controller, camera and HUD
 against the authored collision. A [75-second packaged run](packaged-walking-75s.json)
 completed three laps.
-Its screen-recording attempt captured blank window frames, and desktop capture
+The subsequent [30-minute physical walking soak](Performance/walking-soak-2026-12-31.json)
+completed 73 laps and 879 waypoints, survived minimize/restore and exited cleanly.
+It ran without validation or captures and is stability evidence; its timings
+include window lifecycle interruptions and are not isolated performance results.
+The earlier 75-second run's screen-recording attempt captured blank window frames, and desktop capture
 could not obtain foreground access. Those recordings provide no visual-motion
 evidence. Manual keyboard/mouse traversal and editor Play/Stop remain open.
 

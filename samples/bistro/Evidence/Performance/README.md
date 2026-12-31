@@ -100,3 +100,26 @@ the 60 Hz target.
 [Profiled reports and machine identity](profiled-2026-12-31.json),
 [1080p frames](profiled-1080p-frames.csv),
 [1440p frames](profiled-1440p-frames.csv).
+
+## Thirty-minute physical walking stability run
+
+The Shipping `walk-route` run completed 1,800 measured seconds, 43,503 frames,
+73 complete street/interior/return laps and 879 waypoints, then exited with code
+zero. The character was grounded at completion. The route feeds the normal
+semantic input, acceleration, Jolt capsule collision and interpolated camera;
+it never teleports past obstacles. A stalled waypoint or fall below the recovery
+height fails the run.
+
+The owned window was minimized for three seconds and restored during the run;
+both window states were observed and traversal continued. Sampled private memory
+peaked at 7.30 GB and ended at 6.72 GB. This finite run does not prove leak freedom.
+
+Validation and captures were disabled. Light scripting and GitHub work ran
+concurrently, and minimize/restore contributes a three-second frame interval.
+There were simulation catch-up warnings. These timings are diagnostic; use the
+isolated runs above for performance comparisons. No native build or second
+renderer ran concurrently. Manual input/motion review and repeated editor
+Play/Stop remain separate acceptance checks.
+
+[Walking report, machine identity and window lifecycle](walking-soak-2026-12-31.json),
+[Sampled memory trend](walking-soak-memory.csv).

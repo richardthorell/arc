@@ -262,8 +262,10 @@ exclude repeated shadow/depth draws and virtual geometry. Compiled material
 pipeline creation time excludes offline shader compilation and other pipelines.
 A completed run alone does not establish the 60 Hz target. Shipping measurements
 are published in [Evidence/Performance](Evidence/Performance/README.md); paced
-delivery, visual walking-route review and 30-minute traversal acceptance remain
-pending.
+delivery and visual walking-route review remain pending. The Shipping automated
+walking soak completed 30 minutes, 73 laps and 879 waypoints with a clean exit,
+including minimize/restore. This does not replace manual input/motion review or
+editor Play/Stop acceptance.
 
 The manual `Bistro Windows Vulkan acceptance` Actions workflow requires a
 dedicated self-hosted Windows x64 runner labeled `arc-vulkan`, with an interactive

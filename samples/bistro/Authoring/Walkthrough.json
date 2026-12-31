@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "status": "headless collision route verified; gameplay and visual acceptance pending",
+  "status": "scheduled gameplay and 30-minute packaged walking verified; manual motion and editor acceptance pending",
   "waypoints": [
     [
       -12,
