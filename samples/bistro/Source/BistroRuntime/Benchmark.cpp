@@ -17,7 +17,22 @@ bool present_benchmark(arc::ecs::system_context& context)
     using namespace arc;
     auto* benchmark = context.service<project::runtime_benchmark_service>(project::runtime_benchmark_service_id);
     if (!benchmark || benchmark->completed) return false;
-    if (benchmark->options.bookmark == "walk-route") return false;
+    auto& entities = context.owner();
+    ecs::entity camera;
+    for (const auto entity : entities.view<scene::camera_component, scene::name_component>().entities())
+        if (std::as_const(entities).get<scene::name_component>(entity).value == "Bistro Camera")
+        {
+            camera = entity;
+            break;
+        }
+    if (!camera.valid()) throw std::runtime_error("Bistro benchmark camera is missing");
+    if (benchmark->options.bookmark == "walk-route")
+    {
+        // The host may present before the first fixed tick creates walker state.
+        // Use the authored spawn camera until the normal gameplay camera runs.
+        benchmark->view_selected = true;
+        return false;
+    }
     math::vector3f position, target;
     if (benchmark->options.bookmark == "route")
     {
@@ -44,17 +59,11 @@ bool present_benchmark(arc::ecs::system_context& context)
         throw std::runtime_error("Interpolated benchmark camera has a zero viewing direction");
     const auto yaw = std::atan2(-direction[0], -direction[2]);
     const auto pitch = std::atan2(direction[1], horizontal);
-    auto& entities = context.owner();
-    for (const auto entity : entities.view<scene::camera_component, scene::name_component>().entities())
-    {
-        if (std::as_const(entities).get<scene::name_component>(entity).value != "Bistro Camera") continue;
-        auto& transform = entities.get<scene::transform_component>(entity);
-        transform.set_position(position);
-        transform.set_rotation(camera_rotation(yaw, pitch));
-        scene::mark_transform_subtree_dirty(entities, entity);
-        benchmark->view_selected = true;
-        return true;
-    }
-    throw std::runtime_error("Bistro benchmark camera is missing");
+    auto& transform = entities.get<scene::transform_component>(camera);
+    transform.set_position(position);
+    transform.set_rotation(camera_rotation(yaw, pitch));
+    scene::mark_transform_subtree_dirty(entities, camera);
+    benchmark->view_selected = true;
+    return true;
 }
 } // namespace Bistro

@@ -84,6 +84,12 @@ void exercise(const std::array<physics::collision_asset, 2>& collision, unsigned
     if (!attached) throw std::runtime_error(attached.error());
     require(Bistro::install_walkthrough(world), "Cannot install Bistro gameplay");
     world.start();
+    // Desktop presentation may happen before the first fixed simulation tick.
+    require(world.run_presentation(jobs, {{0}}, 1.0f / fps, 0.0f, &provider, nullptr, tick_memory, frame_memory, 0)
+                .succeeded(),
+            "Initial walking presentation failed");
+    require(provider.benchmark.view_selected, "Initial presentation did not accept the walking camera");
+    frame_memory.reset();
     std::uint64_t presented{};
     for (std::uint64_t step = 1; step <= 60 * 300; ++step)
     {
