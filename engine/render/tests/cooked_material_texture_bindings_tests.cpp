@@ -103,8 +103,15 @@ TEST_CASE("V3.4d.5 binds exact resident texture handles without modifying source
     CHECK(bound.value().runtime_textures[0] == residents[1].second);
     CHECK(bound.value().runtime_textures[1] == residents[0].second);
     REQUIRE(bound.value().runtime_program->texture_bindings.size() == 2);
+    CHECK(bound.value().runtime_program->uses_texture_sampling);
     CHECK(original_program->texture_bindings.empty());
+    CHECK_FALSE(original_program->uses_texture_sampling);
     CHECK(original.runtime_textures.empty());
+
+    const auto rebound = bind_cooked_material_textures(bound.value(), manifest, residents);
+    REQUIRE(rebound);
+    CHECK(rebound.value().runtime_program->texture_bindings.size() == 2);
+    CHECK(rebound.value().runtime_program->uses_texture_sampling);
 
     auto unavailable = sample_manifest();
     unavailable.textures[0].asset = {.high = 42, .low = 43};

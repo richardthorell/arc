@@ -9,6 +9,7 @@
 #define VK_USE_PLATFORM_WIN32_KHR
 #include <arc/render/vulkan/vulkan_backend.h>
 #include <arc/render/render.h>
+#include <arc/render/cooked_material_texture_bindings.h>
 #if defined(ARC_CAPTURE_MATERIAL_COMPILER)
 #include <arc/render_tools/render_tools.h>
 #endif
@@ -579,7 +580,6 @@ TEST_CASE("Vulkan textured material descriptors remain valid across repeated mes
                                             .required_passes = {material_pass::gbuffer}});
     REQUIRE(compiled);
     auto program = std::make_shared<material_runtime_program>();
-    program->uses_texture_sampling = true;
     for (const auto& binding : graph.value().descriptor.textures)
         program->texture_bindings.push_back({.slot = binding.slot,
                                              .parameter_id = binding.parameter_id,
@@ -592,7 +592,16 @@ TEST_CASE("Vulkan textured material descriptors remain valid across repeated mes
     texture.pixels = {std::byte{220}, std::byte{100}, std::byte{40}, std::byte{255}};
     material_descriptor material;
     material.runtime_program = std::move(program);
-    material.runtime_textures.push_back(fixture.service.create_texture(std::move(texture)));
+    material.shader_package = {1, 2};
+    cooked_material_texture_manifest manifest;
+    manifest.material = material.shader_package;
+    REQUIRE(material.runtime_program->texture_bindings.size() == 1);
+    manifest.textures.push_back({.binding = material.runtime_program->texture_bindings[0], .asset = {3, 4}});
+    const std::array residents{
+        std::pair{arc::assets::asset_guid{3, 4}, fixture.service.create_texture(std::move(texture))}};
+    auto bound = bind_cooked_material_textures(std::move(material), manifest, residents);
+    REQUIRE(bound);
+    material = std::move(bound).value();
     fixture.world.items[0].material = fixture.service.create_material(material);
     auto second = fixture.world.items[0];
     second.object_id = make_render_object_id(42, 1);
@@ -603,8 +612,12 @@ TEST_CASE("Vulkan textured material descriptors remain valid across repeated mes
     // earlier draw would invalidate the command buffer, even with identical data.
     for (unsigned frame = 0; frame < 5; ++frame)
         fixture.render(1.0f / 60.0f);
-    const auto captured = fixture.capture(0.0f, false, {render_capture_channel::object_id});
-    CHECK_FALSE(object_pixels(captured).empty());
+    const auto captured =
+        fixture.capture(0.0f, false, {render_capture_channel::object_id, render_capture_channel::base_color});
+    const auto pixels = object_pixels(captured);
+    const auto color = hdr_pixel(captured, pixels[pixels.size() / 2], render_capture_channel::base_color);
+    CHECK(color[0] > color[1] + 0.1f);
+    CHECK(color[1] > color[2] + 0.1f);
     CHECK(fixture.service.backend()->last_frame_profile().compiled_gbuffer_draws == 2);
 }
 
