@@ -88,6 +88,13 @@ scene suite passes 165 tests after the fix. The image is diagnostic evidence,
 not a frozen golden or lighting/glass quality acceptance. Do not use the rejected
 view as a reference or interpret a clean validation report as visual correctness.
 
+A sloped-plane GPU regression also found that final camera depth retained the
+shared prepass's shadow bias. G-buffer passes now publish unbiased surface depth
+across conventional, bindless and compiled paths, while transparent draws remain
+read-only. The regression failed in all three paths before the fix; all 47 Vulkan
+tests pass afterward. The awning artifacts still require a full-scene recapture
+to determine whether this depth defect explains them.
+
 The live close retest also failed to exit normally after the window-close request;
 the owned editor process tree was terminated to allow rebuilding. Bounded
 shared-texture waits alone have not established clean shutdown acceptance. The
