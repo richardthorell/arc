@@ -29,7 +29,7 @@ endforeach()
 # Every exported SDK target must have its archive present when CMake imports
 # ARCTargets.cmake. Live Play is optional, but configured development archives
 # must be built and staged with the rest of the SDK.
-foreach(_target arc-project-cli arc-cook arc-platform-windows arc-platform-windows-packaged-entry
+foreach(_target arc-project-cli arc-cook arc-scene-inspect arc-platform-windows arc-platform-windows-packaged-entry
                 arc-platform-windows-live-play-entry arc-live-play-dev arc-render-vulkan)
     if(TARGET ${_target})
         add_dependencies(arc-development-sdk ${_target})
