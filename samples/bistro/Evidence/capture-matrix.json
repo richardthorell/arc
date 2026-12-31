@@ -1,5 +1,6 @@
 {
-  "status": "diagnostic matrix completed; subsequent host memory exhaustion prevents stability acceptance",
+  "status": "aligned diagnostic matrix completed; not traversal, performance or 30-minute stability acceptance",
+  "commit": "8dbf96f8",
   "shaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
   "worldEpoch": 2,
   "sceneRevision": 2,
@@ -10,9 +11,9 @@
         "id": "01-exterior-establishing",
         "name": "Exterior establishing",
         "position": [
-          -12,
-          6,
-          16
+          -15,
+          5,
+          6
         ],
         "target": [
           3,
@@ -31,9 +32,8 @@
         "motionVectors",
         "temporalConfidence"
       ],
-      "validationErrors": 0,
-      "exposureEV100": 11.757961,
       "frameIndex": 13,
+      "validationErrors": 0,
       "anomalies": []
     },
     {
@@ -62,9 +62,8 @@
         "motionVectors",
         "temporalConfidence"
       ],
+      "frameIndex": 32,
       "validationErrors": 0,
-      "exposureEV100": 11.867608,
-      "frameIndex": 28,
       "anomalies": []
     },
     {
@@ -93,9 +92,8 @@
         "motionVectors",
         "temporalConfidence"
       ],
+      "frameIndex": 48,
       "validationErrors": 0,
-      "exposureEV100": 11.482598,
-      "frameIndex": 43,
       "anomalies": []
     },
     {
@@ -124,9 +122,8 @@
         "motionVectors",
         "temporalConfidence"
       ],
+      "frameIndex": 63,
       "validationErrors": 0,
-      "exposureEV100": 11.970407,
-      "frameIndex": 58,
       "anomalies": []
     },
     {
@@ -134,14 +131,14 @@
         "id": "05-entrance",
         "name": "Entrance",
         "position": [
-          -0.8,
-          1.8,
-          4
+          -6,
+          2.1,
+          0
         ],
         "target": [
-          -0.8,
-          1.7,
-          -4
+          1,
+          2.1,
+          -2
         ]
       },
       "channels": [
@@ -155,9 +152,8 @@
         "motionVectors",
         "temporalConfidence"
       ],
+      "frameIndex": 182,
       "validationErrors": 0,
-      "exposureEV100": 11.51452,
-      "frameIndex": 74,
       "anomalies": []
     },
     {
@@ -186,9 +182,8 @@
         "motionVectors",
         "temporalConfidence"
       ],
+      "frameIndex": 93,
       "validationErrors": 0,
-      "exposureEV100": 11.292934,
-      "frameIndex": 90,
       "anomalies": []
     },
     {
@@ -197,13 +192,13 @@
         "name": "Bar and wine bottles",
         "position": [
           8,
-          1.8,
-          -8
+          2.2,
+          -5
         ],
         "target": [
           13,
-          1.5,
-          -9
+          2.8,
+          -2
         ]
       },
       "channels": [
@@ -217,9 +212,8 @@
         "motionVectors",
         "temporalConfidence"
       ],
+      "frameIndex": 109,
       "validationErrors": 0,
-      "exposureEV100": 11.1982,
-      "frameIndex": 105,
       "anomalies": []
     },
     {
@@ -248,9 +242,8 @@
         "motionVectors",
         "temporalConfidence"
       ],
+      "frameIndex": 124,
       "validationErrors": 0,
-      "exposureEV100": 10.430421,
-      "frameIndex": 120,
       "anomalies": []
     },
     {
@@ -279,9 +272,8 @@
         "motionVectors",
         "temporalConfidence"
       ],
+      "frameIndex": 139,
       "validationErrors": 0,
-      "exposureEV100": 11.021818,
-      "frameIndex": 135,
       "anomalies": []
     },
     {
@@ -289,14 +281,14 @@
         "id": "10-high-overview",
         "name": "High-angle overview",
         "position": [
-          -22,
-          28,
-          28
+          -18,
+          50,
+          20
         ],
         "target": [
-          5,
-          2,
-          -5
+          0,
+          0,
+          -3
         ]
       },
       "channels": [
@@ -310,10 +302,20 @@
         "motionVectors",
         "temporalConfidence"
       ],
+      "frameIndex": 154,
       "validationErrors": 0,
-      "exposureEV100": 13.056089,
-      "frameIndex": 151,
       "anomalies": []
     }
-  ]
+  ],
+  "memoryRetest": {
+    "processPageFileUsageKiB": [
+      9871048,
+      10750776,
+      10189280,
+      10109148,
+      9832392,
+      9846092
+    ],
+    "note": "OS process commit samples during startup/captures; no concurrent builds. No recurrence of the earlier allocation failure. Not a long-duration leak test."
+  }
 }

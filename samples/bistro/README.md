@@ -188,12 +188,14 @@ depth, normals, object IDs, material properties, motion and temporal confidence
 with renderer/path metadata. It refuses to overwrite an existing capture folder
 and never updates goldens. These diagnostic runs are not performance runs.
 The authored exposure bounds apply to the scene camera; the editor inspection
-camera has separate settings recorded in each capture. Source alignment,
-material fidelity and revised bookmark framing still require acceptance.
+camera has separate settings recorded in each capture. Aligned doorway and
+revised bookmark captures are available; material fidelity and traversal still
+require acceptance.
 
 Reviewed street/interior images and the completed diagnostic channel matrix are
-in [Evidence/README.md](Evidence/README.md), including the subsequent editor
-memory failure. These are diagnostic evidence, not approved golden references.
+in [Evidence/README.md](Evidence/README.md), including the reproduced editor
+memory failure, its fix and the successful aligned-scene retest. These are
+diagnostic evidence, not approved golden references.
 For opt-in native crash diagnostics, set `ARC_NATIVE_CRASH_DUMP` to a new local
 `.dmp` path before launching the editor. Existing dumps are never overwritten;
 keep dumps outside Git because they may contain process data.

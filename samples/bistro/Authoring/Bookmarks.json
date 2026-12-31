@@ -1,13 +1,13 @@
 {
   "formatVersion": 1,
-  "reviewStatus": "diagnostic captures inspected; establishing, bar and overview revised after obstruction review; not approved goldens",
+  "reviewStatus": "diagnostic captures inspected; establishing, entrance, bar and overview revised after obstruction review; not approved goldens",
   "settleFrames": 60,
   "bookmarks": [
     {"id": "01-exterior-establishing", "name": "Exterior establishing", "position": [-15, 5, 6], "target": [3, 3, -5]},
     {"id": "02-street-architecture", "name": "Street-level architecture", "position": [-15, 1.8, 6], "target": [6, 5, -3]},
     {"id": "03-outdoor-seating", "name": "Outdoor seating", "position": [-4, 1.8, 5], "target": [4, 1.2, 0]},
     {"id": "04-foliage-details", "name": "Foliage and detail props", "position": [-9, 1.8, 2], "target": [-4, 1.3, -1]},
-    {"id": "05-entrance", "name": "Entrance", "position": [-0.8, 1.8, 4], "target": [-0.8, 1.7, -4]},
+    {"id": "05-entrance", "name": "Entrance", "position": [-6, 2.1, 0], "target": [1, 2.1, -2]},
     {"id": "06-interior-dining", "name": "Interior dining", "position": [2, 1.8, -3], "target": [5, 1.5, -12]},
     {"id": "07-bar-wine", "name": "Bar and wine bottles", "position": [8, 2.2, -5], "target": [13, 2.8, -2]},
     {"id": "08-interior-outward", "name": "Interior looking outside", "position": [1, 1.8, -5], "target": [-0.8, 1.7, 5]},

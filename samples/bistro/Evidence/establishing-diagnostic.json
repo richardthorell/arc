@@ -1,0 +1,327 @@
+{
+  "status": "diagnostic-only; not an approved reference",
+  "commit": "8dbf96f8",
+  "bookmark": {
+    "id": "01-exterior-establishing",
+    "name": "Exterior establishing",
+    "position": [
+      -15,
+      5,
+      6
+    ],
+    "target": [
+      3,
+      3,
+      -5
+    ]
+  },
+  "settleFrames": 12,
+  "capture": {
+    "frameIndex": 13,
+    "shaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+    "exposureEV100": 12.073434,
+    "exposure": {
+      "brightenSpeed": 3,
+      "compensationEV": 0,
+      "darkenSpeed": 1,
+      "manualEV100": 10,
+      "maximumEV100": 20,
+      "meteredEV100": 12.07342529296875,
+      "meteredSampleWeight": 67014,
+      "metering": "average",
+      "minimumEV100": -8,
+      "mode": "automatic",
+      "multiplier": 0.00019335391698405147
+    },
+    "validationEnabled": true,
+    "validationErrors": 0,
+    "compiledGbufferDraws": 2989,
+    "compiledForwardDraws": 835,
+    "compiledMaterialPipelineCreations": 0,
+    "compiledMaterialPipelineCacheHits": 0,
+    "renderPath": "deferred",
+    "camera": {
+      "position": [
+        -15,
+        5,
+        6
+      ],
+      "forward": [
+        0.849473,
+        -0.094386,
+        -0.519122
+      ],
+      "up": [
+        0.080538,
+        0.995536,
+        -0.049217
+      ],
+      "projectionType": "perspective",
+      "nearPlane": 0.25,
+      "farPlane": 500,
+      "renderExtent": [
+        1226,
+        878
+      ],
+      "outputExtent": [
+        1226,
+        878
+      ],
+      "viewProjection": [
+        0.646638,
+        0.138958,
+        0.849897,
+        0.849473,
+        1.9e-05,
+        1.724378,
+        -0.094433,
+        -0.094386,
+        1.058524,
+        -0.084919,
+        -0.519382,
+        -0.519122,
+        3.348325,
+        -6.028009,
+        16.086792,
+        16.328751
+      ],
+      "inverseViewProjection": [
+        0.420383,
+        1e-06,
+        0.687905,
+        0,
+        0.046499,
+        0.574773,
+        -0.028416,
+        0,
+        59.969631,
+        -19.989876,
+        -23.987858,
+        -3.997975,
+        -59.150043,
+        19.905853,
+        23.480858,
+        3.999975
+      ],
+      "projection": [
+        1.240408,
+        0,
+        0,
+        0,
+        0,
+        1.732051,
+        0,
+        0,
+        0.000204,
+        0.000633,
+        -1.0005,
+        -1,
+        0,
+        0,
+        -0.250125,
+        0
+      ],
+      "telemetry": {
+        "yawDegrees": 58.570453482976205,
+        "pitchDegrees": -5.415979385765017,
+        "rollDegrees": -3.065293478615751e-05,
+        "forwardLength": 1.0000003728044307,
+        "upLength": 1.0000003049144537,
+        "orthogonality": -1.769478800879576e-07
+      }
+    }
+  },
+  "configuration": {
+    "path": "deferred",
+    "renderScale": 1,
+    "qualityTier": "standard",
+    "deviceProfile": "engine-default",
+    "cpuTier": "balanced",
+    "gpuTier": "premium",
+    "memoryTier": "balanced",
+    "dynamicResolution": true,
+    "targetFrameMilliseconds": 16.666666,
+    "geometryErrorThreshold": 1,
+    "shadowResolutionScale": 1,
+    "volumetricResolutionScale": 1,
+    "giTraceBudget": 1,
+    "reflectionRayBudget": 1,
+    "lightingTraceScale": 0.5,
+    "surfaceCacheUpdateBudget": 32,
+    "radianceProbeUpdateBudget": 8,
+    "virtualGeometryGpuBudgetBytes": 536870912,
+    "virtualGeometryCpuBudgetBytes": 268435456,
+    "virtualGeometryRequestLimit": 4096,
+    "virtualGeometryComputeCrossoverPixels": 4,
+    "virtualGeometryHardwareCrossoverPixels": 12,
+    "textureGpuBudgetBytes": 536870912,
+    "textureCpuBudgetBytes": 134217728,
+    "textureRequestLimit": 2048,
+    "virtualTextureCacheBudgetBytes": 268435456,
+    "terrainGeometryErrorScale": 1,
+    "postProcessQuality": 0.75,
+    "fallbackReasons": [
+      "virtual-texture feedback or sampling is unavailable or disabled; using conventional mip streaming",
+      "screen-space contact shadows require executable HZB and compute paths; using mapped shadows only",
+      "screen-space GI/reflections require executable HZB, temporal resolve, and storage images; using probes"
+    ]
+  },
+  "renderOptions": {
+    "requested": {
+      "renderMode": "shaded",
+      "visualization": "standard",
+      "overlay": "none",
+      "selectionOutline": false,
+      "hoverOutline": false,
+      "selectionBounds": false,
+      "componentGizmos": false,
+      "selectionHierarchy": false,
+      "shadows": true,
+      "grid": false,
+      "environment": {
+        "sky": true,
+        "fog": true,
+        "terrain": true,
+        "water": true,
+        "vegetation": true,
+        "decals": true
+      }
+    },
+    "effective": {
+      "renderMode": "shaded",
+      "visualization": "standard",
+      "overlay": "none",
+      "selectionOutline": false,
+      "hoverOutline": false,
+      "selectionBounds": false,
+      "componentGizmos": false,
+      "selectionHierarchy": false,
+      "shadows": true,
+      "grid": false,
+      "environment": {
+        "sky": true,
+        "fog": true,
+        "terrain": true,
+        "water": true,
+        "vegetation": true,
+        "decals": true
+      }
+    },
+    "applied": true,
+    "mismatches": [],
+    "acknowledgement": {
+      "sceneRevision": 2,
+      "worldEpoch": 2,
+      "frameRevision": 12
+    },
+    "state": {
+      "camera": {
+        "distance": 21.189621,
+        "focus": {
+          "position": [
+            3,
+            3,
+            -5
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "settings": {
+          "active": true,
+          "antiAliasing": "inherit",
+          "brightenSpeed": 3,
+          "clearColor": [
+            0.1,
+            0.22,
+            0.34,
+            1
+          ],
+          "darkenSpeed": 1,
+          "exposureCompensation": 0,
+          "exposureMetering": "average",
+          "exposureMode": "automatic",
+          "farPlane": 500,
+          "fovYDegrees": 60,
+          "manualEV100": 10,
+          "maximumEV100": 20,
+          "minimumEV100": -8,
+          "nearPlane": 0.25,
+          "orthographicHeight": 10,
+          "projection": "perspective"
+        },
+        "transform": {
+          "position": [
+            -15,
+            5,
+            6
+          ],
+          "rotation": [
+            -0.0412075,
+            -0.488611,
+            -0.0231106,
+            0.871222
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "cpuRenderTimeMs": 21.2161,
+      "drawCalls": 3880,
+      "fps": 0.998971858163578,
+      "frameIndex": 12,
+      "frameIntervalMs": 1001.0292000000001,
+      "frameTimeMs": 21.2161,
+      "gpuMemoryBudgetBytes": 16173105152,
+      "gpuMemoryBytes": 20054016,
+      "height": 878,
+      "renderOptions": {
+        "antiAliasing": "inherit",
+        "cameraSpeed": 4,
+        "componentGizmos": false,
+        "environment": {
+          "decals": true,
+          "fog": true,
+          "sky": true,
+          "terrain": true,
+          "vegetation": true,
+          "water": true
+        },
+        "grid": false,
+        "hoverOutline": false,
+        "overlay": "none",
+        "realtime": true,
+        "renderMode": "shaded",
+        "selectionBounds": false,
+        "selectionHierarchy": false,
+        "selectionOutline": false,
+        "shadows": true,
+        "skeletons": false,
+        "visualization": "standard"
+      },
+      "submitted": true,
+      "triangles": 4122981,
+      "vertices": 4008970,
+      "verticesComplete": true,
+      "viewportId": "viewport-1",
+      "viewportTelemetryVersion": 1,
+      "width": 1226,
+      "sceneRevision": 2,
+      "worldEpoch": 2,
+      "frameRevision": 12
+    },
+    "appliedFrameRevision": 12
+  },
+  "anomalies": []
+}

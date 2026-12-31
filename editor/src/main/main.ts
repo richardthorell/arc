@@ -1,4 +1,4 @@
-import { forgetWindowViewportEntries } from './sharedViewportLifecycle';
+import { forgetWindowViewportEntries, settleSharedViewportOperations } from './sharedViewportLifecycle';
 import {
   app,
   BrowserWindow,
@@ -324,18 +324,7 @@ const trackSharedViewportRelease = (viewportId: string): { released: Promise<voi
 
 const waitForSharedViewportRelease = async (viewportIds: readonly string[], timeoutMs = 250): Promise<void> => {
   const releases = viewportIds.flatMap((viewportId) => [...(sharedViewportOutstandingReleases.get(viewportId) ?? [])]);
-  if (releases.length === 0) return;
-  let timeout: NodeJS.Timeout | undefined;
-  try {
-    await Promise.race([
-      Promise.allSettled(releases).then(() => undefined),
-      new Promise<void>((resolve) => {
-        timeout = setTimeout(resolve, timeoutMs);
-      }),
-    ]);
-  } finally {
-    if (timeout) clearTimeout(timeout);
-  }
+  await settleSharedViewportOperations(releases, timeoutMs);
 };
 
 const setWindowSharedViewportsVisible = (target: BrowserWindow, visible: boolean): void => {
@@ -357,8 +346,9 @@ const quiesceSharedViewportsForWindow = async (target: BrowserWindow): Promise<v
 
   viewportIds.forEach((viewportId) => sharedViewportQuiescing.add(viewportId));
   if (hostClient)
-    await Promise.allSettled(
+    await settleSharedViewportOperations(
       viewportIds.map((viewportId) => hostClient!.command('viewport.setVisibility', { viewportId, visible: false })),
+      1000,
     );
 
   // Drain sends that were already queued before visibility reached the native
@@ -366,7 +356,8 @@ const quiesceSharedViewportsForWindow = async (target: BrowserWindow): Promise<v
   const tails = viewportIds
     .map((viewportId) => sharedViewportPresentationTails.get(viewportId))
     .filter((tail): tail is Promise<void> => Boolean(tail));
-  if (tails.length > 0) await Promise.allSettled(tails);
+  if (!(await settleSharedViewportOperations(tails)))
+    console.warn('Shared viewport delivery did not settle before window close; retaining normal texture ownership');
   await waitForSharedViewportRelease(viewportIds);
 };
 

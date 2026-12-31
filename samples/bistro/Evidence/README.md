@@ -7,37 +7,49 @@ They are not approved reference images or release acceptance.
 
 ![Interior material diagnostic after sky calibration](interior-diagnostic.png)
 
-The image uses the original ORCA Bistro exterior and wine interior, with ARC's
-authored material instances. All 3,880 material sections (4,152,443 triangles)
-were submitted. Vulkan validation was enabled and the capture reported zero
+![Aligned, open Bistro entrance](entrance-diagnostic.png)
+
+The images use the original ORCA Bistro exterior and wine interior, with ARC's
+authored material instances and the measured assembly correction. The 3,824
+visible material sections contain 4,122,981 triangles; original hidden doorway
+and duplicate facade sections remain in the source assets. Vulkan validation was enabled and the capture reported zero
 validation errors in each captured frame. See [street-diagnostic.json](street-diagnostic.json)
 and [interior-diagnostic.json](interior-diagnostic.json) for camera, exposure,
 executed material paths and configuration. Shadows were enabled. The sky and
 its coarse diffuse fallback now share a radiance multiplier and day/night
 attenuation. This fallback is unoccluded ambient lighting, not indirect GI.
 
-All ten initial bookmarks completed with nine diagnostic channels each; the
+All ten aligned bookmarks completed with nine diagnostic channels each; the
 [matrix](capture-matrix.json) records their actual placements and results.
 Readback publication now uses immutable snapshots after a reproduced data race
 between capture queries and presentation. A concurrent-query Vulkan regression
 passes, along with the full 44-test Vulkan suite and 272 renderer tests.
 
 The images expose unresolved work: foliage and transparent/metallic surfaces
-need material review, and establishing/bar/overview placements needed adjustment.
-The revised bookmarks still need new captures. The editor exhausted memory after
-the completed matrix; its dump identified hierarchy polling growing the ECS
-change journal through mutable reads and quadratic sibling walks. Const snapshot
-reads and linear sibling enumeration address that finding, with a regression
-under validation. No traversal, packaged run, sustained performance or stability
-result is accepted yet. Captures never update golden references.
+need material review. Revised establishing, entrance, bar and overview placements
+have been captured; the entrance now shows the continuous aligned doorway.
+An earlier matrix exhausted host memory; its dump identified hierarchy polling
+growing the ECS change journal through mutable reads and quadratic sibling walks.
+Const snapshot reads and linear sibling enumeration fix that defect, and all
+196 native editor tests pass, including the new polling regression. The full
+aligned matrix and an additional doorway capture completed without recurrence.
+Closing the window then stalled while draining shared-texture deliveries and
+required terminating the owned editor process. Shutdown waits are now bounded
+without forcibly releasing textures still owned by Chromium; a live close retest
+is pending. Process commit peaked near 10.3 GiB during
+startup and settled near 9.4 GiB during captures; this remains substantial memory
+use and is not a long-duration leak test. No walking, packaged run, sustained
+performance or 30-minute stability result is accepted yet. Captures never update
+golden references.
 
 Hardware: NVIDIA RTX 5070 Ti, driver 610.88, 16 GB VRAM; Intel i7-6700K,
 4 cores/8 threads; 16 GB system RAM; Windows 10 Home build 19045. This was a
 RelWithDebInfo editor diagnostic run with readbacks and validation, not a Shipping
 benchmark. Concurrent builds exhausted system commit headroom and failed with
 out-of-memory errors. Subsequent capture and timing work must run separately from
-compilation. The matrix was run without concurrent builds, so its later memory
-failure is a separate reproduced editor defect rather than build contention.
+compilation. Both matrices ran without concurrent builds, distinguishing the
+earlier editor allocation failure from build contention. Electron also reports
+intermittent shared-texture release errors; these remain under investigation.
 
 Environment artwork: Amazon Lumberyard Bistro, distributed by NVIDIA ORCA under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Original attribution and
