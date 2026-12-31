@@ -8,6 +8,7 @@
 #include <fstream>
 #include <limits>
 #include <optional>
+#include <sstream>
 #include <unordered_set>
 #include <utility>
 
@@ -483,10 +484,17 @@ input_config_load_result load_input_config(const std::filesystem::path& path)
 {
     std::ifstream stream(path, std::ios::binary);
     if (!stream) return {.error = "input config could not be read: " + path.generic_string()};
+    std::ostringstream text;
+    text << stream.rdbuf();
+    if (stream.bad()) return {.error = "input config could not be read: " + path.generic_string()};
+    return parse_input_config(text.str());
+}
+
+input_config_load_result parse_input_config(std::string_view text)
+{
     try
     {
-        nlohmann::json root;
-        stream >> root;
+        const auto root = nlohmann::json::parse(text);
         if (!root.is_object()) return {.error = "input config root must be an object"};
 
         std::string version_error;

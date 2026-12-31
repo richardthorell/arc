@@ -121,7 +121,7 @@ export type ViewportCameraInput = {
 
 export type ViewportPointerInput = {
   viewportId: string;
-  phase: 'down' | 'move' | 'up' | 'wheel' | 'leave' | 'cancel';
+  phase: 'down' | 'move' | 'up' | 'wheel' | 'leave' | 'cancel' | 'relativeMove';
   x: number;
   y: number;
   button?: number;

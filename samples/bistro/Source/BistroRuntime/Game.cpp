@@ -22,6 +22,7 @@ packaged_client_definition configure_packaged_client()
                        .configuration = ARC_GAME_BUILD_CONFIGURATION,
                        .project_guid = "2a2e1d64-0256-4810-9c36-c33cf406871a"};
     client.config.title = "Bistro";
+    client.config.relative_mouse = true;
     Bistro::register_runtime(client.registrations);
     return client;
 }

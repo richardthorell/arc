@@ -1,6 +1,7 @@
 #include <arc/render/mesh.h>
 #include <arc/scene/transforms.h>
 #include <arc/persistence/persistence.h>
+#include "scene_collision.h"
 
 #include <nlohmann/json.hpp>
 
@@ -37,10 +38,13 @@ int main(int argc, char** argv)
         output << sealed.text;
         return output ? 0 : 1;
     }
-    if (argc != 4)
+    const bool collision = argc == 7 && std::string_view(argv[4]) == "--collision";
+    if (argc != 4 && !collision)
     {
         std::cerr << "Usage: arc-scene-inspect <source> <asset-root> <report.json>\n";
         std::cerr << "       arc-scene-inspect --seal <unsealed.json> <document.json>\n";
+        std::cerr << "       arc-scene-inspect <source> <asset-root> <report.json> --collision <selection.json> "
+                     "<shape.arccollision>\n";
         return 2;
     }
     arc::render::scene_import_options options;
@@ -147,5 +151,6 @@ int main(int argc, char** argv)
     output << report.dump(2) << '\n';
     if (!output) return 1;
     std::cout << report["counts"].dump() << '\n';
+    if (collision && !write_scene_collision(imported, world, argv[5], argv[6])) return 1;
     return 0;
 }

@@ -10,16 +10,26 @@ endif()
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
-set(arc_components Runtime Project Scene EditorModuleSDK)
+set(arc_components Runtime Project Scene Physics EditorModuleSDK)
 if(WIN32)
   list(APPEND arc_components PlatformWindows Vulkan)
 endif()
 find_package(ARC 0.1.0 EXACT CONFIG REQUIRED COMPONENTS ${arc_components})
 unset(arc_components)
 
-add_library(BistroRuntime STATIC Source/BistroRuntime/Runtime.cpp)
+set(bistro_generated "${CMAKE_CURRENT_BINARY_DIR}/generated/bistro")
+add_custom_command(
+  OUTPUT "${bistro_generated}/BistroData.h" "${bistro_generated}/BistroFont.cpp"
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_game_data.py"
+    --project "${CMAKE_CURRENT_SOURCE_DIR}" --output "${bistro_generated}"
+  DEPENDS tools/embed_game_data.py Config/Player.json Config/Input.json Content/Fonts/NotoSans.ttf
+  VERBATIM)
+add_library(BistroRuntime STATIC Source/BistroRuntime/Runtime.cpp Source/BistroRuntime/Walkthrough.cpp
+  "${bistro_generated}/BistroFont.cpp")
 target_compile_features(BistroRuntime PUBLIC cxx_std_20)
-target_link_libraries(BistroRuntime PUBLIC ARC::Runtime ARC::Scene)
+target_link_libraries(BistroRuntime PUBLIC ARC::Runtime ARC::Scene ARC::Project)
+target_include_directories(BistroRuntime PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Source/BistroRuntime"
+  PRIVATE "${bistro_generated}")
 arc_generate_reflection(
   TARGET BistroRuntime
   NAMESPACE Bistro::generated
@@ -55,7 +65,8 @@ if(WIN32)
     arc_register_runtime_output(TARGET BistroGame
       PROJECT_GUID "2a2e1d64-0256-4810-9c36-c33cf406871a" ENGINE_VERSION "0.1.0"
       PROFILE "${ARC_WORKFLOW_PROFILE}" RENDERER vulkan ROLE client
-      LIBRARIES ARC::RenderVulkan)
+      LIBRARIES ARC::RenderVulkan
+      NOTICES "${CMAKE_CURRENT_SOURCE_DIR}/Content/Fonts/OFL.txt")
   endif()
   add_custom_command(TARGET BistroGame POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different

@@ -447,8 +447,7 @@ bool light_value(std::string_view json, std::string_view key, host_light_snapsho
         optional_number("sourceAngleDegrees", out.source_angle_degrees) &&
         optional_number("sourceRadius", out.source_radius) && optional_number("sourceLength", out.source_length) &&
         optional_string("cookiePath", out.cookie_path) && optional_string("iesProfilePath", out.ies_profile_path) &&
-        optional_number("cookieSize", out.cookie_size) &&
-        optional_number("shadowResolution", out.shadow_resolution) &&
+        optional_number("cookieSize", out.cookie_size) && optional_number("shadowResolution", out.shadow_resolution) &&
         optional_number("shadowPriority", out.shadow_priority) &&
         optional_number("shadowStrength", out.shadow_strength) && optional_number("shadowBias", out.shadow_bias) &&
         optional_number("shadowNormalBias", out.shadow_normal_bias) && optional_number("shadowFilter", shadow_filter) &&
@@ -1469,8 +1468,8 @@ std::string to_json(const host_light_snapshot& light)
     stream << "{\"kind\":" << quote(kind) << ",\"unit\":" << quote(unit) << ",\"color\":" << vec3_json(light.color)
            << ",\"intensity\":" << light.intensity << ",\"range\":" << light.range
            << ",\"sourceAngleDegrees\":" << light.source_angle_degrees << ",\"sourceRadius\":" << light.source_radius
-           << ",\"sourceLength\":" << light.source_length << ",\"cookieSize\":" << light.cookie_size << ",\"cookiePath\":" << quote(light.cookie_path)
-           << ",\"iesProfilePath\":" << quote(light.ies_profile_path)
+           << ",\"sourceLength\":" << light.source_length << ",\"cookieSize\":" << light.cookie_size
+           << ",\"cookiePath\":" << quote(light.cookie_path) << ",\"iesProfilePath\":" << quote(light.ies_profile_path)
            << ",\"innerAngleDegrees\":" << light.inner_angle_degrees
            << ",\"outerAngleDegrees\":" << light.outer_angle_degrees << ",\"width\":" << light.width
            << ",\"height\":" << light.height << ",\"twoSided\":" << bool_json(light.two_sided)
@@ -1927,12 +1926,13 @@ std::string to_json(const host_command_envelope& envelope)
                        '}';
             else if constexpr (std::is_same_v<type, host_viewport_pointer_command>)
             {
-                const char* phase = payload.phase == host_viewport_pointer_phase::down     ? "down"
-                                    : payload.phase == host_viewport_pointer_phase::up     ? "up"
-                                    : payload.phase == host_viewport_pointer_phase::wheel  ? "wheel"
-                                    : payload.phase == host_viewport_pointer_phase::leave  ? "leave"
-                                    : payload.phase == host_viewport_pointer_phase::cancel ? "cancel"
-                                                                                           : "move";
+                const char* phase = payload.phase == host_viewport_pointer_phase::down            ? "down"
+                                    : payload.phase == host_viewport_pointer_phase::up            ? "up"
+                                    : payload.phase == host_viewport_pointer_phase::wheel         ? "wheel"
+                                    : payload.phase == host_viewport_pointer_phase::leave         ? "leave"
+                                    : payload.phase == host_viewport_pointer_phase::cancel        ? "cancel"
+                                    : payload.phase == host_viewport_pointer_phase::relative_move ? "relativeMove"
+                                                                                                  : "move";
                 return "{\"viewportId\":" + quote(payload.viewport_id) + ",\"phase\":" + quote(phase) +
                        ",\"x\":" + std::to_string(payload.x) + ",\"y\":" + std::to_string(payload.y) +
                        ",\"button\":" + std::to_string(payload.button) + ",\"wheel\":" + std::to_string(payload.wheel) +
@@ -3381,9 +3381,13 @@ bool from_json(std::string_view json, host_command_envelope& envelope, std::stri
         host_viewport_pointer_command command;
         string_value(payload, "viewportId", command.viewport_id);
         static constexpr std::pair<std::string_view, host_viewport_pointer_phase> phases[]{
-            {"down", host_viewport_pointer_phase::down},   {"move", host_viewport_pointer_phase::move},
-            {"up", host_viewport_pointer_phase::up},       {"wheel", host_viewport_pointer_phase::wheel},
-            {"leave", host_viewport_pointer_phase::leave}, {"cancel", host_viewport_pointer_phase::cancel}};
+            {"down", host_viewport_pointer_phase::down},
+            {"move", host_viewport_pointer_phase::move},
+            {"up", host_viewport_pointer_phase::up},
+            {"wheel", host_viewport_pointer_phase::wheel},
+            {"leave", host_viewport_pointer_phase::leave},
+            {"cancel", host_viewport_pointer_phase::cancel},
+            {"relativeMove", host_viewport_pointer_phase::relative_move}};
         parse_enum(payload, "phase", phases, std::size(phases), command.phase);
         number_value(payload, "x", command.x);
         number_value(payload, "y", command.y);

@@ -3,6 +3,7 @@
 #include <arc/ecs/hierarchy.h>
 #include <arc/scene/components.h>
 #include <arc/scene/persistence.h>
+#include "runtime_environment.h"
 
 #include <algorithm>
 #include <exception>
@@ -74,13 +75,7 @@ bool populate_component(ecs::world& destination, ecs::entity entity,
     if (record.type == ecs::component_metadata<world_environment_component>().id)
     {
         if (!decode_component<world_environment_component>(destination, entity, record, registry, error)) return false;
-        if (!destination.has<sky_atmosphere_component>(entity)) destination.emplace<sky_atmosphere_component>(entity);
-        if (!destination.has<celestial_sky_component>(entity)) destination.emplace<celestial_sky_component>(entity);
-        if (!destination.has<cloud_layers_component>(entity)) destination.emplace<cloud_layers_component>(entity);
-        if (!destination.has<environment_lighting_component>(entity))
-            destination.emplace<environment_lighting_component>(entity);
-        if (!destination.has<height_fog_component>(entity)) destination.emplace<height_fog_component>(entity);
-        return true;
+        return detail::populate_environment_settings(destination, entity, record, error);
     }
 #define ARC_DECODE_SCENE_COMPONENT(Type)                                                                               \
     if (record.type == ecs::component_metadata<Type>().id)                                                             \

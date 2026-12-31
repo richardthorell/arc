@@ -93,6 +93,29 @@ TEST_CASE("V3.4c.1 requires an exact subresource for multi-mesh artifacts")
     CHECK_FALSE(arc::render::decode_conventional_mesh_artifact(bytes, "Missing"));
 }
 
+TEST_CASE("Conventional batch decode validates every LOD and preserves mesh identities")
+{
+    auto bytes = artifact(true, 2);
+    auto decoded = arc::render::decode_conventional_mesh_artifact_all(bytes);
+    REQUIRE(decoded);
+    REQUIRE(decoded.value().size() == 2);
+    CHECK(decoded.value()[0].mesh.name == "Body");
+    CHECK(decoded.value()[1].mesh.name == "Wheels");
+    CHECK(decoded.value()[0].mesh.indices.size() == 3);
+    bytes.pop_back();
+    CHECK_FALSE(arc::render::decode_conventional_mesh_artifact_all(bytes));
+    bytes.clear();
+    append_string(bytes, "ARC_MESH_3");
+    append(bytes, 2u);
+    add_mesh(bytes, "Repeated", 1, "mesh/1", "old/one");
+    add_mesh(bytes, "Repeated", 1, "mesh/2", "old/two");
+    decoded = arc::render::decode_conventional_mesh_artifact_all(bytes);
+    REQUIRE(decoded);
+    CHECK(decoded.value()[0].mesh.source_id == "mesh/1");
+    CHECK(decoded.value()[1].mesh.aliases.front() == "old/two");
+    CHECK_FALSE(arc::render::decode_conventional_mesh_artifact(bytes, "Repeated"));
+}
+
 TEST_CASE("V3.4c.1 rejects truncated payloads and trailing bytes")
 {
     auto bytes = artifact();

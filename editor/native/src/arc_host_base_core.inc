@@ -954,7 +954,8 @@ bool valid_light(const host_light_snapshot& light) noexcept
     const bool color_valid =
         finite_nonnegative(light.color.x) && finite_nonnegative(light.color.y) && finite_nonnegative(light.color.z);
     const bool common_valid =
-        color_valid && finite_nonnegative(light.intensity) && std::isfinite(light.cookie_size) && light.cookie_size > 0.0f && finite_nonnegative(light.source_angle_degrees) &&
+        color_valid && finite_nonnegative(light.intensity) && std::isfinite(light.cookie_size) &&
+        light.cookie_size > 0.0f && finite_nonnegative(light.source_angle_degrees) &&
         light.source_angle_degrees <= 45.0f && finite_nonnegative(light.source_radius) &&
         finite_nonnegative(light.source_length) && std::isfinite(light.temperature_kelvin) &&
         light.temperature_kelvin >= 1000.0f && light.temperature_kelvin <= 40000.0f &&
@@ -2332,24 +2333,30 @@ struct arc_host::state
         if (!play_world->view<scene::static_collider_component>().entities().empty() ||
             !play_world->view<scene::character_controller_component>().entities().empty())
         {
-            auto* physics = simulation.services().find<project::runtime_physics_service>(scene::physics_transform_authority_service::service_id);
-            const auto attached = physics->attach(*runtime_world, [this](assets::asset_guid guid)
-            {
-                using result = physics::world_result<physics::collision_asset>;
-                const auto asset = asset_registry ? asset_registry->find(guid) : std::nullopt;
-                if (!asset || asset->type != assets::asset_types::collision) return result::failure("Missing collision asset in the editor registry");
-                const auto path = resolve_project_document(project.root, asset->source_path, true);
-                if (!path) return result::failure("Collision source must be inside the project");
-                std::ifstream input(*path, std::ios::binary | std::ios::ate);
-                const auto length = input.tellg();
-                if (!input || length <= 0 || length > 64 * 1024 * 1024) return result::failure("Cannot read bounded collision source");
-                std::string source(static_cast<std::size_t>(length), '\0');
-                input.seekg(0);
-                if (!input.read(source.data(), length)) return result::failure("Cannot read collision source");
-                auto cooked = physics::cook_collision_asset(source);
-                if (!cooked) return result::failure(cooked.error());
-                return physics::decode_collision_asset(cooked.value());
-            });
+            auto* physics = simulation.services().find<project::runtime_physics_service>(
+                scene::physics_transform_authority_service::service_id);
+            const auto attached =
+                physics->attach(*runtime_world,
+                                [this](assets::asset_guid guid)
+                                {
+                                    using result = physics::world_result<physics::collision_asset>;
+                                    const auto asset = asset_registry ? asset_registry->find(guid) : std::nullopt;
+                                    if (!asset || asset->type != assets::asset_types::collision)
+                                        return result::failure("Missing collision asset in the editor registry");
+                                    const auto path = resolve_project_document(project.root, asset->source_path, true);
+                                    if (!path) return result::failure("Collision source must be inside the project");
+                                    std::ifstream input(*path, std::ios::binary | std::ios::ate);
+                                    const auto length = input.tellg();
+                                    if (!input || length <= 0 || length > 64 * 1024 * 1024)
+                                        return result::failure("Cannot read bounded collision source");
+                                    std::string source(static_cast<std::size_t>(length), '\0');
+                                    input.seekg(0);
+                                    if (!input.read(source.data(), length))
+                                        return result::failure("Cannot read collision source");
+                                    auto cooked = physics::cook_collision_asset(source);
+                                    if (!cooked) return result::failure(cooked.error());
+                                    return physics::decode_collision_asset(cooked.value());
+                                });
             if (!attached)
             {
                 play_start_error = attached.error();
@@ -2904,8 +2911,7 @@ host_response arc_host::execute(const host_command_envelope& command)
                 push_event(state_->events, state_->event_sequence, host_event_type::command_failed, message, entity);
                 return host_response{.request_id = request_id, .succeeded = false, .error = std::move(message)};
             };
-            const auto success = [request_id](std::string payload_json = "{}")
-            {
+            const auto success = [request_id](std::string payload_json = "{}") {
                 return host_response{
                     .request_id = request_id, .succeeded = true, .payload_json = std::move(payload_json)};
             };
@@ -2930,8 +2936,7 @@ host_response arc_host::execute(const host_command_envelope& command)
                     {
                         const auto editor_module =
                             std::find_if(descriptor.value().modules.begin(), descriptor.value().modules.end(),
-                                         [&](const auto& module)
-                                         {
+                                         [&](const auto& module) {
                                              return module.enabled && module.kind == project::module_kind::editor &&
                                                     module.id == payload.editor_module_id;
                                          });
@@ -2946,8 +2951,8 @@ host_response arc_host::execute(const host_command_envelope& command)
                     const auto* authoring_scene = descriptor.value().default_scene
                                                       ? &*descriptor.value().default_scene
                                                       : project::resolve_startup_scene(descriptor.value(), false);
-                    resolved.default_scene = authoring_scene ? std::filesystem::path{authoring_scene->path_hint}
-                                                             : std::filesystem::path{};
+                    resolved.default_scene =
+                        authoring_scene ? std::filesystem::path{authoring_scene->path_hint} : std::filesystem::path{};
                     resolved.project_guid = descriptor.value().guid;
                     resolved.engine_version = descriptor.value().engine_version;
                 }
@@ -3465,7 +3470,9 @@ host_response arc_host::execute(const host_command_envelope& command)
             else if constexpr (std::is_same_v<command_type, host_runtime_pause_command>)
             {
                 if (state_->preview_stopped) return fail("No play session is active");
-                if (auto* physics = state_->simulation.services().find<project::runtime_physics_service>(scene::physics_transform_authority_service::service_id)) physics->clear_inputs();
+                if (auto* physics = state_->simulation.services().find<project::runtime_physics_service>(
+                        scene::physics_transform_authority_service::service_id))
+                    physics->clear_inputs();
                 state_->simulation.pause();
                 ++state_->runtime_revision;
                 const auto snapshot = runtime_snapshot();
@@ -3615,9 +3622,8 @@ host_response arc_host::execute(const host_command_envelope& command)
                 const auto saved =
                     save_scene_document(snapshot, state_->project.root, path, state_->asset_registry.get());
                 if (!saved.succeeded) return fail(saved.message.empty() ? "Scene autosave failed" : saved.message);
-                return success("{\"path\":" + to_json_string(path.generic_string()) +
-                               ",\"sceneGuid\":" + to_json_string(ecs::to_string(state_->scene.scene_guid)) +
-                               ",\"sourceScenePath\":" +
+                return success("{\"path\":" + to_json_string(path.generic_string()) + ",\"sceneGuid\":" +
+                               to_json_string(ecs::to_string(state_->scene.scene_guid)) + ",\"sourceScenePath\":" +
                                to_json_string(state_->scene.active_scene_path.generic_string()) +
                                ",\"historyRevision\":" + std::to_string(state_->history.snapshot().revision) + '}');
             }
@@ -5932,6 +5938,9 @@ host_response arc_host::execute(const host_command_envelope& command)
                     case host_viewport_pointer_phase::move:
                         input.type = framework::event_type::mouse_moved;
                         break;
+                    case host_viewport_pointer_phase::relative_move:
+                        input.type = framework::event_type::mouse_relative;
+                        break;
                     case host_viewport_pointer_phase::up:
                         input.type = framework::event_type::mouse_button_up;
                         input.button = viewport_mouse_button(payload.button);
@@ -5942,7 +5951,9 @@ host_response arc_host::execute(const host_command_envelope& command)
                         break;
                     case host_viewport_pointer_phase::leave:
                     case host_viewport_pointer_phase::cancel:
-                        if (auto* physics = state_->simulation.services().find<project::runtime_physics_service>(scene::physics_transform_authority_service::service_id)) physics->clear_inputs();
+                        if (auto* physics = state_->simulation.services().find<project::runtime_physics_service>(
+                                scene::physics_transform_authority_service::service_id))
+                            physics->clear_inputs();
                         input.type = framework::event_type::focus_lost;
                         input.x = 0;
                         input.y = 0;
@@ -6234,10 +6245,8 @@ host_response arc_host::execute(const host_command_envelope& command)
                 if (payload.trace_source) request.channels.push_back(render::render_capture_channel::trace_source);
                 if (payload.distance_field)
                     request.channels.push_back(render::render_capture_channel::mesh_distance_field);
-                if (payload.motion_vectors)
-                    request.channels.push_back(render::render_capture_channel::motion_vectors);
-                if (payload.temporal_color)
-                    request.channels.push_back(render::render_capture_channel::temporal_color);
+                if (payload.motion_vectors) request.channels.push_back(render::render_capture_channel::motion_vectors);
+                if (payload.temporal_color) request.channels.push_back(render::render_capture_channel::temporal_color);
                 if (payload.temporal_moments)
                     request.channels.push_back(render::render_capture_channel::temporal_moments);
                 if (payload.temporal_confidence)
@@ -7086,38 +7095,50 @@ host_response arc_host::query(const host_query_envelope& query) const
                     ",\"shaderBundle\":" + to_json_string(capture.builtin_shader_bundle) +
                     ",\"presentationDeltaSeconds\":" + std::to_string(capture.presentation_delta_seconds) +
                     ",\"exposureEV100\":" + std::to_string(capture.exposure_ev100) +
-                    ",\"exposureValid\":" + std::string(capture.exposure_valid ? "true" : "false") +
-                    ",\"exposure\":" + nlohmann::json{
-                        {"mode", capture.exposure_settings_used.mode == render::exposure_mode::automatic ? "automatic" : "manual"},
-                        {"metering", capture.exposure_settings_used.metering == render::exposure_metering_mode::center_weighted ? "centerWeighted" : "average"},
-                        {"manualEV100", capture.exposure_settings_used.manual_ev100},
-                        {"compensationEV", capture.exposure_settings_used.compensation_ev},
-                        {"minimumEV100", capture.exposure_settings_used.minimum_ev100},
-                        {"maximumEV100", capture.exposure_settings_used.maximum_ev100},
-                        {"brightenSpeed", capture.exposure_settings_used.brighten_speed},
-                        {"darkenSpeed", capture.exposure_settings_used.darken_speed},
-                        {"multiplier", capture.exposure_multiplier},
-                        {"meteredEV100", capture.metered_ev100},
-                        {"meteredSampleWeight", capture.metered_sample_weight}}.dump() +
+                    ",\"exposureValid\":" + std::string(capture.exposure_valid ? "true" : "false") + ",\"exposure\":" +
+                    nlohmann::json{{"mode", capture.exposure_settings_used.mode == render::exposure_mode::automatic
+                                                ? "automatic"
+                                                : "manual"},
+                                   {"metering", capture.exposure_settings_used.metering ==
+                                                        render::exposure_metering_mode::center_weighted
+                                                    ? "centerWeighted"
+                                                    : "average"},
+                                   {"manualEV100", capture.exposure_settings_used.manual_ev100},
+                                   {"compensationEV", capture.exposure_settings_used.compensation_ev},
+                                   {"minimumEV100", capture.exposure_settings_used.minimum_ev100},
+                                   {"maximumEV100", capture.exposure_settings_used.maximum_ev100},
+                                   {"brightenSpeed", capture.exposure_settings_used.brighten_speed},
+                                   {"darkenSpeed", capture.exposure_settings_used.darken_speed},
+                                   {"multiplier", capture.exposure_multiplier},
+                                   {"meteredEV100", capture.metered_ev100},
+                                   {"meteredSampleWeight", capture.metered_sample_weight}}
+                        .dump() +
                     ",\"validationEnabled\":" + std::string(capture.profile.validation_enabled ? "true" : "false") +
                     ",\"validationErrors\":" + std::to_string(capture.profile.validation_error_count) +
                     ",\"compiledGbufferDraws\":" + std::to_string(capture.profile.compiled_gbuffer_draws) +
                     ",\"compiledForwardDraws\":" + std::to_string(capture.profile.compiled_forward_draws) +
-                    ",\"compiledMaterialPipelineCreations\":" + std::to_string(capture.profile.compiled_material_pipeline_creations) +
-                    ",\"compiledMaterialPipelineCacheHits\":" + std::to_string(capture.profile.compiled_material_pipeline_cache_hits) +
-                    ",\"lightShaping\":" + nlohmann::json{{"cookies", capture.profile.light_shaping.cookies},
-                        {"iesProfiles", capture.profile.light_shaping.ies_profiles},
-                        {"residentLayers", capture.profile.light_shaping.resident_layers},
-                        {"diagnostics", capture.profile.light_shaping.diagnostics},
-                        {"assetDiagnostic", state_->light_asset_error}}.dump() +
-                    ",\"renderPath\":" + to_json_string(capture.profile.configuration.path == render::render_path::deferred ? "deferred" : "forwardPlus") +
-                    ",\"temporalHistoryValid\":" + std::string(capture.profile.temporal.history_valid ? "true" : "false") +
-                    ",\"camera\":{\"position\":[" +
-                    std::to_string(capture_camera.position[0]) + ',' + std::to_string(capture_camera.position[1]) +
-                    ',' + std::to_string(capture_camera.position[2]) + "],\"forward\":[" +
-                    std::to_string(capture_camera.forward[0]) + ',' + std::to_string(capture_camera.forward[1]) + ',' +
-                    std::to_string(capture_camera.forward[2]) + "],\"up\":[" + std::to_string(capture_camera.up[0]) +
-                    ',' + std::to_string(capture_camera.up[1]) + ',' + std::to_string(capture_camera.up[2]) +
+                    ",\"compiledMaterialPipelineCreations\":" +
+                    std::to_string(capture.profile.compiled_material_pipeline_creations) +
+                    ",\"compiledMaterialPipelineCacheHits\":" +
+                    std::to_string(capture.profile.compiled_material_pipeline_cache_hits) + ",\"lightShaping\":" +
+                    nlohmann::json{{"cookies", capture.profile.light_shaping.cookies},
+                                   {"iesProfiles", capture.profile.light_shaping.ies_profiles},
+                                   {"residentLayers", capture.profile.light_shaping.resident_layers},
+                                   {"diagnostics", capture.profile.light_shaping.diagnostics},
+                                   {"assetDiagnostic", state_->light_asset_error}}
+                        .dump() +
+                    ",\"renderPath\":" +
+                    to_json_string(capture.profile.configuration.path == render::render_path::deferred
+                                       ? "deferred"
+                                       : "forwardPlus") +
+                    ",\"temporalHistoryValid\":" +
+                    std::string(capture.profile.temporal.history_valid ? "true" : "false") +
+                    ",\"camera\":{\"position\":[" + std::to_string(capture_camera.position[0]) + ',' +
+                    std::to_string(capture_camera.position[1]) + ',' + std::to_string(capture_camera.position[2]) +
+                    "],\"forward\":[" + std::to_string(capture_camera.forward[0]) + ',' +
+                    std::to_string(capture_camera.forward[1]) + ',' + std::to_string(capture_camera.forward[2]) +
+                    "],\"up\":[" + std::to_string(capture_camera.up[0]) + ',' + std::to_string(capture_camera.up[1]) +
+                    ',' + std::to_string(capture_camera.up[2]) +
                     "],\"projectionType\":" + to_json_string(orthographic ? "orthographic" : "perspective") +
                     ",\"nearPlane\":" + std::to_string(capture_camera.near_plane) +
                     ",\"farPlane\":" + std::to_string(capture_camera.far_plane) + ",\"renderExtent\":[" +
@@ -8763,8 +8784,7 @@ host_viewport_frame arc_host::request_viewport(const host_viewport_request& requ
                 const float max_x = static_cast<float>(region.bounds.max_x - authored.coordinates.origin_x);
                 const float min_z = static_cast<float>(region.bounds.min_z - authored.coordinates.origin_z);
                 const float max_z = static_cast<float>(region.bounds.max_z - authored.coordinates.origin_z);
-                const auto point = [&](float x, float z)
-                {
+                const auto point = [&](float x, float z) {
                     return math::transform_point(
                         world, math::vector3f{x, scene::sample_terrain_height(*terrain, x, z) + 0.08f, z});
                 };

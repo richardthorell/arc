@@ -30,5 +30,7 @@ samples/bistro/Content/Source/**/*.dds filter=lfs diff=lfs merge=lfs -text
 samples/bistro/Content/Source/**/*.tga filter=lfs diff=lfs merge=lfs -text
 samples/bistro/Content/Source/**/*.TGA filter=lfs diff=lfs merge=lfs -text
 samples/bistro/Content/Source/**/*.hdr filter=lfs diff=lfs merge=lfs -text
+samples/bistro/Content/Fonts/*.ttf filter=lfs diff=lfs merge=lfs -text
+samples/bistro/Content/Fonts/OFL.txt -text
 # Keep upstream notices byte-identical to the source manifest on every platform.
 samples/bistro/ThirdParty/ORCA/* -text

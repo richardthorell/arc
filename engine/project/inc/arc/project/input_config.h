@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace arc::project
@@ -79,6 +80,9 @@ struct [[nodiscard]] input_config_apply_result
 
 /** Load the project semantic input mapping stored in Config/Input.json. */
 [[nodiscard]] input_config_load_result load_input_config(const std::filesystem::path& path);
+
+/** Parse the same mapping from packaged or embedded project data. */
+[[nodiscard]] input_config_load_result parse_input_config(std::string_view text);
 
 /** Save the project mapping using ARC's deterministic canonical JSON schema. */
 [[nodiscard]] input_config_save_result save_input_config(const input_config& config, const std::filesystem::path& path);

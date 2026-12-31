@@ -29,6 +29,9 @@ public:
     [[nodiscard]] bool teleport(framework::runtime_entity entity, const math::vector3f& world_feet_position);
     [[nodiscard]] bool suspend(framework::runtime_entity entity, bool suspended);
     void clear_inputs() noexcept;
+    /** Changes when a world is paused or its input is cleared. Gameplay-owned
+     * held-state adapters must reset before submitting input for the new epoch. */
+    [[nodiscard]] std::uint64_t input_epoch(framework::runtime_world_id world) const noexcept;
     [[nodiscard]] std::size_t world_count() const noexcept;
     [[nodiscard]] scene::physics_transform_owner owner(framework::runtime_world_id world,
                                                        ecs::entity entity) const noexcept override;

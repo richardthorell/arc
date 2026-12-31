@@ -27,6 +27,9 @@ struct application_config
     bool start_focused{true};
     bool maximized{false};
     simulation_config simulation{};
+    /** Opt in to host relative mouse capture on click. Escape/focus loss release
+     * capture. Hosts without relative-pointer support keep ordinary pointer events. */
+    bool relative_mouse{};
 };
 
 /**

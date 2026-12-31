@@ -13,6 +13,7 @@
 #include <arc/scene/runtime_scene.h>
 
 #include <optional>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -21,15 +22,15 @@ namespace arc::project
 struct decoded_scene_render_resource
 {
     ecs::entity_guid entity{};
-    render::mesh_data mesh;
+    std::shared_ptr<const render::mesh_data> mesh;
     bool procedural_primitive{};
     assets::asset_guid material_guid{};
     assets::asset_guid shader_material_guid{};
     std::optional<render::cooked_material_instance_values> instance;
     std::optional<render::cooked_material_metadata> material;
     std::optional<render::cooked_material_texture_manifest> material_textures;
-    std::vector<render::cooked_material_shader> material_shaders;
-    std::vector<std::pair<assets::asset_guid, render::texture_data>> textures;
+    std::shared_ptr<const std::vector<render::cooked_material_shader>> material_shaders;
+    std::vector<std::pair<assets::asset_guid, std::shared_ptr<const render::texture_data>>> textures;
 };
 
 using decoded_scene_render_resources = std::vector<decoded_scene_render_resource>;

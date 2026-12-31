@@ -167,6 +167,13 @@ TEST_CASE("arc host protocol serializes command and query envelopes")
                                                                .x = 640,
                                                                .y = 360,
                                                                .alt = true}},
+        {.request_id = 31,
+         .payload =
+             arc::editor::host_viewport_pointer_command{.viewport_id = "scene-shared",
+                                                        .phase =
+                                                            arc::editor::host_viewport_pointer_phase::relative_move,
+                                                        .x = -37,
+                                                        .y = 12}},
         {.request_id = 10,
          .payload =
              arc::editor::host_viewport_set_camera_mode_command{.projection =
