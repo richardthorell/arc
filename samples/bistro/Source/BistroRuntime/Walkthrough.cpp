@@ -216,7 +216,7 @@ void route_input(walker& state, const physics::character_state& character,
     if (state.route_waypoint_seconds > 30.0f)
         throw std::runtime_error("Bistro walking benchmark stalled at waypoint " +
                                  std::to_string(state.route_waypoint));
-    auto offset = data::walkthrough_route[state.route_waypoint] - character.position;
+    math::vector3f offset = data::walkthrough_route[state.route_waypoint] - character.position;
     if (std::hypot(offset[0], offset[2]) < 0.2f && std::abs(offset[1]) < 0.15f && character.grounded)
     {
         ++state.route_reached;
