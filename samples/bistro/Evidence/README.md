@@ -42,6 +42,20 @@ use and is not a long-duration leak test. No walking, packaged run, sustained
 performance or 30-minute stability result is accepted yet. Captures never update
 golden references.
 
+A subsequent full-scene foliage capture exposed a compiled masked-material
+fallback: deferred execution accepted only opaque materials, and the generic
+depth prepass could not evaluate graph opacity. Compiled cutouts now evaluate
+and write depth in the G-buffer pass. A GPU regression verifies foreground color,
+background visibility and depth through holes in both draw orders (90 assertions,
+validation enabled). A new full-scene visual review is still required. Compiled
+graph opacity in shadow passes remains separate unfinished work.
+
+The live close retest also failed to exit normally after the window-close request;
+the owned editor process tree was terminated to allow rebuilding. Bounded
+shared-texture waits alone have not established clean shutdown acceptance. The
+run also logged Electron shared-texture release errors. Neither shutdown nor the
+30-minute stability gate is complete.
+
 Hardware: NVIDIA RTX 5070 Ti, driver 610.88, 16 GB VRAM; Intel i7-6700K,
 4 cores/8 threads; 16 GB system RAM; Windows 10 Home build 19045. This was a
 RelWithDebInfo editor diagnostic run with readbacks and validation, not a Shipping

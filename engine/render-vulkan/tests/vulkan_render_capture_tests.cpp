@@ -483,6 +483,53 @@ TEST_CASE("Vulkan skinned motion includes deformation with stationary camera and
 }
 
 #if defined(ARC_CAPTURE_MATERIAL_COMPILER)
+TEST_CASE("Vulkan compiled cutouts preserve color and depth through holes", "[gpu][capture][materials]")
+{
+    for (const bool foreground_first : {false, true})
+    {
+        CAPTURE(foreground_first);
+        capture_fixture fixture(false, anti_aliasing_method::disabled);
+        area_receiver(fixture);
+        material_descriptor cutout;
+        cutout.alpha_mode = material_alpha_mode::masked;
+        cutout =
+            compile_capture_material(cutout, "ArcSurfaceData arc_evaluate_material(ArcSurfaceInput input) { "
+                                             "ArcSurfaceData s = arcDefaultSurface(input.normalWS); "
+                                             "s.baseColor = float3(0,1,0); s.opacity = input.positionWS.x > 0 ? 1 : 0; "
+                                             "s.alphaCutoff = 0.5; return s; }");
+        const auto background = compile_capture_material(
+            {}, "ArcSurfaceData arc_evaluate_material(ArcSurfaceInput input) { "
+                "ArcSurfaceData s = arcDefaultSurface(input.normalWS); s.baseColor = float3(1,0,0); return s; }");
+        auto front = fixture.world.items[0];
+        front.model(2, 3) = -0.2f;
+        front.material = fixture.service.create_material(cutout);
+        auto back = fixture.world.items[0];
+        back.model(2, 3) = 0.2f;
+        back.object_id = make_render_object_id(42, 1);
+        back.material = fixture.service.create_material(background);
+        fixture.world.items = foreground_first ? std::vector{front, back} : std::vector{back, front};
+        const auto result = fixture.capture(0, false,
+                                            {render_capture_channel::base_color, render_capture_channel::linear_depth,
+                                             render_capture_channel::object_id});
+        REQUIRE(result.profile.compiled_gbuffer_draws == 2);
+        const auto& ids = channel(result, render_capture_channel::object_id);
+        const auto& depth = channel(result, render_capture_channel::linear_depth);
+        for (const auto x : {16u, 48u})
+        {
+            const auto pixel = 32u * 64u + x;
+            std::uint32_t id;
+            std::memcpy(&id, ids.data.data() + pixel * sizeof(id), sizeof(id));
+            float z;
+            std::memcpy(&z, depth.data.data() + pixel * sizeof(z), sizeof(z));
+            CHECK(id == (x < 32u ? 43u : 42u));
+            CHECK(z == Catch::Approx(x < 32u ? 0.7f : 0.3f).margin(0.001f));
+            const auto color = hdr_pixel(result, pixel, render_capture_channel::base_color);
+            CHECK(color[0] == Catch::Approx(x < 32u ? 1.0f : 0.0f).margin(0.001f));
+            CHECK(color[1] == Catch::Approx(x < 32u ? 0.0f : 1.0f).margin(0.001f));
+        }
+    }
+}
+
 TEST_CASE("Vulkan analytic sky ambient follows radiance in deferred and forward", "[gpu][capture][calibration]")
 {
     for (const bool forward : {false, true})
