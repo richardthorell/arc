@@ -29,7 +29,7 @@ set_target_properties(arc-scene-inspect PROPERTIES FOLDER "Tools")
 install(TARGETS arc-scene-inspect RUNTIME DESTINATION bin COMPONENT tools)
 
 if(BUILD_TESTING)
-    if(ARC_FETCH_UFBX OR ARC_USE_SYSTEM_UFBX)
+    if(ARC_THIRD_PARTY_UFBX_AVAILABLE)
         add_test(NAME arc-conventional-mesh-cook
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/conventional_mesh_cook.py"
                 $<TARGET_FILE:arc-cook> "${CMAKE_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/conventional-mesh")
