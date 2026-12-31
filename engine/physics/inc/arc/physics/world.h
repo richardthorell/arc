@@ -62,9 +62,11 @@ struct [[nodiscard]] advance_result
     double dropped_seconds{};
 };
 
-/** Single-owner-thread world. Handles belong to exactly one world and never
- * alias a deleted resource. Shapes may be released after body creation; bodies
- * retain their geometry. A world retains backend initialization until cleanup.
+/** Caller-serialized world: reads, mutations and destruction must not overlap.
+ * Ownership may transfer between threads while idle. Handles belong to exactly
+ * one world and never alias a deleted resource. Shapes may be released after
+ * body creation; bodies retain their geometry. A world retains backend
+ * initialization until cleanup.
  */
 class world
 {

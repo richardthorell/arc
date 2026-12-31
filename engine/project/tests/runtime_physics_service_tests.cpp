@@ -1,6 +1,8 @@
 #include <arc/project/runtime_physics_service.h>
 #include <arc/scene/hierarchy.h>
 #include <arc/jobs/jobs.h>
+#include <chrono>
+#include <future>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -28,6 +30,41 @@ physics::world_result<physics::collision_asset> load_floor(assets::asset_guid gu
     return physics::world_result<physics::collision_asset>::success({physics::box_shape{{20, 0.5f, 20}}});
 }
 } // namespace
+
+TEST_CASE("Physics fixed ticks complete when the runtime advances on a render thread", "[physics]")
+{
+    using namespace arc;
+    memory::memory_system memory;
+    memory::tick_arena tick_memory;
+    memory::frame_arena frame_memory;
+    jobs::job_system jobs({.worker_count = 1, .io_worker_count = 0, .enable_render_thread = true});
+    jobs.register_main_thread();
+    framework::runtime_world world(memory, {4}, {.install_placeholder_systems = false});
+    add_floor(world);
+    const auto character = add_character(world);
+    project::runtime_physics_service service;
+    REQUIRE(service.attach(world, load_floor));
+    REQUIRE(service.input({world.id(), character}, {{3, 0, 0}}));
+    world.start();
+    std::promise<bool> completion;
+    auto completed = completion.get_future();
+    const auto frame =
+        jobs.submit({.affinity = jobs::job_affinity::render_thread},
+                    [&] {
+                        completion.set_value(
+                            world.run_fixed(jobs, {{1}}, nullptr, nullptr, tick_memory, frame_memory, 0).succeeded());
+                    });
+    const bool independent = completed.wait_for(std::chrono::seconds(2)) == std::future_status::ready;
+    // Recover the old main-thread affinity failure so a regression fails an
+    // assertion instead of leaving the suite's render worker stranded.
+    if (!independent) jobs.pump_main_thread();
+    frame.wait();
+    CHECK(independent);
+    REQUIRE(completed.get());
+    CHECK(service.character({world.id(), character})->position[0] > 0);
+    world.stop();
+    CHECK(service.world_count() == 0);
+}
 
 TEST_CASE("Physics runs once between movement and presentation in the runtime scheduler", "[physics]")
 {
