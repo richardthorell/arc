@@ -492,6 +492,53 @@ bool read_light_reference(const persistence::archive_value& value, assets::asset
     return true;
 }
 
+persistence::persistence_status encode_static_collider(const void* component,
+                                                       persistence::archive_component_record& record)
+{
+    const auto& input = *static_cast<const static_collider_component*>(component);
+    if (input.shape.expected_type != assets::asset_types::collision)
+        return persistence::persistence_status::failure(
+            {.code = persistence::persistence_error_code::encode_failed,
+             .message = "StaticCollider requires a collision asset reference"});
+    persistence::archive_value reference;
+    reference.kind = persistence::archive_value_kind::object;
+    const auto append = [&](std::string name, std::string text)
+    {
+        persistence::archive_value value;
+        value.kind = persistence::archive_value_kind::string;
+        value.string = std::move(text);
+        reference.object.emplace_back(std::move(name), std::move(value));
+    };
+    append("guid", input.shape.guid.valid() ? assets::to_string(input.shape.guid) : "");
+    append("expectedType", assets::to_string(input.shape.expected_type));
+    append("pathHint", input.shape.path_hint);
+    record.fields.clear();
+    put_mesh_field(record, 1u, "shape", std::move(reference));
+    put_mesh_field(record, 2u, "enabled", mesh_bool(input.enabled));
+    return persistence::persistence_status::success();
+}
+
+persistence::persistence_status decode_static_collider(void* component,
+                                                       const persistence::archive_component_record& record)
+{
+    auto next = *static_cast<const static_collider_component*>(component);
+    for (const auto& field : record.fields)
+    {
+        const bool valid = field.id == 1u
+                               ? read_light_reference(field.value, next.shape, assets::asset_types::collision)
+                           : field.id == 2u ? read_mesh_bool(field.value, next.enabled)
+                                            : true;
+        if (!valid)
+            return persistence::persistence_status::failure(
+                {.code = persistence::persistence_error_code::decode_failed,
+                 .component = record.type,
+                 .field = field.id,
+                 .message = "Invalid cooked StaticCollider field: " + field.name});
+    }
+    *static_cast<static_collider_component*>(component) = std::move(next);
+    return persistence::persistence_status::success();
+}
+
 template <class Integer> bool read_light_unsigned(const persistence::archive_value& value, Integer& output)
 {
     std::int32_t number{};
@@ -731,7 +778,12 @@ bool register_persistence_components(persistence::component_persistence_registry
     result &= register_component<water_component>(registry, {"Water"});
     result &= register_component<vegetation_component>(registry, {"Vegetation"});
     result &= register_component<decal_component>(registry, {"Decal"});
-    result &= register_component<static_collider_component>(registry, {"StaticCollider"});
+    persistence::component_persistence_descriptor collider_codec;
+    collider_codec.component = &ecs::component_metadata<static_collider_component>();
+    collider_codec.legacy_names = {"StaticCollider"};
+    collider_codec.encode = encode_static_collider;
+    collider_codec.decode = decode_static_collider;
+    result &= registry.register_component(std::move(collider_codec));
     result &= register_component<character_controller_component>(registry, {"CharacterController"});
     result &= register_component<ecs::prefab_instance_component>(registry, {"PrefabInstance"});
     result &= register_component<ecs::world_region_component>(registry, {"WorldRegion"});
