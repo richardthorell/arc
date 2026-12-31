@@ -120,10 +120,11 @@ bool read_mesh_int(const persistence::archive_value& value, std::int32_t& result
     return false;
 }
 
-template <class Enum> bool read_mesh_enum(const persistence::archive_value& value, Enum& result)
+template <class Enum>
+bool read_mesh_enum(const persistence::archive_value& value, Enum& result, std::int32_t maximum = 2)
 {
     std::int32_t number{};
-    if (!read_mesh_int(value, number) || number < 0 || number > 2) return false;
+    if (!read_mesh_int(value, number) || number < 0 || number > maximum) return false;
     result = static_cast<Enum>(number);
     return true;
 }
@@ -566,7 +567,7 @@ bool read_light_shadow(const persistence::archive_value& value, render::shadow_s
         else if (member.name == "strength")
             valid = read_mesh_float(member.value, output.strength);
         else if (member.name == "filter")
-            valid = read_mesh_enum(member.value, output.filter);
+            valid = read_mesh_enum(member.value, output.filter, static_cast<std::int32_t>(render::shadow_filter::pcss));
         else if (member.name == "priority")
             valid = read_light_unsigned(member.value, output.priority);
         else if (member.name == "contactShadows")
@@ -625,7 +626,8 @@ persistence::persistence_status decode_light(void* component, const persistence:
         else if (field.name == "temperatureKelvin" || field.name == "temperature_kelvin")
             valid = read_mesh_float(field.value, next.temperature_kelvin);
         else if (field.name == "intensityUnit" || field.name == "intensity_unit")
-            valid = read_mesh_enum(field.value, next.intensity_unit);
+            valid = read_mesh_enum(field.value, next.intensity_unit,
+                                   static_cast<std::int32_t>(render::light_intensity_unit::nit));
         else if (field.name == "shadow")
             valid = read_light_shadow(field.value, next.shadow);
         if constexpr (requires { next.cookie_asset; })
