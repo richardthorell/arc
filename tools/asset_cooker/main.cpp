@@ -401,8 +401,8 @@ public:
         descriptor_.id = cook_processor_ids::mesh;
         descriptor_.name = "ARC Mesh";
         descriptor_.schema = artifact_schemas::mesh;
-        descriptor_.version = 7;
-        descriptor_.schema_version = 4;
+        descriptor_.version = 8;
+        descriptor_.schema_version = 5;
         descriptor_.input_types = {asset_types::imported_scene, asset_types::static_mesh};
     }
     const asset_cook_processor_descriptor& descriptor() const noexcept override
@@ -411,127 +411,173 @@ public:
     }
     std::string toolchain_fingerprint() const override
     {
-        return "arc.mesh-cooker/7;meshoptimizer-1.2;arc-virtual-geometry-3;arc-lighting-geometry-1;animation-1";
+        return "arc.mesh-cooker/"
+               "8;fbx-hierarchy-2;meshoptimizer-1.2;arc-virtual-geometry-3;arc-lighting-geometry-1;animation-1";
     }
     asset_cook_result cook(const asset_cook_context& context) override
     {
-        const auto loaded = render::load_scene_asset(context.source.source_path);
+        const auto settings = nlohmann::json::parse(context.canonical_settings, nullptr, false);
+        if (!settings.is_object() ||
+            (settings.contains("geometryArtifacts") && !settings.at("geometryArtifacts").is_string()))
+            return {.error = {.code = asset_error_code::import_failed,
+                              .message = "Mesh geometryArtifacts must be all or conventional"}};
+        const auto artifacts = settings.value("geometryArtifacts", std::string("all"));
+        if (artifacts != "all" && artifacts != "conventional")
+            return {.error = {.code = asset_error_code::import_failed,
+                              .message = "Mesh geometryArtifacts must be all or conventional"}};
+        render::scene_import_options import_options;
+        import_options.copy_assets = false;
+        import_options.publish_assets = false;
+        import_options.load_textures = false;
+        const auto loaded = render::load_scene_asset(context.source.source_path, import_options);
         if (!loaded.succeeded())
             return {.error = {.code = asset_error_code::import_failed,
                               .guid = context.asset.guid,
                               .path = context.source.source_path,
                               .message = loaded.message.empty() ? "Mesh import failed" : loaded.message}};
-        std::vector<std::byte> conventional_bytes;
-        std::vector<std::byte> card_bytes;
-        std::vector<std::byte> distance_field_bytes;
-        append_string(conventional_bytes, "ARC_MESH_2");
-        append_string(card_bytes, "ARC_SURFACE_CARDS_1");
-        append_string(distance_field_bytes, "ARC_MESH_DISTANCE_FIELD_1");
-        append_value(conventional_bytes, static_cast<std::uint32_t>(loaded.meshes.size()));
-        append_value(card_bytes, static_cast<std::uint32_t>(loaded.meshes.size()));
-        append_value(distance_field_bytes, static_cast<std::uint32_t>(loaded.meshes.size()));
-        std::vector<render::virtual_mesh_data> geometries;
-        geometries.reserve(loaded.meshes.size());
-        for (const auto& mesh : loaded.meshes)
-            geometries.push_back(render::build_virtual_mesh(mesh));
-        for (std::size_t mesh_index = 0; mesh_index < loaded.meshes.size(); ++mesh_index)
+        const auto append_identity = [](std::vector<std::byte>& bytes, const render::mesh_data& mesh)
         {
-            const auto& mesh = loaded.meshes[mesh_index];
-            const auto& geometry = geometries[mesh_index];
-            const auto lighting = render::build_lighting_geometry(mesh);
-
-            append_string(conventional_bytes, mesh.name);
-            append_value(conventional_bytes, static_cast<std::uint64_t>(mesh.material_index));
-            append_value(conventional_bytes, static_cast<std::uint32_t>(geometry.conventional_lods.size()));
-            for (const auto& lod : geometry.conventional_lods)
+            append_string(bytes, mesh.name);
+            append_string(bytes, mesh.source_id);
+            append_value(bytes, static_cast<std::uint32_t>(mesh.aliases.size()));
+            for (const auto& alias : mesh.aliases)
+                append_string(bytes, alias);
+        };
+        asset_cook_result result;
+        if (artifacts == "conventional")
+        {
+            std::vector<std::byte> bytes;
+            append_string(bytes, "ARC_MESH_3");
+            append_value(bytes, static_cast<std::uint32_t>(loaded.meshes.size()));
+            for (const auto& mesh : loaded.meshes)
             {
-                append_value(conventional_bytes, lod.ratio);
-                append_value(conventional_bytes, lod.geometric_error);
-                append_bytes(conventional_bytes, std::as_bytes(std::span(lod.vertices)));
-                append_bytes(conventional_bytes, std::as_bytes(std::span(lod.indices)));
+                append_identity(bytes, mesh);
+                append_value(bytes, static_cast<std::uint64_t>(mesh.material_index));
+                append_value(bytes, std::uint32_t{1});
+                append_value(bytes, 1.0f);
+                append_value(bytes, 0.0f);
+                append_bytes(bytes, std::as_bytes(std::span(mesh.vertices)));
+                append_bytes(bytes, std::as_bytes(std::span(mesh.indices)));
             }
-
-            append_string(card_bytes, mesh.name);
-            append_value(card_bytes, static_cast<std::uint64_t>(mesh.material_index));
-            append_value(card_bytes, lighting.geometry.generation);
-            append_value(card_bytes, static_cast<std::uint32_t>(lighting.geometry.cards.size()));
-            for (const auto& card : lighting.geometry.cards)
-            {
-                append_vector3(card_bytes, card.center);
-                append_vector3(card_bytes, card.normal);
-                append_vector3(card_bytes, card.tangent);
-                append_value(card_bytes, card.extent[0]);
-                append_value(card_bytes, card.extent[1]);
-                append_value(card_bytes, card.depth_extent);
-                append_value(card_bytes, card.texel_density);
-                append_value(card_bytes, card.geometric_error);
-                append_value(card_bytes, card.material_section);
-                append_value(card_bytes, card.fallback_card);
-            }
-
-            const auto& field = lighting.geometry.distance_field;
-            append_string(distance_field_bytes, mesh.name);
-            append_vector3(distance_field_bytes, field.bounds.min.as_vector());
-            append_vector3(distance_field_bytes, field.bounds.max.as_vector());
-            for (const auto dimension : field.dimensions)
-                append_value(distance_field_bytes, dimension);
-            append_vector3(distance_field_bytes, field.voxel_size);
-            append_value(distance_field_bytes, field.distance_scale);
-            append_value(distance_field_bytes, field.mode);
-            append_value(distance_field_bytes, field.content_hash);
-            append_value(distance_field_bytes, static_cast<std::uint32_t>(field.bricks.size()));
-            for (const auto& brick : field.bricks)
-            {
-                for (const auto coordinate : brick.coordinate)
-                    append_value(distance_field_bytes, coordinate);
-                append_value(distance_field_bytes, brick.page_index);
-                append_value(distance_field_bytes, brick.page_offset);
-                append_value(distance_field_bytes, brick.byte_size);
-                append_value(distance_field_bytes, brick.minimum_distance);
-                append_value(distance_field_bytes, brick.maximum_distance);
-            }
-            append_bytes(distance_field_bytes, std::as_bytes(std::span(field.page_offsets)));
-            append_bytes(distance_field_bytes, field.pages);
+            result.artifacts.push_back({.name = context.source.source_path.stem().string(),
+                                        .extension = ".arcmesh",
+                                        .schema = artifact_schemas::mesh,
+                                        .schema_version = 3,
+                                        .bytes = std::move(bytes)});
         }
-        std::vector<render::virtual_geometry_artifact_source> virtual_sources;
-        virtual_sources.reserve(loaded.meshes.size());
-        for (std::size_t index = 0; index < loaded.meshes.size(); ++index)
-            virtual_sources.push_back(
-                {.name = loaded.meshes[index].name,
-                 .material_index = static_cast<std::uint64_t>(loaded.meshes[index].material_index),
-                 .geometry = &geometries[index]});
-        auto encoded_virtual =
-            render::encode_virtual_geometry_artifact(virtual_sources, artifact_link_hash(conventional_bytes));
-        if (!encoded_virtual)
-            return {.error = {.code = asset_error_code::import_failed,
-                              .guid = context.asset.guid,
-                              .path = context.source.source_path,
-                              .message = encoded_virtual.error().message}};
-        const auto name = context.source.source_path.stem().string();
-        asset_cook_result result{.artifacts = {{.name = name,
-                                                .extension = ".arcmesh",
-                                                .schema = artifact_schemas::mesh,
-                                                .schema_version = 2,
-                                                .bytes = std::move(conventional_bytes)},
-                                               {.name = name,
-                                                .extension = ".arcvg",
-                                                .schema = artifact_schemas::virtual_geometry,
-                                                .schema_version = render::virtual_geometry_artifact_schema_version,
-                                                .bytes = std::move(encoded_virtual).value()},
-                                               {.name = name,
-                                                .extension = ".arccards",
-                                                .schema = artifact_schemas::surface_cards,
-                                                .schema_version = 1,
-                                                .bytes = std::move(card_bytes)},
-                                               {.name = name,
-                                                .extension = ".arcsdf",
-                                                .schema = artifact_schemas::mesh_distance_field,
-                                                .schema_version = 1,
-                                                .bytes = std::move(distance_field_bytes)}}};
+        else
+        {
+            std::vector<std::byte> conventional_bytes;
+            std::vector<std::byte> card_bytes;
+            std::vector<std::byte> distance_field_bytes;
+            append_string(conventional_bytes, "ARC_MESH_3");
+            append_string(card_bytes, "ARC_SURFACE_CARDS_1");
+            append_string(distance_field_bytes, "ARC_MESH_DISTANCE_FIELD_1");
+            append_value(conventional_bytes, static_cast<std::uint32_t>(loaded.meshes.size()));
+            append_value(card_bytes, static_cast<std::uint32_t>(loaded.meshes.size()));
+            append_value(distance_field_bytes, static_cast<std::uint32_t>(loaded.meshes.size()));
+            std::vector<render::virtual_mesh_data> geometries;
+            geometries.reserve(loaded.meshes.size());
+            for (const auto& mesh : loaded.meshes)
+                geometries.push_back(render::build_virtual_mesh(mesh));
+            for (std::size_t mesh_index = 0; mesh_index < loaded.meshes.size(); ++mesh_index)
+            {
+                const auto& mesh = loaded.meshes[mesh_index];
+                const auto& geometry = geometries[mesh_index];
+                const auto lighting = render::build_lighting_geometry(mesh);
+
+                append_identity(conventional_bytes, mesh);
+                append_value(conventional_bytes, static_cast<std::uint64_t>(mesh.material_index));
+                append_value(conventional_bytes, static_cast<std::uint32_t>(geometry.conventional_lods.size()));
+                for (const auto& lod : geometry.conventional_lods)
+                {
+                    append_value(conventional_bytes, lod.ratio);
+                    append_value(conventional_bytes, lod.geometric_error);
+                    append_bytes(conventional_bytes, std::as_bytes(std::span(lod.vertices)));
+                    append_bytes(conventional_bytes, std::as_bytes(std::span(lod.indices)));
+                }
+
+                append_string(card_bytes, mesh.name);
+                append_value(card_bytes, static_cast<std::uint64_t>(mesh.material_index));
+                append_value(card_bytes, lighting.geometry.generation);
+                append_value(card_bytes, static_cast<std::uint32_t>(lighting.geometry.cards.size()));
+                for (const auto& card : lighting.geometry.cards)
+                {
+                    append_vector3(card_bytes, card.center);
+                    append_vector3(card_bytes, card.normal);
+                    append_vector3(card_bytes, card.tangent);
+                    append_value(card_bytes, card.extent[0]);
+                    append_value(card_bytes, card.extent[1]);
+                    append_value(card_bytes, card.depth_extent);
+                    append_value(card_bytes, card.texel_density);
+                    append_value(card_bytes, card.geometric_error);
+                    append_value(card_bytes, card.material_section);
+                    append_value(card_bytes, card.fallback_card);
+                }
+
+                const auto& field = lighting.geometry.distance_field;
+                append_string(distance_field_bytes, mesh.name);
+                append_vector3(distance_field_bytes, field.bounds.min.as_vector());
+                append_vector3(distance_field_bytes, field.bounds.max.as_vector());
+                for (const auto dimension : field.dimensions)
+                    append_value(distance_field_bytes, dimension);
+                append_vector3(distance_field_bytes, field.voxel_size);
+                append_value(distance_field_bytes, field.distance_scale);
+                append_value(distance_field_bytes, field.mode);
+                append_value(distance_field_bytes, field.content_hash);
+                append_value(distance_field_bytes, static_cast<std::uint32_t>(field.bricks.size()));
+                for (const auto& brick : field.bricks)
+                {
+                    for (const auto coordinate : brick.coordinate)
+                        append_value(distance_field_bytes, coordinate);
+                    append_value(distance_field_bytes, brick.page_index);
+                    append_value(distance_field_bytes, brick.page_offset);
+                    append_value(distance_field_bytes, brick.byte_size);
+                    append_value(distance_field_bytes, brick.minimum_distance);
+                    append_value(distance_field_bytes, brick.maximum_distance);
+                }
+                append_bytes(distance_field_bytes, std::as_bytes(std::span(field.page_offsets)));
+                append_bytes(distance_field_bytes, field.pages);
+            }
+            std::vector<render::virtual_geometry_artifact_source> virtual_sources;
+            virtual_sources.reserve(loaded.meshes.size());
+            for (std::size_t index = 0; index < loaded.meshes.size(); ++index)
+                virtual_sources.push_back(
+                    {.name = loaded.meshes[index].name,
+                     .material_index = static_cast<std::uint64_t>(loaded.meshes[index].material_index),
+                     .geometry = &geometries[index]});
+            auto encoded_virtual =
+                render::encode_virtual_geometry_artifact(virtual_sources, artifact_link_hash(conventional_bytes));
+            if (!encoded_virtual)
+                return {.error = {.code = asset_error_code::import_failed,
+                                  .guid = context.asset.guid,
+                                  .path = context.source.source_path,
+                                  .message = encoded_virtual.error().message}};
+            const auto name = context.source.source_path.stem().string();
+            result = {.artifacts = {{.name = name,
+                                     .extension = ".arcmesh",
+                                     .schema = artifact_schemas::mesh,
+                                     .schema_version = 3,
+                                     .bytes = std::move(conventional_bytes)},
+                                    {.name = name,
+                                     .extension = ".arcvg",
+                                     .schema = artifact_schemas::virtual_geometry,
+                                     .schema_version = render::virtual_geometry_artifact_schema_version,
+                                     .bytes = std::move(encoded_virtual).value()},
+                                    {.name = name,
+                                     .extension = ".arccards",
+                                     .schema = artifact_schemas::surface_cards,
+                                     .schema_version = 1,
+                                     .bytes = std::move(card_bytes)},
+                                    {.name = name,
+                                     .extension = ".arcsdf",
+                                     .schema = artifact_schemas::mesh_distance_field,
+                                     .schema_version = 1,
+                                     .bytes = std::move(distance_field_bytes)}}};
+        }
         // Existing mesh imports may contain unsupported animation data while
         // still being valid static meshes. Animation cooking is an explicit
         // metadata choice, so adding the bounded rig path preserves that use.
-        const auto settings = nlohmann::json::parse(context.canonical_settings, nullptr, false);
         if (!settings.is_object() || (settings.contains("cookAnimation") && !settings.at("cookAnimation").is_boolean()))
             return {.error = {.code = asset_error_code::import_failed,
                               .message = "Mesh cookAnimation setting must be a boolean"}};

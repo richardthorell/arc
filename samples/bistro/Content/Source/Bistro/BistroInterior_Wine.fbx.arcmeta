@@ -1,0 +1,12 @@
+{
+  "format": "arc.asset-meta",
+  "formatVersion": 1,
+  "guid": "2b5058db-f064-5c70-acf5-693e1a235091",
+  "importer": "a7ca55e7-0000-0002-0000-000000000008",
+  "settings": {
+    "geometryArtifacts": "conventional"
+  },
+  "settingsVersion": 1,
+  "subassets": [],
+  "type": "a7ca55e7-0000-0001-0000-000000000007"
+}

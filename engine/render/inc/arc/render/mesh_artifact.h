@@ -1,7 +1,7 @@
 #pragma once
 
 /** @file
- * @brief Validate and decode the conventional .arcmesh schema-v2 artifact.
+ * @brief Validate and decode conventional .arcmesh schema-v2/v3 artifacts.
  *
  * This format is produced by the existing ARC mesh cooker. No source asset,
  * filesystem path, render device, or Android host is required by the decoder.

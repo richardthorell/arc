@@ -1,0 +1,95 @@
+{
+  "version": 4,
+  "name": "Water",
+  "domain": "surface",
+  "blendMode": "opaque",
+  "shadingModel": "standard",
+  "doubleSided": false,
+  "graph": {
+    "version": 1,
+    "nodes": [
+      {
+        "id": "output",
+        "type": "output",
+        "position": [
+          600,
+          0
+        ],
+        "values": {}
+      },
+      {
+        "id": "color",
+        "type": "colorRgba",
+        "position": [
+          0,
+          0
+        ],
+        "values": {
+          "value": [
+            0.9942857027053833,
+            0.9942857027053833,
+            0.9942857027053833,
+            1.0
+          ]
+        }
+      },
+      {
+        "id": "roughness",
+        "type": "constant",
+        "position": [
+          0,
+          400
+        ],
+        "values": {
+          "value": 0.0
+        }
+      },
+      {
+        "id": "metallic",
+        "type": "constant",
+        "position": [
+          0,
+          400
+        ],
+        "values": {
+          "value": 0.0
+        }
+      }
+    ],
+    "connections": [
+      {
+        "id": "color-rgb-output-baseColor",
+        "from": {
+          "nodeId": "color",
+          "pin": "rgb"
+        },
+        "to": {
+          "nodeId": "output",
+          "pin": "baseColor"
+        }
+      },
+      {
+        "id": "roughness-value-output-roughness",
+        "from": {
+          "nodeId": "roughness",
+          "pin": "value"
+        },
+        "to": {
+          "nodeId": "output",
+          "pin": "roughness"
+        }
+      },
+      {
+        "id": "metallic-value-output-metallic",
+        "from": {
+          "nodeId": "metallic",
+          "pin": "value"
+        },
+        "to": {
+          "nodeId": "output",
+          "pin": "metallic"
+        }
+      }
+    ]
+  }
+}

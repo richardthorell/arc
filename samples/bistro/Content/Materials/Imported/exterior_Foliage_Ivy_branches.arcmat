@@ -1,0 +1,138 @@
+{
+  "version": 4,
+  "name": "Foliage_Ivy_branches",
+  "domain": "surface",
+  "blendMode": "opaque",
+  "shadingModel": "standard",
+  "doubleSided": false,
+  "graph": {
+    "version": 1,
+    "nodes": [
+      {
+        "id": "output",
+        "type": "output",
+        "position": [
+          600,
+          0
+        ],
+        "values": {}
+      },
+      {
+        "id": "color",
+        "type": "colorRgba",
+        "position": [
+          0,
+          0
+        ],
+        "values": {
+          "value": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      {
+        "id": "texture",
+        "type": "textureSample2D",
+        "position": [
+          0,
+          200
+        ],
+        "values": {
+          "texture": "Source/Bistro/Textures/Foliage_Ivy_branches_BaseColor.dds",
+          "dimension": "2d"
+        }
+      },
+      {
+        "id": "multiply",
+        "type": "multiply",
+        "position": [
+          300,
+          0
+        ],
+        "values": {}
+      },
+      {
+        "id": "roughness",
+        "type": "constant",
+        "position": [
+          0,
+          400
+        ],
+        "values": {
+          "value": 0.5527864098548889
+        }
+      },
+      {
+        "id": "metallic",
+        "type": "constant",
+        "position": [
+          0,
+          400
+        ],
+        "values": {
+          "value": 0.0
+        }
+      }
+    ],
+    "connections": [
+      {
+        "id": "texture-rgb-multiply-a",
+        "from": {
+          "nodeId": "texture",
+          "pin": "rgb"
+        },
+        "to": {
+          "nodeId": "multiply",
+          "pin": "a"
+        }
+      },
+      {
+        "id": "color-rgb-multiply-b",
+        "from": {
+          "nodeId": "color",
+          "pin": "rgb"
+        },
+        "to": {
+          "nodeId": "multiply",
+          "pin": "b"
+        }
+      },
+      {
+        "id": "multiply-result-output-baseColor",
+        "from": {
+          "nodeId": "multiply",
+          "pin": "result"
+        },
+        "to": {
+          "nodeId": "output",
+          "pin": "baseColor"
+        }
+      },
+      {
+        "id": "roughness-value-output-roughness",
+        "from": {
+          "nodeId": "roughness",
+          "pin": "value"
+        },
+        "to": {
+          "nodeId": "output",
+          "pin": "roughness"
+        }
+      },
+      {
+        "id": "metallic-value-output-metallic",
+        "from": {
+          "nodeId": "metallic",
+          "pin": "value"
+        },
+        "to": {
+          "nodeId": "output",
+          "pin": "metallic"
+        }
+      }
+    ]
+  }
+}
