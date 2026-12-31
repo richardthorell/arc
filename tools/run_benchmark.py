@@ -15,6 +15,7 @@ import subprocess
 import time
 
 from verify_relocated_package import verify_distribution
+from render_capture_preview import write_output_preview
 
 
 def main() -> None:
@@ -78,6 +79,8 @@ def main() -> None:
     (output / "run.json").write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
     if not run["completed"]:
         raise RuntimeError(f"Benchmark did not complete; inspect {output}")
+    if args.capture:
+        write_output_preview(output, report)
     print(json.dumps({"report": str(report_path), "frame": report["frame"], "mode": run["mode"]}, indent=2))
 
 

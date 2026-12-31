@@ -224,6 +224,8 @@ motion and temporal-confidence channels separately, with camera clipping planes
 and GPU visibility counters; timing runs disable
 validation and capture. Native resolution is fixed and verified against the
 actual render extent. Reviewed image references are never changed automatically.
+Eight-bit output captures also include `output.png` for direct review, preserving
+the captured pixel values and the original raw buffer.
 
 The host writes per-frame CSV and JSON with average FPS, the reciprocal mean
 of the slowest 1% of frame times, median/p95/p99, CPU advance, extraction,
