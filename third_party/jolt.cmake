@@ -2,6 +2,7 @@
 # target out of ARC public interfaces so Jolt types cannot leak into gameplay-
 # facing APIs.
 include(FetchContent)
+include(GNUInstallDirs)
 
 set(ARC_PINNED_JOLT_VERSION "v5.6.0" CACHE STRING
     "Exact Jolt Physics release used by ARC")
@@ -33,6 +34,7 @@ if(ARC_FETCH_THIRD_PARTY)
     if(NOT TARGET Jolt)
         message(FATAL_ERROR "Pinned Jolt ${ARC_PINNED_JOLT_VERSION} did not provide the expected Jolt target")
     endif()
+    set_target_properties(Jolt PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
     if(MSVC)
         target_compile_options(Jolt PRIVATE /W0)
