@@ -279,9 +279,9 @@
       "maximumBoundsErrorMeters": 3.6076274412266685e-08
     }
   ],
-  "hiddenSourceSections": 56,
-  "hiddenInstanceTriangles": 29462,
-  "visibleInstanceTriangles": 4122981,
-  "visibleMaterialSections": 3824,
-  "review": "Mathematically verified alignment; rendered doorway/collision acceptance pending"
+  "hiddenSourceSections": 57,
+  "hiddenInstanceTriangles": 29490,
+  "visibleInstanceTriangles": 4122953,
+  "visibleMaterialSections": 3823,
+  "review": "Aligned doorway captured. A headless Jolt route isolated the remaining 28-triangle closed-door glass as a blocker; its authored visibility override opens the entrance. Full traversal and revised imagery remain pending."
 }
