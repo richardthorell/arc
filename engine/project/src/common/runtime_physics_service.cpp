@@ -296,7 +296,7 @@ physics::world_result<bool> runtime_physics_service::attach(framework::runtime_w
     if (!runtime.systems().add(
             {.name = "arc.physics.step",
              .phase = ecs::system_phase::physics,
-             .affinity = jobs::job_affinity::main_thread,
+             .affinity = jobs::job_affinity::any_worker,
              .components = {ecs::writes<transform_component>(), ecs::reads<scene::static_collider_component>(),
                             ecs::reads<scene::character_controller_component>()},
              .exclusive_world_access = true,
