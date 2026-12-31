@@ -1,5 +1,6 @@
 #include "Walkthrough.h"
 #include "BistroData.h"
+#include "Camera.h"
 
 #include <arc/input/input.h>
 #include <arc/project/input_config.h>
@@ -299,8 +300,7 @@ void present_walkthrough(arc::ecs::system_context& context)
         const auto current = state.flying ? state.flight_position : character->position;
         auto& camera = world.get<scene::transform_component>(state.camera);
         camera.set_position(previous * (1.0f - alpha) + current * alpha + math::vector3f{0, data::eyeHeight, 0});
-        camera.set_rotation(math::from_axis_angle(math::vector3f{0, 1, 0}, state.yaw) *
-                            math::from_axis_angle(math::vector3f{1, 0, 0}, state.pitch));
+        camera.set_rotation(camera_rotation(state.yaw, state.pitch));
         scene::mark_transform_subtree_dirty(world, state.camera);
         auto& draws = world.get<scene::ui_canvas_component>(state.camera).draws;
         draws.clear();

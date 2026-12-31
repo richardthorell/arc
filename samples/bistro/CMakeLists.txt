@@ -17,6 +17,11 @@ endif()
 find_package(ARC 0.1.0 EXACT CONFIG REQUIRED COMPONENTS ${arc_components})
 unset(arc_components)
 
+add_executable(BistroCameraCheck EXCLUDE_FROM_ALL tools/camera_check.cpp)
+target_compile_features(BistroCameraCheck PRIVATE cxx_std_20)
+target_include_directories(BistroCameraCheck PRIVATE Source/BistroRuntime)
+target_link_libraries(BistroCameraCheck PRIVATE ARC::Scene)
+
 set(bistro_generated "${CMAKE_CURRENT_BINARY_DIR}/generated/bistro")
 add_custom_command(OUTPUT "${bistro_generated}/BistroBenchmarkData.h"
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_benchmark_data.py"
