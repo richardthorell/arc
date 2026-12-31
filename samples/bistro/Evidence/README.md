@@ -92,8 +92,16 @@ A sloped-plane GPU regression also found that final camera depth retained the
 shared prepass's shadow bias. G-buffer passes now publish unbiased surface depth
 across conventional, bindless and compiled paths, while transparent draws remain
 read-only. The regression failed in all three paths before the fix; all 47 Vulkan
-tests pass afterward. The awning artifacts still require a full-scene recapture
-to determine whether this depth defect explains them.
+tests pass afterward. The subsequent Shipping overview capture confirms that
+the black patches on the red awnings disappear after the depth correction,
+with zero reported Vulkan validation errors. This is reviewed diagnostic
+evidence, not an automatically accepted golden.
+
+![Shipping overview after correcting camera depth](packaged-overview-depth-2026-12-31.png)
+
+The [nine-channel report](packaged-overview-depth-report.json) records the
+executed shader bundle, camera and exposure state. Capture/readback timings
+in this report must not be used as performance results.
 
 The live close retest also failed to exit normally after the window-close request;
 the owned editor process tree was terminated to allow rebuilding. Bounded
