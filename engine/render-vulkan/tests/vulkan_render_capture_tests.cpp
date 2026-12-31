@@ -439,6 +439,59 @@ TEST_CASE("Vulkan skinned motion includes deformation with stationary camera and
 }
 
 #if defined(ARC_CAPTURE_MATERIAL_COMPILER)
+TEST_CASE("Vulkan textured material descriptors remain valid across repeated mesh draws", "[gpu][capture][materials]")
+{
+    capture_fixture fixture(false, anti_aliasing_method::disabled);
+    const auto graph = tools::compile_material_graph_json(R"({"version":1,"nodes":[
+        {"id":"texture","type":"textureSample2D","values":{}},
+        {"id":"out","type":"output","values":{}}],"connections":[
+        {"from":{"nodeId":"texture","pin":"rgb"},"to":{"nodeId":"out","pin":"baseColor"}}]})");
+    REQUIRE(graph);
+    const auto evaluator = tools::make_graph_material_evaluator(graph.value());
+    REQUIRE(evaluator);
+    const auto generated = tools::generate_material_pass_slang(evaluator.value(), {}, material_pass::gbuffer);
+    REQUIRE(generated);
+    tools::slang_shader_compiler compiler;
+    if (!compiler.available()) SKIP("Pinned Slang is required for textured material coverage");
+    const auto compiled = compiler.compile({.source_path = "shared-texture-material.generated.slang",
+                                            .source_override = generated.value().source,
+                                            .entry_point = generated.value().entry_point,
+                                            .profile = "spirv_1_5",
+                                            .domain = shader_domain::surface,
+                                            .stage = shader_stage::fragment,
+                                            .target = shader_target::spirv,
+                                            .required_passes = {material_pass::gbuffer}});
+    REQUIRE(compiled);
+    auto program = std::make_shared<material_runtime_program>();
+    program->uses_texture_sampling = true;
+    for (const auto& binding : graph.value().descriptor.textures)
+        program->texture_bindings.push_back({.slot = binding.slot,
+                                             .parameter_id = binding.parameter_id,
+                                             .type = binding.type,
+                                             .dimension_slot = binding.dimension_slot,
+                                             .semantic = binding.semantic});
+    program->passes.push_back({material_pass::gbuffer, generated.value().permutation, compiled.value()});
+    texture_data texture;
+    texture.width = texture.height = 1;
+    texture.pixels = {std::byte{220}, std::byte{100}, std::byte{40}, std::byte{255}};
+    material_descriptor material;
+    material.runtime_program = std::move(program);
+    material.runtime_textures.push_back(fixture.service.create_texture(std::move(texture)));
+    fixture.world.items[0].material = fixture.service.create_material(material);
+    auto second = fixture.world.items[0];
+    second.object_id = make_render_object_id(42, 1);
+    second.model(0, 3) = 0.45f;
+    fixture.world.items[0].model(0, 3) = -0.45f;
+    fixture.world.items.push_back(second);
+    // Reuse both the material and each frame slot; descriptor writes after an
+    // earlier draw would invalidate the command buffer, even with identical data.
+    for (unsigned frame = 0; frame < 5; ++frame)
+        fixture.render(1.0f / 60.0f);
+    const auto captured = fixture.capture(0.0f, false, {render_capture_channel::object_id});
+    CHECK_FALSE(object_pixels(captured).empty());
+    CHECK(fixture.service.backend()->last_frame_profile().compiled_gbuffer_draws == 2);
+}
+
 TEST_CASE("Vulkan compiled materials preserve camera direction and texture-space skinned motion", "[gpu][capture]")
 {
     capture_fixture fixture(true);

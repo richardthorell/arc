@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "name": "TransparentGlass",
+  "parent": {
+    "guid": "dd388835-2bbf-5f20-a115-5d82aa390a9d",
+    "expectedType": "a7ca55e7-0000-0001-0000-000000000003",
+    "pathHint": "Content/Materials/Families/bottles.arcmat"
+  },
+  "parameterOverrides": [
+    {
+      "parameterId": "11132020437646885496",
+      "value": {
+        "guid": "f78c63ef-a2bd-5dd4-921b-c5994c4f03df",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/TransparentGlass_BaseColor.dds"
+      }
+    },
+    {
+      "parameterId": "3144333983200238617",
+      "value": 1.55
+    },
+    {
+      "parameterId": "16113330016842241480",
+      "value": 0
+    },
+    {
+      "parameterId": "6991063326977151602",
+      "value": {
+        "guid": "40d97d61-de64-563d-9c2b-a0d58c5a6dce",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/TransparentGlass_Normal.dds"
+      }
+    },
+    {
+      "parameterId": "1532789228530406108",
+      "value": [
+        0,
+        0.0,
+        0
+      ]
+    },
+    {
+      "parameterId": "17009078241969470297",
+      "value": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "parameterId": "4882808366398590118",
+      "value": 0.12
+    },
+    {
+      "parameterId": "8939283910062747457",
+      "value": {
+        "guid": "10f866bb-9b43-5147-8e8f-08b5766016d9",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/TransparentGlass_Specular.dds"
+      }
+    },
+    {
+      "parameterId": "3773700938174854868",
+      "value": 0
+    },
+    {
+      "parameterId": "14293098357166276437",
+      "value": 0.02
+    },
+    {
+      "parameterId": "2182421657251318348",
+      "value": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "parameterId": "18336811149535664066",
+      "value": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameterId": "11637752024144622617",
+      "value": [
+        1,
+        1
+      ]
+    }
+  ],
+  "functionOverrides": []
+}

@@ -720,17 +720,33 @@ function MaterialNodeValueEditor({
 
   if (node.type === 'normalMap')
     return (
-      <label className="material-node-inline-value">
-        Strength
-        <input
-          disabled={readOnly}
-          type="number"
-          min="0"
-          step="0.05"
-          value={typeof node.values.strength === 'number' ? node.values.strength : 1}
-          onChange={(event) => onChange({ ...node, values: { ...node.values, strength: Number(event.target.value) } })}
-        />
-      </label>
+      <div>
+        <label className="material-node-inline-value">
+          Encoding
+          <select
+            aria-label="Normal map encoding"
+            disabled={readOnly}
+            value={node.values.encoding === 'xy' ? 'xy' : 'rgb'}
+            onChange={(event) => onChange({ ...node, values: { ...node.values, encoding: event.target.value } })}
+          >
+            <option value="rgb">RGB</option>
+            <option value="xy">XY (BC5)</option>
+          </select>
+        </label>
+        <label className="material-node-inline-value">
+          Strength
+          <input
+            disabled={readOnly}
+            type="number"
+            min="0"
+            step="0.05"
+            value={typeof node.values.strength === 'number' ? node.values.strength : 1}
+            onChange={(event) =>
+              onChange({ ...node, values: { ...node.values, strength: Number(event.target.value) } })
+            }
+          />
+        </label>
+      </div>
     );
 
   if (node.type === 'clamp')

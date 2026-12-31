@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "name": "ToffeeJar_Metal",
+  "parent": {
+    "guid": "82fea549-288a-5844-ab50-cefd793c6ff6",
+    "expectedType": "a7ca55e7-0000-0001-0000-000000000003",
+    "pathHint": "Content/Materials/Families/opaque.arcmat"
+  },
+  "parameterOverrides": [
+    {
+      "parameterId": "11132020437646885496",
+      "value": {
+        "guid": "6babfc11-394a-5714-bd91-0fe7e4da69d0",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/ToffeeJar_Metal_BaseColor.dds"
+      }
+    },
+    {
+      "parameterId": "16113330016842241480",
+      "value": 0.0
+    },
+    {
+      "parameterId": "6991063326977151602",
+      "value": {
+        "guid": "fd3b3104-a22f-5fdc-88c7-1b2d7de45e27",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/ToffeeJar_Metal_Normal.dds"
+      }
+    },
+    {
+      "parameterId": "1532789228530406108",
+      "value": [
+        0,
+        0.0,
+        0
+      ]
+    },
+    {
+      "parameterId": "17009078241969470297",
+      "value": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "parameterId": "8939283910062747457",
+      "value": {
+        "guid": "30a54f94-273a-58b5-82ed-932a4c9e760c",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/ToffeeJar_Metal_Specular.dds"
+      }
+    },
+    {
+      "parameterId": "3773700938174854868",
+      "value": 1
+    },
+    {
+      "parameterId": "14293098357166276437",
+      "value": 0.5527864098548889
+    },
+    {
+      "parameterId": "2182421657251318348",
+      "value": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "parameterId": "18336811149535664066",
+      "value": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameterId": "11637752024144622617",
+      "value": [
+        1,
+        1
+      ]
+    }
+  ],
+  "functionOverrides": []
+}

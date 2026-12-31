@@ -734,10 +734,14 @@ private:
                 break;
             }
             case material_ir_node_kind::normal_map:
-                expression = "arcNormalMapToWorld(normalize(lerp(float3(0.0,0.0,1.0)," +
-                             input(node.id, "texture", "float3(0.5,0.5,1.0)") + "*2.0-1.0," + number(node.strength) +
-                             ")),input)";
+            {
+                const auto sampled = input(node.id, "texture", "float3(0.5,0.5,1.0)");
+                const auto decoded =
+                    node.reconstruct_normal_z ? "arcDecodeNormalXY((" + sampled + ").xy)" : sampled + "*2.0-1.0";
+                expression = "arcNormalMapToWorld(normalize(lerp(float3(0.0,0.0,1.0)," + decoded + "," +
+                             number(node.strength) + ")),input)";
                 break;
+            }
             case material_ir_node_kind::saturate:
                 expression = "saturate(" + input_as(node.id, "value", "0.0", type) + ')';
                 break;
@@ -832,6 +836,11 @@ void append_material_abi(source_builder& source)
     source.append("    float4 vertexColor;");
     source.append("    float3 viewWS;");
     source.append("};");
+    source.append("float3 arcDecodeNormalXY(float2 encoded)");
+    source.append("{");
+    source.append("    float2 xy = encoded * 2.0 - 1.0;");
+    source.append("    return normalize(float3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy)))));");
+    source.append("}");
     source.append("float3 arcNormalMapToWorld(float3 tangentNormal, ArcSurfaceInput input)");
     source.append("{");
     source.append("    float3 normalWS = normalize(input.normalWS);");

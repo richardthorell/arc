@@ -481,6 +481,10 @@ material_graph_compile_result compile_material_graph_json(std::string_view graph
 
         const auto values = authored_node.value("values", json::object());
         const auto parameter = authored_node.value("parameter", json::object());
+        if (*kind == material_ir_node_kind::normal_map && values.contains("encoding") &&
+            (!values["encoding"].is_string() || (values["encoding"] != "rgb" && values["encoding"] != "xy")))
+            return material_graph_compile_result::failure({.code = shader_compile_error_code::validation_failed,
+                                                           .message = "Normal Map encoding must be rgb or xy: " + id});
         if (*kind == material_ir_node_kind::tex_coord && values.value("channel", 0) != 0)
             return material_graph_compile_result::failure(
                 {.code = shader_compile_error_code::validation_failed,
@@ -496,6 +500,8 @@ material_graph_compile_result compile_material_graph_json(std::string_view graph
                               .math_operation = node_math_operation(type).value_or(material_math_operation::none),
                               .literal = literal(values, *kind),
                               .strength = number(values.value("strength", json{}), 1.0f),
+                              .reconstruct_normal_z = *kind == material_ir_node_kind::normal_map &&
+                                                      values.value("encoding", std::string{"rgb"}) == "xy",
                               .minimum = number(values.value("min", json{}), 0.0f),
                               .maximum = number(values.value("max", json{}), 1.0f),
                               .has_range = *kind == material_ir_node_kind::constant && has_minimum && has_maximum,

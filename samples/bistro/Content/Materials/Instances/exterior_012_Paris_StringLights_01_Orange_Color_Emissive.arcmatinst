@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "name": "Paris_StringLights_01_Orange_Color_Emissive",
+  "parent": {
+    "guid": "49e5e0ae-2275-5bd4-a316-4e63ee89e738",
+    "expectedType": "a7ca55e7-0000-0001-0000-000000000003",
+    "pathHint": "Content/Materials/Families/emissive.arcmat"
+  },
+  "parameterOverrides": [
+    {
+      "parameterId": "11132020437646885496",
+      "value": {
+        "guid": "57c377d2-d4ac-5e40-8ab8-0c975881e489",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/Paris_StringLights_01_Orange_Color_Emissive_BaseColor.dds"
+      }
+    },
+    {
+      "parameterId": "17734248230724509230",
+      "value": {
+        "guid": "e9187ec3-cc23-5332-b9f6-9c0cddfe34c3",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/Paris_StringLights_01_Orange_Color_Emissive_Emissive.dds"
+      }
+    },
+    {
+      "parameterId": "8869120298199807324",
+      "value": 1000
+    },
+    {
+      "parameterId": "16113330016842241480",
+      "value": 0.0
+    },
+    {
+      "parameterId": "6991063326977151602",
+      "value": {
+        "guid": "7eb01053-1eba-5ca1-a300-66d6f226436e",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/Paris_StringLights_01_Orange_Color_Emissive_Normal.dds"
+      }
+    },
+    {
+      "parameterId": "1532789228530406108",
+      "value": [
+        0,
+        0.0,
+        0
+      ]
+    },
+    {
+      "parameterId": "17009078241969470297",
+      "value": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "parameterId": "8939283910062747457",
+      "value": {
+        "guid": "02fe6b55-e0ed-5a56-9451-e492e8428b77",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/Paris_StringLights_01_Orange_Color_Emissive_Specular.dds"
+      }
+    },
+    {
+      "parameterId": "3773700938174854868",
+      "value": 1
+    },
+    {
+      "parameterId": "14293098357166276437",
+      "value": 0.5527864098548889
+    },
+    {
+      "parameterId": "2182421657251318348",
+      "value": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "parameterId": "18336811149535664066",
+      "value": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameterId": "11637752024144622617",
+      "value": [
+        1,
+        1
+      ]
+    }
+  ],
+  "functionOverrides": []
+}

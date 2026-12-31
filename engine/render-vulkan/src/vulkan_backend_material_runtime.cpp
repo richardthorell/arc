@@ -459,6 +459,9 @@ bool vulkan_render_backend::update_runtime_frame_buffer(gpu_buffer& buffer)
 bool vulkan_render_backend::update_runtime_material_buffers(gpu_material& material)
 {
     if (!material.data.runtime_program) return false;
+    // Once a draw binds this set, rewriting it invalidates commands already
+    // recorded with it. All draws sharing a material use the same frame data.
+    if (material.runtime.buffers_updated) return true;
     const auto slot = current_frame_slot();
     if (!material.runtime.parameter_buffers.empty())
     {
@@ -478,6 +481,7 @@ bool vulkan_render_backend::update_runtime_material_buffers(gpu_material& materi
         const auto* pass = runtime_material_pass(material, material.runtime.descriptor_pass);
         if (pass == nullptr || !update_runtime_texture_descriptors(material, slot, *pass)) return false;
     }
+    material.runtime.buffers_updated = true;
     return true;
 }
 

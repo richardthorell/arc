@@ -746,6 +746,16 @@ authored_instance_value(editor_scene_state& scene, render::renderer& renderer, c
                 return math::vector4f{(*values)[0], (*values)[1], (*values)[2], (*values)[3]};
             break;
         case render::shader_parameter_type::texture_2d:
+            if (value.is_object())
+            {
+                auto reference = asset_reference_from_json(value);
+                if (!reference ||
+                    (reference->expected_type.valid() && reference->expected_type != assets::asset_types::texture_2d))
+                    return std::nullopt;
+                reference->expected_type = assets::asset_types::texture_2d;
+                return render::resource_handle{ensure_override_texture(
+                    scene, renderer, base, *reference, parameter_texture_semantic(material, parameter.id))};
+            }
             if (value.is_string())
                 return render::resource_handle{
                     ensure_override_texture(scene, renderer, base, value.get<std::string>(),

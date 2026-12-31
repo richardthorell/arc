@@ -536,6 +536,9 @@ private:
     bool create_backend()
     {
         arc::render::vulkan::vulkan_backend_config config{};
+        wchar_t validation[2]{};
+        config.enable_validation =
+            GetEnvironmentVariableW(L"ARC_VULKAN_VALIDATION", validation, 2) == 1 && validation[0] == L'1';
         if (shared_texture_)
         {
             config.viewport_output = arc::render::viewport_output_type::shared_texture;

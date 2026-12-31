@@ -530,7 +530,7 @@ export const materialNodeDefinitions: Record<MaterialGraphNodeType, MaterialNode
     subcategory: 'Sampling',
     inputs: [pin('texture', 'Texture RGB', 'vec3')],
     outputs: [pin('normal', 'Normal', 'vec3')],
-    defaultValues: { strength: 1 },
+    defaultValues: { strength: 1, encoding: 'rgb' },
   },
   functionInput: {
     type: 'functionInput',

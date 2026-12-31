@@ -177,6 +177,8 @@ struct material_ir_node
     shader_parameter_type texture_type{shader_parameter_type::texture_2d};
     texture_semantic texture_semantic_value{texture_semantic::generic_color};
     float strength{1.0f};
+    /** Decode two-channel normal maps (BC5), reconstructing positive tangent Z. */
+    bool reconstruct_normal_z{};
     float minimum{};
     float maximum{1.0f};
     bool has_range{};

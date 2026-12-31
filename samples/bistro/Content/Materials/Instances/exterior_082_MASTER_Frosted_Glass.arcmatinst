@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "name": "MASTER_Frosted_Glass",
+  "parent": {
+    "guid": "347a7ab6-1a4d-5333-8403-b7ea207ea90f",
+    "expectedType": "a7ca55e7-0000-0001-0000-000000000003",
+    "pathHint": "Content/Materials/Families/windows.arcmat"
+  },
+  "parameterOverrides": [
+    {
+      "parameterId": "11132020437646885496",
+      "value": {
+        "guid": "ada3774a-1397-510a-afe5-876c6458e7ae",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/MASTER_Frosted_Glass_BaseColor.dds"
+      }
+    },
+    {
+      "parameterId": "3144333983200238617",
+      "value": 1.5
+    },
+    {
+      "parameterId": "16113330016842241480",
+      "value": 0
+    },
+    {
+      "parameterId": "6991063326977151602",
+      "value": {
+        "guid": "0e827231-df13-59eb-a764-1cc4c6c94e10",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/MASTER_Frosted_Glass_Normal.dds"
+      }
+    },
+    {
+      "parameterId": "1532789228530406108",
+      "value": [
+        0,
+        0.0,
+        0
+      ]
+    },
+    {
+      "parameterId": "17009078241969470297",
+      "value": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "parameterId": "4882808366398590118",
+      "value": 0.2
+    },
+    {
+      "parameterId": "8939283910062747457",
+      "value": {
+        "guid": "36ee0c35-ede5-5c00-b93c-916dd7014c4d",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/MASTER_Frosted_Glass_Specular.dds"
+      }
+    },
+    {
+      "parameterId": "3773700938174854868",
+      "value": 0
+    },
+    {
+      "parameterId": "14293098357166276437",
+      "value": 0.08
+    },
+    {
+      "parameterId": "2182421657251318348",
+      "value": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "parameterId": "18336811149535664066",
+      "value": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameterId": "11637752024144622617",
+      "value": [
+        1,
+        1
+      ]
+    }
+  ],
+  "functionOverrides": []
+}

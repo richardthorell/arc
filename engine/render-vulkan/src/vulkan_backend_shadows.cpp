@@ -1844,6 +1844,8 @@ void vulkan_render_backend::execute_compiled_graph(VkCommandBuffer command_buffe
 
 void vulkan_render_backend::prepare_frame_gpu_resources()
 {
+    for (auto& [_, material] : materials_)
+        material.runtime.buffers_updated = false;
     if (!prepare_ui_buffer())
     {
         last_profile_.ui.failed = true;

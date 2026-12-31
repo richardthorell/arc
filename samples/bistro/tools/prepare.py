@@ -143,7 +143,7 @@ def assemble(inspector: Path) -> None:
                   "minimumEV100": 6, "maximumEV100": 14, "brightenSpeed": 3, "darkenSpeed": 1})
     sun = entity("sun", "Bistro Sun", len(generated) + 1, rotation=[-0.3826834324, 0, 0, 0.9238795325])
     sun["components"]["DirectionalLight"] = component(14, 5, color=[1, 0.95, 0.88], intensity=50000,
-        castsShadows=True, enabled=True, intensityUnit=1, useColorTemperature=False, temperatureKelvin=5300,
+        castsShadows=True, enabled=True, intensityUnit=3, useColorTemperature=False, temperatureKelvin=5300,
         sourceAngle=0.0093)
     generated += [camera, sun]
     ids = {item["id"] for item in generated}

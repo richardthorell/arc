@@ -95,8 +95,51 @@ Use the committed source manifest to verify checkout integrity. Full rendering,
 walking, packaging and performance evidence will be recorded with the completed
 sample; successful source acquisition or compilation alone is not visual acceptance.
 
-The initial imported materials retain base color assignments only. Reviewed
-packed maps, normals, transparency and lighting are the next delivery group.
+## Materials, lighting and capture
+
+The sample uses six shared material families and 206 editable instances. The
+source mapping is data in [MaterialRecipe.json](Authoring/MaterialRecipe.json):
+AO/roughness/metallic map to R/G/B, base color and emissive use sRGB, and packed
+maps and normals use linear sampling. Original compressed DDS mip chains are
+preserved. BC5 normal maps reconstruct positive Z from their two stored channels.
+Normal maps keep their DirectX green channel with the FBX importer's
+V-down tangent basis. UV scale/offset and normal convention remain instance
+parameters. No Bistro filename rules exist in the engine.
+
+Rebuild sample materials and initial lighting after preparing the FBX inventory:
+
+```powershell
+py -3 samples/bistro/tools/materials.py --inspector out/build/editor-vulkan/tools/asset_cooker/RelWithDebInfo/arc-scene-inspect.exe
+py -3 samples/bistro/tools/lighting.py --inspector out/build/editor-vulkan/tools/asset_cooker/RelWithDebInfo/arc-scene-inspect.exe
+```
+
+These commands retain existing authored material files, texture settings and
+lighting on subsequent runs. The materials command migrates only the initial
+`Materials/Imported` bindings. Those initial files are retained for comparison.
+
+[Lighting.json](Authoring/Lighting.json) starts with 50,000 lux sunlight,
+bounded automatic exposure (EV100 6–14) and six warm interior fill lights in
+lumens. Glass, bottles and liquids use transparent forward materials. Their
+tints approximate color; wavelength-dependent absorption, nested liquid
+priorities and physical refraction are not implemented by this sample.
+
+Ten initial [bookmarks](Authoring/Bookmarks.json) cover the exterior, entrance,
+interior and window transitions. With this project open in the editor:
+
+```powershell
+py -3 samples/bistro/tools/capture.py --output samples/bistro/Saved/Captures/review-01
+```
+
+Set `ARC_VULKAN_VALIDATION=1` before starting the editor to enable validation.
+The capture tool discovers the authenticated gateway, reads scene state, places
+the editor camera, settles 60 frames, and downloads color, HDR scene color,
+depth, normals, object IDs, material properties, motion and temporal confidence
+with renderer/path metadata. It refuses to overwrite an existing capture folder
+and never updates goldens. These diagnostic runs are not performance runs.
+The authored exposure bounds apply to the scene camera; the editor inspection
+camera has separate settings recorded in each capture. Initial bookmark framing, source alignment and materials are still awaiting
+rendered review; this is not visual acceptance.
+
 Current source/geometry evidence: all 641 files verified after an independent
 GitHub LFS checkout; complete FBX imports have no diagnostics; the conventional
 pair cooks as exactly two mesh artifacts. The small `arc-conventional-mesh-cook`

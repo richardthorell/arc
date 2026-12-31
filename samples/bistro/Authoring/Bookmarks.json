@@ -1,0 +1,17 @@
+{
+  "formatVersion": 1,
+  "reviewStatus": "initial placements; awaiting rendered review",
+  "settleFrames": 60,
+  "bookmarks": [
+    {"id": "01-exterior-establishing", "name": "Exterior establishing", "position": [-12, 6, 16], "target": [3, 3, -5]},
+    {"id": "02-street-architecture", "name": "Street-level architecture", "position": [-15, 1.8, 6], "target": [6, 5, -3]},
+    {"id": "03-outdoor-seating", "name": "Outdoor seating", "position": [-4, 1.8, 5], "target": [4, 1.2, 0]},
+    {"id": "04-foliage-details", "name": "Foliage and detail props", "position": [-9, 1.8, 2], "target": [-4, 1.3, -1]},
+    {"id": "05-entrance", "name": "Entrance", "position": [-0.8, 1.8, 4], "target": [-0.8, 1.7, -4]},
+    {"id": "06-interior-dining", "name": "Interior dining", "position": [2, 1.8, -3], "target": [5, 1.5, -12]},
+    {"id": "07-bar-wine", "name": "Bar and wine bottles", "position": [8, 1.8, -8], "target": [13, 1.5, -9]},
+    {"id": "08-interior-outward", "name": "Interior looking outside", "position": [1, 1.8, -5], "target": [-0.8, 1.7, 5]},
+    {"id": "09-exterior-windows", "name": "Exterior looking through windows", "position": [5, 1.8, 3], "target": [5, 1.6, -6]},
+    {"id": "10-high-overview", "name": "High-angle overview", "position": [-22, 28, 28], "target": [5, 2, -5]}
+  ]
+}

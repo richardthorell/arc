@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "name": "Paris_LiquorBottle_01_Glass_Wine",
+  "parent": {
+    "guid": "dd388835-2bbf-5f20-a115-5d82aa390a9d",
+    "expectedType": "a7ca55e7-0000-0001-0000-000000000003",
+    "pathHint": "Content/Materials/Families/bottles.arcmat"
+  },
+  "parameterOverrides": [
+    {
+      "parameterId": "11132020437646885496",
+      "value": {
+        "guid": "640993e4-fe36-54b9-8e16-66769da546de",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/Paris_LiquorBottle_01_Glass_Wine_BaseColor.dds"
+      }
+    },
+    {
+      "parameterId": "3144333983200238617",
+      "value": 1.5
+    },
+    {
+      "parameterId": "16113330016842241480",
+      "value": 0
+    },
+    {
+      "parameterId": "6991063326977151602",
+      "value": {
+        "guid": "a629c2f3-01f4-5907-a82b-b9348f987d85",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/Paris_LiquorBottle_01_Glass_Wine_Normal.dds"
+      }
+    },
+    {
+      "parameterId": "1532789228530406108",
+      "value": [
+        0,
+        0.0,
+        0
+      ]
+    },
+    {
+      "parameterId": "17009078241969470297",
+      "value": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "parameterId": "4882808366398590118",
+      "value": 0.2
+    },
+    {
+      "parameterId": "8939283910062747457",
+      "value": {
+        "guid": "76a28597-c7db-5c02-9bfd-9ea0bfcf9dd8",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/Paris_LiquorBottle_01_Glass_Wine_Specular.dds"
+      }
+    },
+    {
+      "parameterId": "3773700938174854868",
+      "value": 0
+    },
+    {
+      "parameterId": "14293098357166276437",
+      "value": 0.08
+    },
+    {
+      "parameterId": "2182421657251318348",
+      "value": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "parameterId": "18336811149535664066",
+      "value": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameterId": "11637752024144622617",
+      "value": [
+        1,
+        1
+      ]
+    }
+  ],
+  "functionOverrides": []
+}

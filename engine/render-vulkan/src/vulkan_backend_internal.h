@@ -814,6 +814,7 @@ private:
         material_pass descriptor_pass{material_pass::gbuffer};
         std::uint64_t generation{};
         bool failed{};
+        bool buffers_updated{};
     };
 
     struct gpu_material

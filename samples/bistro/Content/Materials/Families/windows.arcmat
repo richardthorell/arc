@@ -1,0 +1,740 @@
+{
+  "version": 4,
+  "name": "Bistro Windows",
+  "domain": "surface",
+  "blendMode": "blend",
+  "shadingModel": "transmission",
+  "doubleSided": true,
+  "alphaCutoff": 0.5,
+  "graph": {
+    "version": 1,
+    "nodes": [
+      {
+        "id": "output",
+        "type": "output",
+        "position": [
+          0,
+          0
+        ],
+        "values": {}
+      },
+      {
+        "id": "uv",
+        "type": "texCoord",
+        "position": [
+          0,
+          120
+        ],
+        "values": {}
+      },
+      {
+        "id": "uv-scale",
+        "type": "vector2",
+        "position": [
+          0,
+          240
+        ],
+        "values": {
+          "value": [
+            1,
+            1
+          ]
+        },
+        "parameter": {
+          "exposed": true,
+          "name": "Uv Scale"
+        }
+      },
+      {
+        "id": "uv-offset",
+        "type": "vector2",
+        "position": [
+          0,
+          360
+        ],
+        "values": {
+          "value": [
+            0,
+            0
+          ]
+        },
+        "parameter": {
+          "exposed": true,
+          "name": "Uv Offset"
+        }
+      },
+      {
+        "id": "uv-multiply",
+        "type": "multiply",
+        "position": [
+          0,
+          480
+        ],
+        "values": {}
+      },
+      {
+        "id": "uv-add",
+        "type": "add",
+        "position": [
+          0,
+          600
+        ],
+        "values": {}
+      },
+      {
+        "id": "base",
+        "type": "textureSample2D",
+        "position": [
+          0,
+          720
+        ],
+        "values": {
+          "texture": "",
+          "dimension": "2d",
+          "semantic": "base_color"
+        },
+        "parameter": {
+          "exposed": true,
+          "name": "Base"
+        }
+      },
+      {
+        "id": "packed",
+        "type": "textureSample2D",
+        "position": [
+          0,
+          840
+        ],
+        "values": {
+          "texture": "",
+          "dimension": "2d",
+          "semantic": "metallic_roughness"
+        },
+        "parameter": {
+          "exposed": true,
+          "name": "Packed"
+        }
+      },
+      {
+        "id": "normal",
+        "type": "textureSample2D",
+        "position": [
+          0,
+          960
+        ],
+        "values": {
+          "texture": "",
+          "dimension": "2d",
+          "semantic": "normal"
+        },
+        "parameter": {
+          "exposed": true,
+          "name": "Normal"
+        }
+      },
+      {
+        "id": "tint",
+        "type": "colorRgba",
+        "position": [
+          0,
+          1080
+        ],
+        "values": {
+          "value": [
+            1,
+            1,
+            1,
+            1
+          ]
+        },
+        "parameter": {
+          "exposed": true,
+          "name": "Tint"
+        }
+      },
+      {
+        "id": "tinted",
+        "type": "multiply",
+        "position": [
+          0,
+          1200
+        ],
+        "values": {}
+      },
+      {
+        "id": "packed-weight",
+        "type": "constant",
+        "position": [
+          0,
+          1320
+        ],
+        "values": {
+          "value": 1
+        },
+        "parameter": {
+          "exposed": true,
+          "name": "Packed Weight"
+        }
+      },
+      {
+        "id": "roughness",
+        "type": "constant",
+        "position": [
+          0,
+          1440
+        ],
+        "values": {
+          "value": 0.5
+        },
+        "parameter": {
+          "exposed": true,
+          "name": "Roughness"
+        }
+      },
+      {
+        "id": "roughness-mix",
+        "type": "lerp",
+        "position": [
+          0,
+          1560
+        ],
+        "values": {}
+      },
+      {
+        "id": "metallic",
+        "type": "constant",
+        "position": [
+          0,
+          1680
+        ],
+        "values": {
+          "value": 0
+        },
+        "parameter": {
+          "exposed": true,
+          "name": "Metallic"
+        }
+      },
+      {
+        "id": "metallic-mix",
+        "type": "lerp",
+        "position": [
+          0,
+          1800
+        ],
+        "values": {}
+      },
+      {
+        "id": "occlusion",
+        "type": "constant",
+        "position": [
+          0,
+          1920
+        ],
+        "values": {
+          "value": 1
+        },
+        "parameter": {
+          "exposed": true,
+          "name": "Occlusion"
+        }
+      },
+      {
+        "id": "occlusion-mix",
+        "type": "lerp",
+        "position": [
+          0,
+          2040
+        ],
+        "values": {}
+      },
+      {
+        "id": "normal-scale",
+        "type": "vector3",
+        "position": [
+          0,
+          2160
+        ],
+        "values": {
+          "value": [
+            1,
+            1,
+            1
+          ]
+        },
+        "parameter": {
+          "exposed": true,
+          "name": "Normal Scale"
+        }
+      },
+      {
+        "id": "normal-bias",
+        "type": "vector3",
+        "position": [
+          0,
+          2280
+        ],
+        "values": {
+          "value": [
+            0,
+            0,
+            0
+          ]
+        },
+        "parameter": {
+          "exposed": true,
+          "name": "Normal Bias"
+        }
+      },
+      {
+        "id": "normal-multiply",
+        "type": "multiply",
+        "position": [
+          0,
+          2400
+        ],
+        "values": {}
+      },
+      {
+        "id": "normal-add",
+        "type": "add",
+        "position": [
+          0,
+          2520
+        ],
+        "values": {}
+      },
+      {
+        "id": "normal-map",
+        "type": "normalMap",
+        "position": [
+          0,
+          2640
+        ],
+        "values": {
+          "strength": 1,
+          "encoding": "xy"
+        }
+      },
+      {
+        "id": "opacity",
+        "type": "constant",
+        "position": [
+          0,
+          2760
+        ],
+        "values": {
+          "value": 0.2
+        },
+        "parameter": {
+          "exposed": true,
+          "name": "Opacity"
+        }
+      },
+      {
+        "id": "alpha",
+        "type": "multiply",
+        "position": [
+          0,
+          2880
+        ],
+        "values": {}
+      },
+      {
+        "id": "ior",
+        "type": "constant",
+        "position": [
+          0,
+          3000
+        ],
+        "values": {
+          "value": 1.5
+        },
+        "parameter": {
+          "exposed": true,
+          "name": "Ior"
+        }
+      },
+      {
+        "id": "transmission",
+        "type": "constant",
+        "position": [
+          0,
+          3120
+        ],
+        "values": {
+          "value": 1
+        },
+        "parameter": {
+          "exposed": true,
+          "name": "Transmission"
+        }
+      }
+    ],
+    "connections": [
+      {
+        "id": "uv-uv-uv-multiply-a",
+        "from": {
+          "nodeId": "uv",
+          "pin": "uv"
+        },
+        "to": {
+          "nodeId": "uv-multiply",
+          "pin": "a"
+        }
+      },
+      {
+        "id": "uv-scale-value-uv-multiply-b",
+        "from": {
+          "nodeId": "uv-scale",
+          "pin": "value"
+        },
+        "to": {
+          "nodeId": "uv-multiply",
+          "pin": "b"
+        }
+      },
+      {
+        "id": "uv-multiply-result-uv-add-a",
+        "from": {
+          "nodeId": "uv-multiply",
+          "pin": "result"
+        },
+        "to": {
+          "nodeId": "uv-add",
+          "pin": "a"
+        }
+      },
+      {
+        "id": "uv-offset-value-uv-add-b",
+        "from": {
+          "nodeId": "uv-offset",
+          "pin": "value"
+        },
+        "to": {
+          "nodeId": "uv-add",
+          "pin": "b"
+        }
+      },
+      {
+        "id": "uv-add-result-base-uv",
+        "from": {
+          "nodeId": "uv-add",
+          "pin": "result"
+        },
+        "to": {
+          "nodeId": "base",
+          "pin": "uv"
+        }
+      },
+      {
+        "id": "uv-add-result-packed-uv",
+        "from": {
+          "nodeId": "uv-add",
+          "pin": "result"
+        },
+        "to": {
+          "nodeId": "packed",
+          "pin": "uv"
+        }
+      },
+      {
+        "id": "uv-add-result-normal-uv",
+        "from": {
+          "nodeId": "uv-add",
+          "pin": "result"
+        },
+        "to": {
+          "nodeId": "normal",
+          "pin": "uv"
+        }
+      },
+      {
+        "id": "base-rgb-tinted-a",
+        "from": {
+          "nodeId": "base",
+          "pin": "rgb"
+        },
+        "to": {
+          "nodeId": "tinted",
+          "pin": "a"
+        }
+      },
+      {
+        "id": "tint-rgb-tinted-b",
+        "from": {
+          "nodeId": "tint",
+          "pin": "rgb"
+        },
+        "to": {
+          "nodeId": "tinted",
+          "pin": "b"
+        }
+      },
+      {
+        "id": "tinted-result-output-baseColor",
+        "from": {
+          "nodeId": "tinted",
+          "pin": "result"
+        },
+        "to": {
+          "nodeId": "output",
+          "pin": "baseColor"
+        }
+      },
+      {
+        "id": "roughness-value-roughness-mix-a",
+        "from": {
+          "nodeId": "roughness",
+          "pin": "value"
+        },
+        "to": {
+          "nodeId": "roughness-mix",
+          "pin": "a"
+        }
+      },
+      {
+        "id": "packed-g-roughness-mix-b",
+        "from": {
+          "nodeId": "packed",
+          "pin": "g"
+        },
+        "to": {
+          "nodeId": "roughness-mix",
+          "pin": "b"
+        }
+      },
+      {
+        "id": "packed-weight-value-roughness-mix-t",
+        "from": {
+          "nodeId": "packed-weight",
+          "pin": "value"
+        },
+        "to": {
+          "nodeId": "roughness-mix",
+          "pin": "t"
+        }
+      },
+      {
+        "id": "roughness-mix-result-output-roughness",
+        "from": {
+          "nodeId": "roughness-mix",
+          "pin": "result"
+        },
+        "to": {
+          "nodeId": "output",
+          "pin": "roughness"
+        }
+      },
+      {
+        "id": "metallic-value-metallic-mix-a",
+        "from": {
+          "nodeId": "metallic",
+          "pin": "value"
+        },
+        "to": {
+          "nodeId": "metallic-mix",
+          "pin": "a"
+        }
+      },
+      {
+        "id": "packed-b-metallic-mix-b",
+        "from": {
+          "nodeId": "packed",
+          "pin": "b"
+        },
+        "to": {
+          "nodeId": "metallic-mix",
+          "pin": "b"
+        }
+      },
+      {
+        "id": "packed-weight-value-metallic-mix-t",
+        "from": {
+          "nodeId": "packed-weight",
+          "pin": "value"
+        },
+        "to": {
+          "nodeId": "metallic-mix",
+          "pin": "t"
+        }
+      },
+      {
+        "id": "metallic-mix-result-output-metallic",
+        "from": {
+          "nodeId": "metallic-mix",
+          "pin": "result"
+        },
+        "to": {
+          "nodeId": "output",
+          "pin": "metallic"
+        }
+      },
+      {
+        "id": "occlusion-value-occlusion-mix-a",
+        "from": {
+          "nodeId": "occlusion",
+          "pin": "value"
+        },
+        "to": {
+          "nodeId": "occlusion-mix",
+          "pin": "a"
+        }
+      },
+      {
+        "id": "packed-r-occlusion-mix-b",
+        "from": {
+          "nodeId": "packed",
+          "pin": "r"
+        },
+        "to": {
+          "nodeId": "occlusion-mix",
+          "pin": "b"
+        }
+      },
+      {
+        "id": "packed-weight-value-occlusion-mix-t",
+        "from": {
+          "nodeId": "packed-weight",
+          "pin": "value"
+        },
+        "to": {
+          "nodeId": "occlusion-mix",
+          "pin": "t"
+        }
+      },
+      {
+        "id": "occlusion-mix-result-output-occlusion",
+        "from": {
+          "nodeId": "occlusion-mix",
+          "pin": "result"
+        },
+        "to": {
+          "nodeId": "output",
+          "pin": "occlusion"
+        }
+      },
+      {
+        "id": "normal-rgb-normal-multiply-a",
+        "from": {
+          "nodeId": "normal",
+          "pin": "rgb"
+        },
+        "to": {
+          "nodeId": "normal-multiply",
+          "pin": "a"
+        }
+      },
+      {
+        "id": "normal-scale-value-normal-multiply-b",
+        "from": {
+          "nodeId": "normal-scale",
+          "pin": "value"
+        },
+        "to": {
+          "nodeId": "normal-multiply",
+          "pin": "b"
+        }
+      },
+      {
+        "id": "normal-multiply-result-normal-add-a",
+        "from": {
+          "nodeId": "normal-multiply",
+          "pin": "result"
+        },
+        "to": {
+          "nodeId": "normal-add",
+          "pin": "a"
+        }
+      },
+      {
+        "id": "normal-bias-value-normal-add-b",
+        "from": {
+          "nodeId": "normal-bias",
+          "pin": "value"
+        },
+        "to": {
+          "nodeId": "normal-add",
+          "pin": "b"
+        }
+      },
+      {
+        "id": "normal-add-result-normal-map-texture",
+        "from": {
+          "nodeId": "normal-add",
+          "pin": "result"
+        },
+        "to": {
+          "nodeId": "normal-map",
+          "pin": "texture"
+        }
+      },
+      {
+        "id": "normal-map-normal-output-normal",
+        "from": {
+          "nodeId": "normal-map",
+          "pin": "normal"
+        },
+        "to": {
+          "nodeId": "output",
+          "pin": "normal"
+        }
+      },
+      {
+        "id": "base-a-alpha-a",
+        "from": {
+          "nodeId": "base",
+          "pin": "a"
+        },
+        "to": {
+          "nodeId": "alpha",
+          "pin": "a"
+        }
+      },
+      {
+        "id": "opacity-value-alpha-b",
+        "from": {
+          "nodeId": "opacity",
+          "pin": "value"
+        },
+        "to": {
+          "nodeId": "alpha",
+          "pin": "b"
+        }
+      },
+      {
+        "id": "alpha-result-output-opacity",
+        "from": {
+          "nodeId": "alpha",
+          "pin": "result"
+        },
+        "to": {
+          "nodeId": "output",
+          "pin": "opacity"
+        }
+      },
+      {
+        "id": "ior-value-output-indexOfRefraction",
+        "from": {
+          "nodeId": "ior",
+          "pin": "value"
+        },
+        "to": {
+          "nodeId": "output",
+          "pin": "indexOfRefraction"
+        }
+      },
+      {
+        "id": "transmission-value-output-transmission",
+        "from": {
+          "nodeId": "transmission",
+          "pin": "value"
+        },
+        "to": {
+          "nodeId": "output",
+          "pin": "transmission"
+        }
+      }
+    ]
+  }
+}
