@@ -148,8 +148,9 @@ project::runtime_physics_service& physics(ecs::system_context& context)
     return *service;
 }
 
-walker& get_walker(ecs::world& world, ecs::entity entity)
+walker& get_walker(ecs::system_context& context, ecs::entity entity)
 {
+    auto& world = context.owner();
     if (auto* existing = world.try_get<walker_component>(entity)) return *existing->state;
     ecs::entity camera;
     for (auto candidate : world.view<scene::camera_component, scene::name_component>().entities())
@@ -159,9 +160,11 @@ walker& get_walker(ecs::world& world, ecs::entity entity)
             break;
         }
     if (!camera.valid()) throw std::runtime_error("Bistro Camera is missing");
-    world.emplace<scene::ui_canvas_component>(camera);
+    // Runtime components are attached at the schedule boundary. Even systems
+    // with exclusive access must not change archetypes during execution.
+    if (!world.has<scene::ui_canvas_component>(camera)) context.commands().add<scene::ui_canvas_component>(camera, {});
     auto state = std::make_shared<walker>(camera);
-    world.emplace<walker_component>(entity, walker_component{state});
+    context.commands().add<walker_component>(entity, walker_component{state});
     return *state;
 }
 
@@ -193,7 +196,7 @@ void step_walkthrough(arc::ecs::system_context& context)
     for (auto entity : world.view<scene::character_controller_component, scene::name_component>().entities())
     {
         if (std::as_const(world).get<scene::name_component>(entity).value != "Bistro Player") continue;
-        auto& state = get_walker(world, entity);
+        auto& state = get_walker(context, entity);
         const framework::runtime_entity owner{{context.world_id()}, entity};
         const auto epoch = service.input_epoch(owner.world);
         if (state.input_epoch != epoch)
