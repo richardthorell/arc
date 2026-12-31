@@ -111,6 +111,10 @@ public:
      * Callbacks run once, in reverse order, while entities and services still exist.
      * Callbacks must not throw or register further work. */
     void on_stop(std::function<void()> cleanup);
+    /** Clear world-owned input when simulation pauses. Runs on the owning
+     * runtime thread; callbacks must not throw or register further callbacks.
+     * Registrations are discarded at stop, after stop callbacks run. */
+    void on_pause(std::function<void()> callback);
 
     [[nodiscard]] runtime_world_id id() const noexcept
     {
@@ -207,6 +211,7 @@ private:
     std::string fault_message_;
     std::vector<jobs::job_handle> owned_jobs_;
     std::vector<std::function<void()>> stop_callbacks_;
+    std::vector<std::function<void()>> pause_callbacks_;
 };
 
 class runtime_world_manager

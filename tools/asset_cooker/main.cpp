@@ -2,6 +2,7 @@
 
 #include <arc/assets/cook.h>
 #include <arc/assets/audio_cook.h>
+#include <arc/physics/collision_asset.h>
 #include <arc/render/animation_asset.h>
 #include <arc/persistence/data_asset.h>
 #include <arc/scene/photometric_asset.h>
@@ -199,6 +200,45 @@ private:
     asset_cook_processor_descriptor descriptor_;
     std::string extension_;
     std::optional<persistence::document_kind> document_kind_;
+};
+
+class collision_processor final : public asset_cook_processor
+{
+public:
+    collision_processor()
+    {
+        descriptor_.id = cook_processor_ids::collision;
+        descriptor_.name = "ARC Static Collision";
+        descriptor_.schema = artifact_schemas::collision;
+        descriptor_.input_types = {asset_types::collision};
+    }
+    const asset_cook_processor_descriptor& descriptor() const noexcept override
+    {
+        return descriptor_;
+    }
+    std::string toolchain_fingerprint() const override
+    {
+        return "arc.collision-cooker/1";
+    }
+    asset_cook_result cook(const asset_cook_context& context) override
+    {
+        const std::string_view source(reinterpret_cast<const char*>(context.source.bytes.data()),
+                                      context.source.bytes.size());
+        auto cooked = physics::cook_collision_asset(source);
+        if (!cooked)
+            return {.error = {.code = asset_error_code::import_failed,
+                              .guid = context.asset.guid,
+                              .path = context.source.source_path,
+                              .message = cooked.error()}};
+        return {.artifacts = {{.name = context.source.source_path.stem().string(),
+                               .extension = ".arccollisionc",
+                               .schema = descriptor_.schema,
+                               .schema_version = 1,
+                               .bytes = std::move(cooked).value()}}};
+    }
+
+private:
+    asset_cook_processor_descriptor descriptor_;
 };
 
 class source_processor final : public asset_cook_processor
@@ -808,8 +848,7 @@ void register_processors(asset_cooker& cooker)
                                                                    persistence::document_kind::prefab));
     cooker.register_processor(std::make_unique<unsupported_processor>(
         asset_types::animation_clip, cook_processor_ids::animation, "Animation compression"));
-    cooker.register_processor(
-        std::make_unique<unsupported_processor>(asset_types::collision, cook_processor_ids::collision, "Collision"));
+    cooker.register_processor(std::make_unique<collision_processor>());
     cooker.register_processor(
         std::make_unique<unsupported_processor>(asset_types::navigation, cook_processor_ids::navigation, "Navigation"));
     cooker.register_processor(std::make_unique<audio_clip_cook_processor>());

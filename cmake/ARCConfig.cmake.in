@@ -48,6 +48,11 @@ foreach(_arc_component IN ITEMS
         set("ARC_${_arc_component}_FOUND" FALSE)
     endif()
 endforeach()
+if(TARGET ARC::physics)
+    set(ARC_Physics_FOUND TRUE)
+else()
+    set(ARC_Physics_FOUND FALSE)
+endif()
 if(TARGET ARC::RenderVulkan)
     set(ARC_Vulkan_FOUND TRUE)
 else()
@@ -58,7 +63,8 @@ set(ARC_VERSION "@PROJECT_VERSION@")
 set(ARC_INSTALLATION_ROOT "${PACKAGE_PREFIX_DIR}")
 set(ARC_RUNTIME_NOTICES
     "${PACKAGE_PREFIX_DIR}/share/arc/licenses/FreeType.txt"
-    "${PACKAGE_PREFIX_DIR}/share/arc/licenses/ltc-LICENSE.txt")
+    "${PACKAGE_PREFIX_DIR}/share/arc/licenses/ltc-LICENSE.txt"
+    "${PACKAGE_PREFIX_DIR}/share/arc/licenses/Jolt-LICENSE.txt")
 set(ARC_TEMPLATES_DIR "${PACKAGE_PREFIX_DIR}/share/arc/templates")
 set(ARC_PROJECT_TOOL "${PACKAGE_PREFIX_DIR}/bin/arc-project@CMAKE_EXECUTABLE_SUFFIX@")
 set(ARC_REFLECTION_GENERATOR "${PACKAGE_PREFIX_DIR}/tools/project_reflection.py")

@@ -22,6 +22,7 @@
 #include <arc/assets/assets.h>
 #include <arc/assets/asset_database.h>
 #include <arc/assets/cook.h>
+#include <arc/project/runtime_physics_service.h>
 #include <arc/geometric/box.h>
 #include <arc/framework/framework.h>
 #include <arc/project/project.h>
@@ -1921,6 +1922,10 @@ void reset_editor_camera(editor_scene_state& scene, editor_camera_controller& co
 class editor_preview_application final : public framework::application
 {
 public:
+    void register_services(framework::runtime_service_registry& services) override
+    {
+        services.emplace<project::runtime_physics_service>();
+    }
     framework::application_config configure() const override
     {
         framework::application_config config{};
@@ -2323,6 +2328,34 @@ struct arc_host::state
             diagnostics::error("editor.play", installed.error);
             abandon_runtime_world();
             return false;
+        }
+        if (!play_world->view<scene::static_collider_component>().entities().empty() ||
+            !play_world->view<scene::character_controller_component>().entities().empty())
+        {
+            auto* physics = simulation.services().find<project::runtime_physics_service>(scene::physics_transform_authority_service::service_id);
+            const auto attached = physics->attach(*runtime_world, [this](assets::asset_guid guid)
+            {
+                using result = physics::world_result<physics::collision_asset>;
+                const auto asset = asset_registry ? asset_registry->find(guid) : std::nullopt;
+                if (!asset || asset->type != assets::asset_types::collision) return result::failure("Missing collision asset in the editor registry");
+                const auto path = resolve_project_document(project.root, asset->source_path, true);
+                if (!path) return result::failure("Collision source must be inside the project");
+                std::ifstream input(*path, std::ios::binary | std::ios::ate);
+                const auto length = input.tellg();
+                if (!input || length <= 0 || length > 64 * 1024 * 1024) return result::failure("Cannot read bounded collision source");
+                std::string source(static_cast<std::size_t>(length), '\0');
+                input.seekg(0);
+                if (!input.read(source.data(), length)) return result::failure("Cannot read collision source");
+                auto cooked = physics::cook_collision_asset(source);
+                if (!cooked) return result::failure(cooked.error());
+                return physics::decode_collision_asset(cooked.value());
+            });
+            if (!attached)
+            {
+                play_start_error = attached.error();
+                abandon_runtime_world();
+                return false;
+            }
         }
         std::string sandbox_error;
         if (!initialize_play_flow_sandbox(sandbox_error))
@@ -3432,6 +3465,7 @@ host_response arc_host::execute(const host_command_envelope& command)
             else if constexpr (std::is_same_v<command_type, host_runtime_pause_command>)
             {
                 if (state_->preview_stopped) return fail("No play session is active");
+                if (auto* physics = state_->simulation.services().find<project::runtime_physics_service>(scene::physics_transform_authority_service::service_id)) physics->clear_inputs();
                 state_->simulation.pause();
                 ++state_->runtime_revision;
                 const auto snapshot = runtime_snapshot();
@@ -5908,6 +5942,7 @@ host_response arc_host::execute(const host_command_envelope& command)
                         break;
                     case host_viewport_pointer_phase::leave:
                     case host_viewport_pointer_phase::cancel:
+                        if (auto* physics = state_->simulation.services().find<project::runtime_physics_service>(scene::physics_transform_authority_service::service_id)) physics->clear_inputs();
                         input.type = framework::event_type::focus_lost;
                         input.x = 0;
                         input.y = 0;

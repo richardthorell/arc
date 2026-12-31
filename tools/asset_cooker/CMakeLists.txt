@@ -13,6 +13,7 @@ target_link_libraries(arc-cook
         arc-render
         arc-render-tools
         arc-scene
+        arc-physics
         arc-third-party-json
 )
 
@@ -22,6 +23,10 @@ install(TARGETS arc-cook
     COMPONENT tools)
 
 if(BUILD_TESTING)
+    add_test(NAME arc-collision-cook
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/collision_cook.py"
+            $<TARGET_FILE:arc-cook> "${CMAKE_CURRENT_BINARY_DIR}/collision")
+    set_tests_properties(arc-collision-cook PROPERTIES LABELS "integration;assets;physics;cook" TIMEOUT 900)
     add_test(NAME arc-light-shaping-cook
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/light_shaping_cook.py"
             $<TARGET_FILE:arc-cook> "${CMAKE_CURRENT_BINARY_DIR}/light-shaping")

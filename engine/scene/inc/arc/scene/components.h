@@ -753,6 +753,25 @@ struct decal_component
     float opacity{0.75f};
 };
 
+/** Authored simplified static collision; geometry is loaded from a cooked asset. */
+struct static_collider_component
+{
+    assets::asset_reference shape{.expected_type = assets::asset_types::collision};
+    bool enabled{true};
+};
+
+/** Upright capsule with feet at the entity origin. Runtime handles are not serialized. */
+struct character_controller_component
+{
+    float height{1.8f};
+    float radius{0.3f};
+    float max_slope_degrees{45.0f};
+    float step_height{0.3f};
+    float ground_snap_distance{0.3f};
+    float jump_speed{5.0f};
+    bool enabled{true};
+};
+
 } // namespace arc::scene
 
 #include <arc/scene/generated_component_metadata.h>

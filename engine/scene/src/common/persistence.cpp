@@ -731,6 +731,8 @@ bool register_persistence_components(persistence::component_persistence_registry
     result &= register_component<water_component>(registry, {"Water"});
     result &= register_component<vegetation_component>(registry, {"Vegetation"});
     result &= register_component<decal_component>(registry, {"Decal"});
+    result &= register_component<static_collider_component>(registry, {"StaticCollider"});
+    result &= register_component<character_controller_component>(registry, {"CharacterController"});
     result &= register_component<ecs::prefab_instance_component>(registry, {"PrefabInstance"});
     result &= register_component<ecs::world_region_component>(registry, {"WorldRegion"});
     return result && registry.freeze();
