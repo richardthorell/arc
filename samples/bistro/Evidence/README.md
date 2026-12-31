@@ -73,6 +73,16 @@ GPU critical-path duration. Shipping measurements must precede optimization
 claims. Shadow opacity, transparency fidelity and the remaining views still
 require review.
 
+The next packaged dining-room capture failed visual acceptance: opaque surfaces
+were absent and the object-ID channel contained only zero, while a few transparent
+glasses remained visible. A Shipping diagnostic confirmed that frustum culling
+rejected 3,789 of 3,823 instances, with no occlusion rejection. Packaged loading
+had never restored mesh bounds, so off-pivot geometry was culled using small
+boxes around entity pivots. Cooked mesh hydration now derives bounds from actual
+vertices; the focused missing/stale-bounds regression failed before this fix.
+Full-scene recapture remains required. Do not use the rejected view as a reference
+or interpret a clean validation report as visual correctness.
+
 The live close retest also failed to exit normally after the window-close request;
 the owned editor process tree was terminated to allow rebuilding. Bounded
 shared-texture waits alone have not established clean shutdown acceptance. The
