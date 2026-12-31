@@ -47,6 +47,7 @@ def build(inspector: Path, initialize: bool) -> None:
     assembly = json.loads((PROJECT / "Authoring/Assembly.json").read_text())
     scene_path = PROJECT / assembly["scene"]
     scene = json.loads(scene_path.read_text())
+    existing = {item["id"]: item for item in scene["entities"]}
     saved = PROJECT / "Saved/Collision"
     saved.mkdir(parents=True, exist_ok=True)
     authored = []
@@ -79,6 +80,9 @@ def build(inspector: Path, initialize: bool) -> None:
         jump_speed=settings["jumpSpeed"], enabled=True)
     authored.append(player)
     owned = {item["id"] for item in authored}
+    for item in authored:
+        if item["id"] in existing:
+            item["order"] = existing[item["id"]]["order"]
     # Only this tool's three entities are replaced; imported/material/camera and
     # unrelated authored entities retain their current overrides.
     scene["entities"] = [item for item in scene["entities"] if item["id"] not in owned] + authored

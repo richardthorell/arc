@@ -114,6 +114,38 @@ Use the committed source manifest to verify checkout integrity. Full rendering,
 walking, packaging and performance evidence will be recorded with the completed
 sample; successful source acquisition or compilation alone is not visual acceptance.
 
+## Collision and walkthrough development
+
+After source preparation and assembly, generate the normal collision assets and
+the player entity with the inspector built from this branch:
+
+```powershell
+py -3 samples/bistro/tools/author_collision.py --inspector out/build/editor-vulkan/tools/asset_cooker/RelWithDebInfo/arc-scene-inspect.exe --initialize-selection
+```
+
+The first run writes stable node selections to `Authoring/CollisionSelection-*.json`.
+Review those selections and the resulting doorway, stairs and prop collision.
+Subsequent runs reuse the selections and replace only the tool's two collision
+entities and player entity. Original FBX files remain unchanged. Selected mesh
+positions are welded and simplified with locked boundaries and a 5 mm error
+limit; this is a collision proxy, not the render mesh.
+
+`Config/Player.json` controls capsule dimensions, speed, eye height, slope and
+step limits, spawn and recovery. `Config/Input.json` contains the ARC action
+bindings. Rebuild the project after editing either file; the gameplay module
+embeds the settings and the OFL-licensed font so a relocated package does not
+need the source project. Both editor Play and the packaged game use the same
+movement and HUD implementation.
+
+Use WASD, mouse look, Shift to sprint and Space to jump. Click in the standalone
+window to capture the mouse; right-click in the editor Play viewport for
+unbounded mouse look. Escape releases capture and pauses, F1 toggles help, F2
+shows presentation frame statistics, F3 switches free flight, and R resets to
+the validated spawn. Focus loss clears held input. Returning from free flight
+requires a non-overlapping capsule position and otherwise returns to the last
+walking position. These controls and collision still require the full traversal
+acceptance run; HUD frame statistics are not benchmark results.
+
 ## Materials, lighting and capture
 
 The sample uses six shared material families and 206 editable instances. The

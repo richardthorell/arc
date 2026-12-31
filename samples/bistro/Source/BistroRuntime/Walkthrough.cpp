@@ -13,6 +13,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace Bistro
 {
@@ -150,7 +151,7 @@ walker& get_walker(ecs::world& world, ecs::entity entity)
     if (auto* existing = world.try_get<walker_component>(entity)) return *existing->state;
     ecs::entity camera;
     for (auto candidate : world.view<scene::camera_component, scene::name_component>().entities())
-        if (world.get<scene::name_component>(candidate).value == "Bistro Camera")
+        if (std::as_const(world).get<scene::name_component>(candidate).value == "Bistro Camera")
         {
             camera = candidate;
             break;
@@ -189,7 +190,7 @@ void step_walkthrough(arc::ecs::system_context& context)
     // remain owned by their own project systems.
     for (auto entity : world.view<scene::character_controller_component, scene::name_component>().entities())
     {
-        if (world.get<scene::name_component>(entity).value != "Bistro Player") continue;
+        if (std::as_const(world).get<scene::name_component>(entity).value != "Bistro Player") continue;
         auto& state = get_walker(world, entity);
         const framework::runtime_entity owner{{context.world_id()}, entity};
         const auto epoch = service.input_epoch(owner.world);
@@ -284,7 +285,8 @@ void present_walkthrough(arc::ecs::system_context& context)
                            : state.flying ? "FREE FLIGHT - F3 to walk\n"
                                           : "BISTRO\n";
         if (state.help)
-            text += "WASD move / Mouse look / Shift sprint / Space jump\nEscape pause / F1 help / F2 stats / F3 flight "
+            text += "WASD move / Mouse look / Shift sprint / Space jump\nClick to capture (right-click in "
+                    "editor)\nEscape pause / F1 help / F2 stats / F3 flight "
                     "/ R reset\n";
         const float dt = context.frame_delta_seconds();
         if (dt > 0) state.frame_seconds = state.frame_seconds > 0 ? state.frame_seconds * 0.9f + dt * 0.1f : dt;

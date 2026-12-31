@@ -36,7 +36,12 @@ struct decoded_scene_render_resource
 using decoded_scene_render_resources = std::vector<decoded_scene_render_resource>;
 using decoded_scene_render_result = core::result<decoded_scene_render_resources, std::string>;
 
-/** Decode active-provider artifacts without allocating renderer-local handles. */
+/** Decode active-provider artifacts without allocating renderer-local handles.
+ * Meshes, textures and shader arrays are immutable shared allocations within
+ * this result. Repeated bindings to one subresource share its decoded storage;
+ * callers retain ownership by retaining the shared pointer, rather than copying
+ * the payload. Renderer handles remain owned by the consuming renderer.
+ */
 [[nodiscard]] decoded_scene_render_result
 decode_scene_render_resources(runtime_catalog_session& catalog, const scene::cooked_scene_mesh_bindings& bindings);
 } // namespace arc::project
