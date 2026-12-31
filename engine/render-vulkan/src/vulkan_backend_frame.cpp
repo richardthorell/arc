@@ -523,10 +523,10 @@ bool vulkan_render_backend::create_temporal_pipeline(const std::uint32_t* code, 
 bool vulkan_render_backend::ensure_temporal_pipelines()
 {
     if (temporal_resolve_pipeline_ != VK_NULL_HANDLE) return true;
-    const auto make_layout =
-        [&](std::uint32_t sampled_count, std::uint32_t storage_count, VkDescriptorSetLayout& result)
+    const auto make_layout = [&](std::uint32_t sampled_count, std::uint32_t storage_count,
+                                 VkDescriptorSetLayout& result, bool exposure = false)
     {
-        std::vector<VkDescriptorSetLayoutBinding> bindings(sampled_count + storage_count);
+        std::vector<VkDescriptorSetLayoutBinding> bindings(sampled_count + storage_count + (exposure ? 1u : 0u));
         for (std::uint32_t binding = 0; binding < bindings.size(); ++binding)
         {
             bindings[binding].binding = binding;
@@ -535,6 +535,7 @@ bool vulkan_render_backend::ensure_temporal_pipelines()
             bindings[binding].descriptorCount = 1;
             bindings[binding].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
         }
+        if (exposure) bindings.back().descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
         VkDescriptorSetLayoutCreateInfo info{};
         info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
         info.bindingCount = static_cast<std::uint32_t>(bindings.size());
@@ -542,7 +543,7 @@ bool vulkan_render_backend::ensure_temporal_pipelines()
         return vkCreateDescriptorSetLayout(device_, &info, nullptr, &result) == VK_SUCCESS;
     };
     if (!make_layout(2, 1, temporal_velocity_descriptor_layout_) ||
-        !make_layout(4, 2, temporal_mask_descriptor_layout_) ||
+        !make_layout(4, 2, temporal_mask_descriptor_layout_, true) ||
         !make_layout(8, 4, temporal_resolve_descriptor_layout_) ||
         !make_layout(1, 1, temporal_sharpen_descriptor_layout_))
         return false;
@@ -571,7 +572,7 @@ bool vulkan_render_backend::ensure_temporal_pipelines()
 bool vulkan_render_backend::ensure_temporal_resources(std::uint32_t input_width, std::uint32_t input_height,
                                                       std::uint32_t output_width, std::uint32_t output_height)
 {
-    if (!capabilities_.temporal_resolve || !ensure_temporal_pipelines()) return false;
+    if (!capabilities_.temporal_resolve || !ensure_exposure_pipelines() || !ensure_temporal_pipelines()) return false;
     if (temporal_descriptor_pool_ != VK_NULL_HANDLE && temporal_input_width_ == input_width &&
         temporal_input_height_ == input_height && temporal_output_width_ == output_width &&
         temporal_output_height_ == output_height)
@@ -620,7 +621,8 @@ bool vulkan_render_backend::ensure_temporal_resources(std::uint32_t input_width,
             return false;
     }
     const std::array pool_sizes{VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 30},
-                                VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 16}};
+                                VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 16},
+                                VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2}};
     VkDescriptorPoolCreateInfo pool{};
     pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     pool.maxSets = 8;
@@ -705,6 +707,14 @@ void vulkan_render_backend::update_temporal_descriptors(std::uint32_t generation
     };
     write_images(temporal_velocity_sets_[generation], velocity_images, 2);
     write_images(temporal_mask_sets_[generation], mask_images, 4);
+    VkDescriptorBufferInfo exposure_info{exposure_buffer_.buffer, 0, exposure_buffer_bytes};
+    VkWriteDescriptorSet exposure_write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+    exposure_write.dstSet = temporal_mask_sets_[generation];
+    exposure_write.dstBinding = 6;
+    exposure_write.descriptorCount = 1;
+    exposure_write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    exposure_write.pBufferInfo = &exposure_info;
+    vkUpdateDescriptorSets(device_, 1, &exposure_write, 0, nullptr);
     write_images(temporal_resolve_sets_[generation], resolve_images, 8);
     write_images(temporal_sharpen_sets_[generation], sharpen_images, 1);
 }
@@ -771,14 +781,18 @@ void vulkan_render_backend::dispatch_velocity_dilation(VkCommandBuffer command_b
 
 void vulkan_render_backend::dispatch_temporal_masks(VkCommandBuffer command_buffer)
 {
+    dispatch_exposure_resolve(command_buffer);
+    if (!exposure_resolve_recorded_) return;
     if (!ensure_temporal_resources(viewport_width_, viewport_height_, output_viewport_width_, output_viewport_height_))
         return;
     const auto generation = static_cast<std::uint32_t>(last_profile_.frame_index % 2u);
     prepare_temporal_images(command_buffer, generation);
-    const temporal_mask_push_constants constants{
-        static_cast<std::int32_t>(viewport_width_), static_cast<std::int32_t>(viewport_height_),
-        temporal_history_valid_ && frame_camera_.history_valid ? 1u : 0u,
-        resolved_config_.temporal.disocclusion_threshold, resolved_config_.temporal.reactive_response};
+    const temporal_mask_push_constants constants{static_cast<std::int32_t>(viewport_width_),
+                                                 static_cast<std::int32_t>(viewport_height_),
+                                                 temporal_history_valid_ && frame_camera_.history_valid ? 1u : 0u,
+                                                 resolved_config_.temporal.disocclusion_threshold,
+                                                 resolved_config_.temporal.reactive_response,
+                                                 frame_camera_.exposure.compensation_ev};
     vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, temporal_mask_pipeline_);
     vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, temporal_mask_pipeline_layout_, 0, 1,
                             &temporal_mask_sets_[generation], 0, nullptr);
@@ -1947,7 +1961,8 @@ void vulkan_render_backend::render_viewport(VkCommandBuffer command_buffer, bool
                                "Output transform unavailable; the viewport retains its previous valid image");
         return;
     }
-    dispatch_exposure(command_buffer);
+    dispatch_exposure_resolve(command_buffer);
+    if (!exposure_resolve_recorded_) return;
     transition_viewport(command_buffer, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     VkRenderingAttachmentInfo output_attachment{};
     output_attachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;

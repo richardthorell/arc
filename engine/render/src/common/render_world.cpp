@@ -2326,6 +2326,37 @@ render_graph make_scene_draw_graph(std::string_view target_name, const resolved_
                                     .load_op = render_load_op::load}}});
     }
 
+    // Meter current scene radiance before temporal reconstruction or sharpening.
+    const auto luminance_histogram = graph.add_resource({.name = "luminance_histogram",
+                                                         .kind = render_resource_kind::buffer,
+                                                         .extent = {512u, 1, 1},
+                                                         .byte_size = 512u * sizeof(std::uint32_t),
+                                                         .element_stride = sizeof(std::uint32_t)});
+    const auto exposure = graph.add_resource(
+        {.name = "view_exposure", .kind = render_resource_kind::buffer, .extent = {1, 1, 1}, .persistent = true});
+    graph.add_pass({.name = "luminance histogram",
+                    .queue = compute_queue,
+                    .kind = render_pass_kind::post_process,
+                    .builtin = builtin_render_pass::luminance_histogram,
+                    .reads = {{.handle = scene_color,
+                               .kind = render_resource_kind::color_texture,
+                               .usage = render_resource_usage::sampled}},
+                    .writes = {{.handle = luminance_histogram,
+                                .kind = render_resource_kind::buffer,
+                                .usage = render_resource_usage::storage_buffer,
+                                .write = true}}});
+    graph.add_pass({.name = "exposure resolve",
+                    .queue = compute_queue,
+                    .kind = render_pass_kind::post_process,
+                    .builtin = builtin_render_pass::exposure_resolve,
+                    .reads = {{.handle = luminance_histogram,
+                               .kind = render_resource_kind::buffer,
+                               .usage = render_resource_usage::storage_buffer}},
+                    .writes = {{.handle = exposure,
+                                .kind = render_resource_kind::buffer,
+                                .usage = render_resource_usage::storage_buffer,
+                                .write = true}}});
+
     auto resolved_scene_color = scene_color;
     if (config.features.temporal_antialiasing)
     {
@@ -2394,7 +2425,10 @@ render_graph make_scene_draw_graph(std::string_view target_name, const resolved_
                         .queue = compute_queue,
                         .kind = render_pass_kind::compute,
                         .builtin = builtin_render_pass::reactive_mask,
-                        .reads = {{.handle = scene_color,
+                        .reads = {{.handle = exposure,
+                                   .kind = render_resource_kind::buffer,
+                                   .usage = render_resource_usage::storage_buffer},
+                                  {.handle = scene_color,
                                    .kind = render_resource_kind::color_texture,
                                    .usage = render_resource_usage::sampled},
                                   {.handle = dilated_motion,
@@ -2500,35 +2534,6 @@ render_graph make_scene_draw_graph(std::string_view target_name, const resolved_
         }
     }
 
-    const auto luminance_histogram = graph.add_resource({.name = "luminance_histogram",
-                                                         .kind = render_resource_kind::buffer,
-                                                         .extent = {512u, 1, 1},
-                                                         .byte_size = 512u * sizeof(std::uint32_t),
-                                                         .element_stride = sizeof(std::uint32_t)});
-    const auto exposure = graph.add_resource(
-        {.name = "view_exposure", .kind = render_resource_kind::buffer, .extent = {1, 1, 1}, .persistent = true});
-    graph.add_pass({.name = "luminance histogram",
-                    .queue = compute_queue,
-                    .kind = render_pass_kind::post_process,
-                    .builtin = builtin_render_pass::luminance_histogram,
-                    .reads = {{.handle = resolved_scene_color,
-                               .kind = render_resource_kind::color_texture,
-                               .usage = render_resource_usage::sampled}},
-                    .writes = {{.handle = luminance_histogram,
-                                .kind = render_resource_kind::buffer,
-                                .usage = render_resource_usage::storage_buffer,
-                                .write = true}}});
-    graph.add_pass({.name = "exposure resolve",
-                    .queue = compute_queue,
-                    .kind = render_pass_kind::post_process,
-                    .builtin = builtin_render_pass::exposure_resolve,
-                    .reads = {{.handle = luminance_histogram,
-                               .kind = render_resource_kind::buffer,
-                               .usage = render_resource_usage::storage_buffer}},
-                    .writes = {{.handle = exposure,
-                                .kind = render_resource_kind::buffer,
-                                .usage = render_resource_usage::storage_buffer,
-                                .write = true}}});
     auto presentation_target = viewport;
     if (config.features.fxaa)
         presentation_target = graph.add_resource({.name = "presentation_linear_ldr",

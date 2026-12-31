@@ -72,6 +72,7 @@ void vulkan_render_backend::destroy_mesh_pipeline() noexcept
         vkDestroyDescriptorPool(device_, output_transform_descriptor_pool_, nullptr);
         output_transform_descriptor_pool_ = VK_NULL_HANDLE;
         output_transform_descriptor_set_ = VK_NULL_HANDLE;
+        exposure_descriptor_set_ = VK_NULL_HANDLE;
     }
     if (output_transform_descriptor_set_layout_ != VK_NULL_HANDLE)
     {

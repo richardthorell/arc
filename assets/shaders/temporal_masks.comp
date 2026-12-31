@@ -8,6 +8,14 @@ layout(set = 0, binding = 2) uniform sampler2D previous_depth;
 layout(set = 0, binding = 3) uniform sampler2D motion_vectors;
 layout(r8, set = 0, binding = 4) uniform writeonly image2D reactive_mask;
 layout(r8, set = 0, binding = 5) uniform writeonly image2D disocclusion_mask;
+layout(std430, set = 0, binding = 6) readonly buffer exposure_buffer
+{
+    uint bins[512];
+    float ev100;
+    uint valid;
+    float metered_ev100;
+    uint metered_sample_weight;
+} exposure;
 
 layout(push_constant) uniform temporal_mask_constants
 {
@@ -15,6 +23,7 @@ layout(push_constant) uniform temporal_mask_constants
     uint history_valid;
     float disocclusion_threshold;
     float reactive_response;
+    float compensation_ev;
 } constants;
 
 void main()
@@ -24,8 +33,18 @@ void main()
         return;
     vec2 uv = (vec2(pixel) + 0.5) / vec2(constants.extent);
     vec3 color = texelFetch(current_color, pixel, 0).rgb;
-    float reactive = clamp((max(max(color.r, color.g), color.b) - 1.0) * 0.25 * constants.reactive_response,
-                           0.0, 1.0);
+    // The highlight heuristic operates before tone mapping, in exposed units.
+    // Raw photometric radiance can exceed 5 nits even on ordinary surfaces.
+    // Work in log space first so extreme radiance/exposure cannot overflow.
+    float peak = max(max(color.r, color.g), color.b);
+    float exposed_log = log2(max(peak, 1.0e-30)) + constants.compensation_ev - exposure.ev100 - log2(1.2);
+    float response = max(constants.reactive_response, 0.0);
+    float reactive = 0.0;
+    if (peak > 0.0 && exposed_log > 0.0 && response > 0.0)
+    {
+        float log_reactive = exposed_log + log2(1.0 - exp2(-exposed_log)) + log2(response) - 2.0;
+        reactive = exp2(min(log_reactive, 0.0));
+    }
     vec2 previous_uv = uv - texelFetch(motion_vectors, pixel, 0).xy;
     float disoccluded = 1.0;
     if (constants.history_valid != 0u && !any(isnan(previous_uv)) && !any(isinf(previous_uv)) &&
