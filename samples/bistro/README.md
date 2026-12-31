@@ -224,6 +224,16 @@ reported as such. A completed run alone does not establish the 60 Hz target.
 Shipping measurements, paced delivery, visual route review and the 30-minute
 traversal acceptance remain pending.
 
+The manual `Bistro Windows Vulkan acceptance` Actions workflow requires a
+dedicated self-hosted Windows x64 runner labeled `arc-vulkan`, with an interactive
+desktop, Vulkan-capable GPU, Python, Git LFS, CMake, Ninja and Visual Studio 2022.
+It verifies LFS sources, builds a clean Shipping SDK, reimports and packages the
+sample, checks relocated startup, captures each bookmark, measures both target
+resolutions and runs the inspection route for thirty minutes. All builds finish
+before GPU runs begin. Artifacts preserve diagnostics and measurements; a human
+must still review images and separately validate editor Play/Stop and walking.
+The workflow has not yet been executed and does not assert release acceptance.
+
 ## Materials, lighting and capture
 
 The sample uses six shared material families and 206 editable instances. The

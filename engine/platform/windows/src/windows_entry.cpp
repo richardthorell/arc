@@ -1018,10 +1018,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
                     }
                     else if (benchmark)
                     {
-                        if (const auto error = benchmark_check.after_present(presenter, advance_milliseconds);
-                            !error.empty())
+                        if (const auto benchmark_error = benchmark_check.after_present(presenter, advance_milliseconds);
+                            !benchmark_error.empty())
                         {
-                            state.failure = error;
+                            state.failure = benchmark_error;
                             session->request_stop();
                         }
                         else if (benchmark_check.auto_exit())

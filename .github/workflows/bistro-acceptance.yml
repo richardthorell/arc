@@ -1,0 +1,83 @@
+name: Bistro Windows Vulkan acceptance
+
+# Full assets and real GPU measurements are deliberately outside ordinary PR CI.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bistro-gpu-acceptance
+  cancel-in-progress: false
+
+jobs:
+  bistro:
+    runs-on: [self-hosted, Windows, X64, arc-vulkan]
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      BISTRO_RUN: out/build/bistro-acceptance-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: true
+      - uses: ./.github/actions/setup-windows-toolchain
+      - name: Verify original sources and LFS objects
+        run: |
+          git lfs fsck
+          if ($LASTEXITCODE -ne 0) { throw 'LFS verification failed' }
+          python samples/bistro/tools/assets.py
+          if ($LASTEXITCODE -ne 0) { throw 'Original source verification failed' }
+      - name: Build clean Shipping SDK and development cooker
+        run: |
+          cmake -S . -B "$env:BISTRO_RUN/sdk-build" -G Ninja -DCMAKE_BUILD_TYPE=Shipping -DARC_BUILD_EDITOR=OFF -DARC_BUILD_SAMPLES=OFF -DARC_BUILD_RENDER_VULKAN=ON -DBUILD_TESTING=OFF
+          if ($LASTEXITCODE -ne 0) { throw 'Shipping configure failed' }
+          cmake --build "$env:BISTRO_RUN/sdk-build" --parallel 2
+          if ($LASTEXITCODE -ne 0) { throw 'Shipping build failed' }
+          cmake --install "$env:BISTRO_RUN/sdk-build" --prefix "$env:BISTRO_RUN/sdk"
+          if ($LASTEXITCODE -ne 0) { throw 'SDK install failed' }
+          cmake -S . -B "$env:BISTRO_RUN/cooker-build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DARC_BUILD_EDITOR=OFF -DARC_BUILD_SAMPLES=OFF -DARC_BUILD_RENDER_VULKAN=ON -DBUILD_TESTING=OFF
+          if ($LASTEXITCODE -ne 0) { throw 'Cooker configure failed' }
+          cmake --build "$env:BISTRO_RUN/cooker-build" --target arc-cook arc-scene-inspect --parallel 2
+          if ($LASTEXITCODE -ne 0) { throw 'Cooker build failed' }
+      - name: Reimport and package original Bistro
+        run: |
+          python samples/bistro/tools/prepare.py --inspector "$env:BISTRO_RUN/cooker-build/tools/asset_cooker/arc-scene-inspect.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Scene import failed' }
+          python samples/bistro/tools/package.py --sdk "$env:BISTRO_RUN/sdk" --cooker "$env:BISTRO_RUN/cooker-build/tools/asset_cooker/arc-cook.exe" --output "$env:BISTRO_RUN/package"
+          if ($LASTEXITCODE -ne 0) { throw 'Bistro packaging failed' }
+      - name: Boot relocated Shipping package
+        run: |
+          python tools/verify_relocated_package.py --distribution "$env:BISTRO_RUN/package/Distribution" --timeout 600 --artifacts "$env:BISTRO_RUN/evidence/relocated" --expect-output 'ARC packaged client bootstrap smoke passed' -- --ci-smoke-step
+          if ($LASTEXITCODE -ne 0) { throw 'Relocated bootstrap failed' }
+      - name: Capture all bookmarks with validation
+        run: |
+          $bookmarks = (Get-Content samples/bistro/Authoring/Bookmarks.json -Raw | ConvertFrom-Json).bookmarks
+          foreach ($bookmark in $bookmarks) {
+            python tools/run_benchmark.py --distribution "$env:BISTRO_RUN/package/Distribution" --output "$env:BISTRO_RUN/evidence/capture-$($bookmark.id)" --bookmark $bookmark.id --capture --duration 5
+            if ($LASTEXITCODE -ne 0) { throw "Capture failed: $($bookmark.id)" }
+          }
+      - name: Measure 1080p and 1440p without capture or validation
+        run: |
+          python tools/run_benchmark.py --distribution "$env:BISTRO_RUN/package/Distribution" --output "$env:BISTRO_RUN/evidence/timing-1080p" --duration 60
+          if ($LASTEXITCODE -ne 0) { throw '1080p timing failed' }
+          python tools/run_benchmark.py --distribution "$env:BISTRO_RUN/package/Distribution" --output "$env:BISTRO_RUN/evidence/timing-1440p" --duration 60 --width 2560 --height 1440
+          if ($LASTEXITCODE -ne 0) { throw '1440p timing failed' }
+      - name: Run the camera route for thirty minutes
+        run: |
+          python tools/run_benchmark.py --distribution "$env:BISTRO_RUN/package/Distribution" --output "$env:BISTRO_RUN/evidence/stability-camera-route" --duration 1800
+          if ($LASTEXITCODE -ne 0) { throw 'Camera route stability run failed' }
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: bistro-acceptance-${{ github.sha }}
+          path: |
+            ${{ env.BISTRO_RUN }}/evidence
+            ${{ env.BISTRO_RUN }}/package/Logs
+            ${{ env.BISTRO_RUN }}/package/build-report.json
+            ${{ env.BISTRO_RUN }}/package/Distribution/arc-distribution.json
+          if-no-files-found: warn
+          retention-days: 14
