@@ -1,4 +1,5 @@
 #include <arc/render/lighting.h>
+#include <arc/render/render_world.h>
 
 #include <arc/math/constants.h>
 
@@ -13,6 +14,36 @@
 
 namespace arc::render
 {
+
+float sky_radiance_multiplier(const world_environment_data& environment) noexcept
+{
+    if (!std::isfinite(environment.radiance_intensity)) return 0.0f;
+    const float intensity = std::max(environment.radiance_intensity, 0.0f);
+    if (environment.source != sky_source_mode::physical_atmosphere) return intensity;
+    // Keep the analytic sky and ambient fallback in the same brightness domain
+    // as physically authored direct lights (several thousand cd/m2 by day).
+    constexpr float daytime_sky_radiance = 6000.0f;
+    const float exposure =
+        std::isfinite(environment.atmosphere.exposure) ? std::max(environment.atmosphere.exposure, 0.001f) : 0.001f;
+    return intensity * exposure * daytime_sky_radiance;
+}
+
+math::vector3f sky_diffuse_fallback(const world_environment_data& environment,
+                                    math::vector3f sun_direction_override) noexcept
+{
+    const float radiance = sky_radiance_multiplier(environment);
+    if (environment.source == sky_source_mode::solid_color) return environment.solid_color * radiance;
+    if (environment.source == sky_source_mode::hdri) return environment.lighting.constant_color * radiance;
+    auto direction = math::length_squared(sun_direction_override) >= 0.000001f ? sun_direction_override
+                                                                               : environment.celestial.sun_direction;
+    if (math::length_squared(direction) < 0.000001f) direction = {0.35f, -0.85f, -0.40f};
+    direction = math::normalize(direction);
+    // Same day/night attenuation as physical_sky in sky_atmosphere.frag.
+    const float elevation = std::clamp((-direction[1] + 0.16f) / 0.21f, 0.0f, 1.0f);
+    const float daylight = elevation * elevation * (3.0f - 2.0f * elevation);
+    return environment.atmosphere.tint * (0.28f * radiance * (0.025f + 0.975f * daylight));
+}
+
 namespace
 {
 

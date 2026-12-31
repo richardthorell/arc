@@ -19,8 +19,66 @@
 #include <variant>
 #include <vector>
 
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <dbghelp.h>
+#endif
+
 namespace
 {
+
+#if defined(_WIN32)
+LONG WINAPI record_native_crash(EXCEPTION_POINTERS* exception)
+{
+    std::fprintf(stderr, "[error][host.process] Native exception 0x%08lx at %p\n",
+                 exception->ExceptionRecord->ExceptionCode, exception->ExceptionRecord->ExceptionAddress);
+    const auto library = LoadLibraryExW(L"dbghelp.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!library) return EXCEPTION_CONTINUE_SEARCH;
+    const auto process = GetCurrentProcess();
+    const auto initialize = reinterpret_cast<decltype(&SymInitialize)>(GetProcAddress(library, "SymInitialize"));
+    const auto symbol = reinterpret_cast<decltype(&SymFromAddr)>(GetProcAddress(library, "SymFromAddr"));
+    if (initialize && symbol && initialize(process, nullptr, TRUE))
+    {
+        void* frames[64]{};
+        const auto count = CaptureStackBackTrace(0, 64, frames, nullptr);
+        alignas(SYMBOL_INFO) char storage[sizeof(SYMBOL_INFO) + MAX_SYM_NAME]{};
+        auto* info = reinterpret_cast<SYMBOL_INFO*>(storage);
+        info->SizeOfStruct = sizeof(SYMBOL_INFO);
+        info->MaxNameLen = MAX_SYM_NAME;
+        for (USHORT index = 0; index < count; ++index)
+        {
+            DWORD64 displacement{};
+            if (symbol(process, reinterpret_cast<DWORD64>(frames[index]), &displacement, info))
+                std::fprintf(stderr, "  %p %s + 0x%llx\n", frames[index], info->Name, displacement);
+            else
+                std::fprintf(stderr, "  %p\n", frames[index]);
+        }
+    }
+    // Dumps are opt-in and never overwrite a prior diagnostic artifact.
+    wchar_t path[4096]{};
+    const auto length = GetEnvironmentVariableW(L"ARC_NATIVE_CRASH_DUMP", path, 4096);
+    const auto dump = reinterpret_cast<decltype(&MiniDumpWriteDump)>(GetProcAddress(library, "MiniDumpWriteDump"));
+    if (dump && length > 0 && length < 4096)
+    {
+        const auto file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file != INVALID_HANDLE_VALUE)
+        {
+            MINIDUMP_EXCEPTION_INFORMATION details{GetCurrentThreadId(), exception, FALSE};
+            const auto written = dump(process, GetCurrentProcessId(), file, MiniDumpNormal, &details, nullptr, nullptr);
+            std::fprintf(stderr, "[error][host.process] Native crash dump %s\n", written ? "written" : "failed");
+            CloseHandle(file);
+        }
+    }
+    std::fflush(stderr);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+#endif
 
 const char* job_priority_name(arc::jobs::job_priority value) noexcept
 {
@@ -141,6 +199,9 @@ arc::editor::host_profiler_snapshot make_profiler_snapshot(const arc::jobs::job_
 
 int main()
 {
+#if defined(_WIN32)
+    SetUnhandledExceptionFilter(record_native_crash);
+#endif
     // Exceptions on the event-pump/render threads otherwise surface only as a
     // platform abort code, losing the allocation or lifetime failure that caused it.
     std::set_terminate(

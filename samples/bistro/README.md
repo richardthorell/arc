@@ -61,8 +61,27 @@ build generators may place executables directly in `tools/asset_cooker`.
 The committed startup scene is editable normally. Reimport adds new source
 nodes by deterministic identity and retains existing entities, material files,
 material bindings and transforms. Source deletions require explicit review;
-reimport does not delete an authored entity. Alignment and future doorway
-adjustments belong in [Assembly.json](Authoring/Assembly.json), never the FBX.
+reimport does not delete an authored entity. Alignment and doorway adjustments
+belong in [Assembly.json](Authoring/Assembly.json), never the FBX.
+
+The interior export has a different root scale and offset. The authored assembly
+corrects it by scale `1.0951403702647888` and translation
+`[-0.07118412145619317, 0.03613963202291167, -0.022997947465502166]` meters.
+[Alignment.json](Authoring/Alignment.json) records 54 corresponding facade
+sections whose corrected world bounds agree within 0.001 mm. Those repeated
+interior facade sections are hidden; the exterior owns the visible shell. The
+two closed-door meshes are hidden to leave an open entrance. All original
+source triangles remain in their FBX assets. The assembled visible scene has
+3,824 material sections and 4,122,981 triangles; traversal still requires review.
+
+To explicitly accept changed assembly settings in an existing authored scene:
+
+```powershell
+py -3 samples/bistro/tools/apply_assembly.py --inspector out/build/editor-vulkan/tools/asset_cooker/RelWithDebInfo/arc-scene-inspect.exe
+```
+
+This changes only the source-root transforms and listed component fields. Normal
+reimport continues to preserve existing authored overrides.
 For existing entities, editor-authored values take precedence over regenerated
 defaults. No doorway adjustments have been approved by visual traversal yet.
 
@@ -123,7 +142,7 @@ lumens. Glass, bottles and liquids use transparent forward materials. Their
 tints approximate color; wavelength-dependent absorption, nested liquid
 priorities and physical refraction are not implemented by this sample.
 
-Ten initial [bookmarks](Authoring/Bookmarks.json) cover the exterior, entrance,
+Ten [bookmarks](Authoring/Bookmarks.json) cover the exterior, entrance,
 interior and window transitions. With this project open in the editor:
 
 ```powershell
@@ -137,8 +156,15 @@ depth, normals, object IDs, material properties, motion and temporal confidence
 with renderer/path metadata. It refuses to overwrite an existing capture folder
 and never updates goldens. These diagnostic runs are not performance runs.
 The authored exposure bounds apply to the scene camera; the editor inspection
-camera has separate settings recorded in each capture. Initial bookmark framing, source alignment and materials are still awaiting
-rendered review; this is not visual acceptance.
+camera has separate settings recorded in each capture. Source alignment,
+material fidelity and revised bookmark framing still require acceptance.
+
+Reviewed street/interior images and the completed diagnostic channel matrix are
+in [Evidence/README.md](Evidence/README.md), including the subsequent editor
+memory failure. These are diagnostic evidence, not approved golden references.
+For opt-in native crash diagnostics, set `ARC_NATIVE_CRASH_DUMP` to a new local
+`.dmp` path before launching the editor. Existing dumps are never overwritten;
+keep dumps outside Git because they may contain process data.
 
 Current source/geometry evidence: all 641 files verified after an independent
 GitHub LFS checkout; complete FBX imports have no diagnostics; the conventional

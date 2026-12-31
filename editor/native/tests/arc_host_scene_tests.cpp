@@ -352,6 +352,49 @@ TEST_CASE("multi selection property edits are atomic and apply through the host"
     REQUIRE_FALSE(host->entity_snapshot(second).camera.has_value());
 }
 
+TEST_CASE("arc host inspecting a wide hierarchy does not append ECS changes")
+{
+    arc::editor::arc_host_manager manager;
+    auto host = manager.acquire(std::make_unique<arc::render::renderer>());
+    arc::editor::editor_asset_state assets;
+    REQUIRE(host->open_project({.name = "Hierarchy Inspection", .root = {}}, assets).succeeded);
+    auto& world = host->scene_state().scene;
+    const auto parent = world.create();
+    std::vector<arc::ecs::entity> children;
+    for (unsigned index = 0; index < 512; ++index)
+    {
+        const auto child = world.create();
+        world.emplace<arc::scene::name_component>(child, arc::scene::name_component{"Child " + std::to_string(index)});
+        world.emplace<arc::scene::transform_component>(child);
+        children.push_back(child);
+    }
+    world.emplace<arc::ecs::hierarchy_component>(
+        parent, arc::ecs::hierarchy_component{.first_child = children.front(),
+                                              .child_count = static_cast<std::uint32_t>(children.size())});
+    for (std::size_t index = 0; index < children.size(); ++index)
+        world.emplace<arc::ecs::hierarchy_component>(
+            children[index],
+            arc::ecs::hierarchy_component{.parent = parent,
+                                          .previous_sibling = index == 0 ? arc::ecs::entity{} : children[index - 1],
+                                          .next_sibling =
+                                              index + 1 == children.size() ? arc::ecs::entity{} : children[index + 1]});
+    const auto revision = world.revision();
+    for (unsigned poll = 0; poll < 8; ++poll)
+    {
+        const auto snapshot = host->scene_snapshot();
+        std::size_t seen{};
+        for (const auto& row : snapshot.entities)
+            if (row.name.starts_with("Child "))
+            {
+                CHECK(row.sibling_order == std::stoul(row.name.substr(6)));
+                (void)host->entity_snapshot(row.entity);
+                ++seen;
+            }
+        REQUIRE(seen == children.size());
+        CHECK(world.revision() == revision);
+    }
+}
+
 TEST_CASE("arc host hierarchy and history preserve subtrees and group edit transactions")
 {
     auto renderer = std::make_unique<arc::render::renderer>();

@@ -18,6 +18,17 @@
 namespace arc::render
 {
 
+struct world_environment_data;
+
+/** Shared scene-linear radiance calibration for the analytic sky and its
+ * diffuse fallback. HDRI and constant-color sources already carry radiance. */
+[[nodiscard]] float sky_radiance_multiplier(const world_environment_data& environment) noexcept;
+
+/** Coarse diffuse fallback when no convolved environment is available.
+ * This is unoccluded ambient lighting, not world-space indirect illumination. */
+[[nodiscard]] math::vector3f sky_diffuse_fallback(const world_environment_data& environment,
+                                                  math::vector3f sun_direction_override = {}) noexcept;
+
 inline constexpr std::uint32_t max_directional_lights = 4;
 inline constexpr std::uint32_t max_point_lights = 64;
 inline constexpr std::uint32_t max_spot_lights = 64;
