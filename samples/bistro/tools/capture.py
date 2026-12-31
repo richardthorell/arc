@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 import urllib.parse
 import urllib.request
+import urllib.error
 
 PROJECT = Path(__file__).resolve().parents[1]
 
@@ -43,8 +44,16 @@ class Gateway:
     def call(self, method: str, params=None) -> dict:
         body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}).encode()
         request = urllib.request.Request(self.session["rpcEndpoint"], data=body, headers=self.headers)
-        with urllib.request.urlopen(request, timeout=60) as response:
-            value = json.load(response)
+        for attempt in range(4):
+            try:
+                with urllib.request.urlopen(request, timeout=60) as response:
+                    value = json.load(response)
+                break
+            except urllib.error.HTTPError as error:
+                if error.code != 429 or attempt == 3:
+                    raise
+                retry = error.headers.get("Retry-After", "5")
+                time.sleep(max(1.0, float(retry) if retry.isdigit() else 5.0))
         if "error" in value:
             raise RuntimeError(value["error"].get("message", "Gateway operation failed"))
         return value["result"]
@@ -72,7 +81,7 @@ def capture(args) -> None:
         while int(state["frameIndex"]) < target_frame:
             if time.monotonic() >= deadline:
                 raise TimeoutError(f"{bookmark['id']} did not settle {settle_frames} frames")
-            time.sleep(0.25)
+            time.sleep(1.0)
             state = gateway.call("viewport.state")
         result = gateway.call("viewport.debug", {
             "renderOptions": {"visualization": "standard", "grid": False, "selectionOutline": False,

@@ -799,8 +799,26 @@ private:
     VkPipelineLayout ui_pipeline_layout_{};
     VkPipeline ui_pipeline_{};
 
+    struct gpu_material_pipeline
+    {
+        VkDevice device{};
+        VkPipeline pipeline{};
+        VkPipelineLayout layout{};
+        std::shared_ptr<const material_runtime_program> program;
+        std::uint64_t generation{};
+        material_pass pass{};
+        material_alpha_mode alpha_mode{};
+        VkFormat color_format{};
+        VkFormat depth_format{};
+        bool double_sided{};
+        bool virtual_shadows{};
+        ~gpu_material_pipeline();
+    };
+    std::vector<std::weak_ptr<gpu_material_pipeline>> shared_material_pipelines_;
+
     struct gpu_material_runtime
     {
+        std::shared_ptr<gpu_material_pipeline> shared_pipeline;
         VkPipeline gbuffer_pipeline{};
         VkPipeline forward_pipeline{};
         VkPipeline water_forward_pipeline{};
@@ -1291,6 +1309,8 @@ private:
     VkShaderModule create_shader_module(const std::vector<std::uint8_t>& bytecode);
 
     void destroy_material_runtime(gpu_material_runtime& runtime) noexcept;
+    bool reuse_runtime_material_pipeline(gpu_material& material, material_pass pass);
+    void retain_runtime_material_pipeline(gpu_material& material, material_pass pass);
 
     bool reject_runtime_material(gpu_material& material, std::string reason);
 

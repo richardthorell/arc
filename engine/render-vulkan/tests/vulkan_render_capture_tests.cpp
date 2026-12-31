@@ -492,6 +492,53 @@ TEST_CASE("Vulkan textured material descriptors remain valid across repeated mes
     CHECK(fixture.service.backend()->last_frame_profile().compiled_gbuffer_draws == 2);
 }
 
+TEST_CASE("Vulkan material instances share pipelines through updates and retirement", "[gpu][capture][materials]")
+{
+    capture_fixture fixture(false, anti_aliasing_method::disabled);
+    auto material = compiled_material();
+    SECTION("G-buffer") {}
+    SECTION("Forward")
+    {
+        material = area_material(0.5f, 0.0f, true);
+    }
+    fixture.world.items.resize(1);
+    const auto prototype = fixture.world.items.front();
+    fixture.world.items.clear();
+    std::vector<material_handle> instances;
+    for (unsigned index = 0; index < 24; ++index)
+    {
+        auto item = prototype;
+        material.runtime_program = std::make_shared<material_runtime_program>(*material.runtime_program);
+        item.material = fixture.service.create_material(material);
+        item.object_id = make_render_object_id(41, 1);
+        instances.push_back(item.material);
+        fixture.world.items.push_back(item);
+    }
+    fixture.render(1.0f / 60.0f);
+    auto profile = fixture.service.backend()->last_frame_profile();
+    CHECK(profile.compiled_material_pipeline_creations == 1);
+    CHECK(profile.compiled_material_pipeline_cache_hits == 23);
+    const auto before = fixture.capture(0, true);
+    // The first material created the pipeline; retiring it must not invalidate
+    // the remaining instances' pipeline or compatible descriptor-set layouts.
+    REQUIRE(fixture.service.destroy_material(instances.front()));
+    fixture.world.items.erase(fixture.world.items.begin());
+    for (unsigned frame = 0; frame < 5; ++frame)
+        fixture.render(1.0f / 60.0f);
+    auto changed = material;
+    auto program = std::make_shared<material_runtime_program>(*material.runtime_program);
+    ++program->generation;
+    changed.runtime_program = std::move(program);
+    REQUIRE(fixture.service.update_material(instances.back(), changed));
+    fixture.render(1.0f / 60.0f);
+    profile = fixture.service.backend()->last_frame_profile();
+    CHECK(profile.compiled_material_pipeline_creations == 1);
+    CHECK(profile.compiled_gbuffer_draws + profile.compiled_forward_draws == 23);
+    const auto captured = fixture.capture(0, true);
+    CHECK(channel(captured, render_capture_channel::scene_color).data ==
+          channel(before, render_capture_channel::scene_color).data);
+}
+
 TEST_CASE("Vulkan compiled materials preserve camera direction and texture-space skinned motion", "[gpu][capture]")
 {
     capture_fixture fixture(true);

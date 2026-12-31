@@ -329,13 +329,88 @@ bool vulkan_render_backend::capture_forward_scene_color(VkCommandBuffer command_
     return true;
 }
 
+vulkan_render_backend::gpu_material_pipeline::~gpu_material_pipeline()
+{
+    if (pipeline != VK_NULL_HANDLE) vkDestroyPipeline(device, pipeline, nullptr);
+    if (layout != VK_NULL_HANDLE) vkDestroyPipelineLayout(device, layout, nullptr);
+}
+
+bool vulkan_render_backend::reuse_runtime_material_pipeline(gpu_material& material, material_pass pass)
+{
+    std::erase_if(shared_material_pipelines_, [](const auto& pipeline) { return pipeline.expired(); });
+    for (const auto& cached : shared_material_pipelines_)
+    {
+        auto pipeline = cached.lock();
+        if (!pipeline || !pipeline->program || !material.data.runtime_program ||
+            pipeline->generation != material.runtime.generation || pipeline->pass != pass ||
+            pipeline->alpha_mode != material.data.alpha_mode || pipeline->double_sided != material.data.double_sided ||
+            pipeline->color_format != scene_color_format_ || pipeline->depth_format != depth_format_ ||
+            pipeline->virtual_shadows != capabilities_.virtual_shadow_sampling)
+            continue;
+        if (pipeline->program != material.data.runtime_program)
+        {
+            // Cooked instances can own separate binding tables for the same
+            // shader. Compare executable bytes and reflected layouts, never
+            // just an asset name or a potentially colliding build hash.
+            const auto* current = runtime_material_pass(material, pass);
+            const auto* cached_pass =
+                find_material_runtime_pass(*pipeline->program, pass, capabilities_.virtual_shadow_sampling);
+            if (!current || !cached_pass || current->permutation != cached_pass->permutation ||
+                current->compiled.bytecode != cached_pass->compiled.bytecode ||
+                !std::ranges::equal(current->compiled.reflection.resources, cached_pass->compiled.reflection.resources,
+                                    [](const auto& a, const auto& b)
+                                    {
+                                        return a.name == b.name && a.kind == b.kind && a.set == b.set &&
+                                               a.binding == b.binding && a.count == b.count && a.writable == b.writable;
+                                    }))
+                continue;
+        }
+        // Parameter/texture values live in per-material descriptors. Instances
+        // with the same executable and reflection have compatible layouts.
+        material.runtime.pipeline_layout = pipeline->layout;
+        if (pass == material_pass::gbuffer)
+            material.runtime.gbuffer_pipeline = pipeline->pipeline;
+        else
+            material.runtime.forward_pipeline = pipeline->pipeline;
+        material.runtime.shared_pipeline = std::move(pipeline);
+        ++last_profile_.compiled_material_pipeline_cache_hits;
+        return true;
+    }
+    return false;
+}
+
+void vulkan_render_backend::retain_runtime_material_pipeline(gpu_material& material, material_pass pass)
+{
+    auto pipeline = std::make_shared<gpu_material_pipeline>();
+    pipeline->device = device_;
+    pipeline->pipeline =
+        pass == material_pass::gbuffer ? material.runtime.gbuffer_pipeline : material.runtime.forward_pipeline;
+    pipeline->layout = material.runtime.pipeline_layout;
+    pipeline->program = material.data.runtime_program;
+    pipeline->generation = material.runtime.generation;
+    pipeline->pass = pass;
+    pipeline->alpha_mode = material.data.alpha_mode;
+    pipeline->double_sided = material.data.double_sided;
+    pipeline->color_format = scene_color_format_;
+    pipeline->depth_format = depth_format_;
+    pipeline->virtual_shadows = capabilities_.virtual_shadow_sampling;
+    material.runtime.shared_pipeline = pipeline;
+    shared_material_pipelines_.push_back(pipeline);
+    ++last_profile_.compiled_material_pipeline_creations;
+}
+
 void vulkan_render_backend::destroy_material_runtime(gpu_material_runtime& runtime) noexcept
 {
-    if (runtime.gbuffer_pipeline != VK_NULL_HANDLE) vkDestroyPipeline(device_, runtime.gbuffer_pipeline, nullptr);
-    if (runtime.forward_pipeline != VK_NULL_HANDLE) vkDestroyPipeline(device_, runtime.forward_pipeline, nullptr);
+    if (!runtime.shared_pipeline)
+    {
+        if (runtime.gbuffer_pipeline != VK_NULL_HANDLE) vkDestroyPipeline(device_, runtime.gbuffer_pipeline, nullptr);
+        if (runtime.forward_pipeline != VK_NULL_HANDLE) vkDestroyPipeline(device_, runtime.forward_pipeline, nullptr);
+        if (runtime.pipeline_layout != VK_NULL_HANDLE)
+            vkDestroyPipelineLayout(device_, runtime.pipeline_layout, nullptr);
+    }
+    runtime.shared_pipeline.reset();
     if (runtime.water_forward_pipeline != VK_NULL_HANDLE)
         vkDestroyPipeline(device_, runtime.water_forward_pipeline, nullptr);
-    if (runtime.pipeline_layout != VK_NULL_HANDLE) vkDestroyPipelineLayout(device_, runtime.pipeline_layout, nullptr);
     if (runtime.water_pipeline_layout != VK_NULL_HANDLE)
         vkDestroyPipelineLayout(device_, runtime.water_pipeline_layout, nullptr);
     if (runtime.descriptor_pool != VK_NULL_HANDLE) vkDestroyDescriptorPool(device_, runtime.descriptor_pool, nullptr);
@@ -758,6 +833,7 @@ bool vulkan_render_backend::create_runtime_material_descriptors(gpu_material& ma
 
 bool vulkan_render_backend::create_runtime_gbuffer_pipeline(gpu_material& material, const material_runtime_pass& pass)
 {
+    if (reuse_runtime_material_pipeline(material, material_pass::gbuffer)) return true;
     VkShaderModule vert = create_shader_module(builtin::gbuffer_vert_spv, std::size(builtin::gbuffer_vert_spv));
     VkShaderModule frag = create_shader_module(pass.compiled.bytecode);
     if (vert == VK_NULL_HANDLE || frag == VK_NULL_HANDLE)
@@ -862,11 +938,13 @@ bool vulkan_render_backend::create_runtime_gbuffer_pipeline(gpu_material& materi
     if (result != VK_SUCCESS)
         return reject_runtime_material(material, "failed to create compiled Material ABI G-buffer pipeline: " +
                                                      describe_vk_result(result));
+    retain_runtime_material_pipeline(material, material_pass::gbuffer);
     return true;
 }
 
 bool vulkan_render_backend::create_runtime_forward_pipeline(gpu_material& material, const material_runtime_pass& pass)
 {
+    if (reuse_runtime_material_pipeline(material, material_pass::forward)) return true;
     VkShaderModule vert = create_shader_module(builtin::gbuffer_vert_spv, std::size(builtin::gbuffer_vert_spv));
     VkShaderModule frag = create_shader_module(pass.compiled.bytecode);
     if (vert == VK_NULL_HANDLE || frag == VK_NULL_HANDLE)
@@ -987,6 +1065,7 @@ bool vulkan_render_backend::create_runtime_forward_pipeline(gpu_material& materi
     if (result != VK_SUCCESS)
         return reject_runtime_material(material, "failed to create compiled Material ABI forward pipeline: " +
                                                      describe_vk_result(result));
+    retain_runtime_material_pipeline(material, material_pass::forward);
     return true;
 }
 

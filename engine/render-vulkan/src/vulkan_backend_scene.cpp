@@ -16,6 +16,8 @@ render_submit_result vulkan_render_backend::submit(const render_frame_packet& pa
     last_profile_.frame_index = packet.frame_index;
     last_profile_.compiled_gbuffer_draws = 0;
     last_profile_.compiled_forward_draws = 0;
+    last_profile_.compiled_material_pipeline_creations = 0;
+    last_profile_.compiled_material_pipeline_cache_hits = 0;
     if (packet.frame_index != temporal_history_frame_ + 1u) temporal_history_valid_ = false;
     presentation_delta_seconds_ =
         std::isfinite(packet.presentation_delta_seconds) ? std::max(packet.presentation_delta_seconds, 0.0f) : 0.0f;
@@ -111,11 +113,20 @@ render_submit_result vulkan_render_backend::submit(const render_frame_packet& pa
             const auto found = materials_.find(resource_key(destroyed_material->handle));
             if (found != materials_.end())
             {
-                auto retired = std::move(found->second.runtime);
+                auto retired = std::move(found->second);
                 materials_.erase(found);
                 deferred_releases_.defer(last_profile_.frame_index + frame_resource_count(),
                                          [this, retired = std::move(retired)]() mutable
-                                         { destroy_material_runtime(retired); });
+                                         {
+                                             destroy_material_runtime(retired.runtime);
+                                             for (auto& buffer : retired.parameter_buffers)
+                                                 destroy_buffer(buffer);
+                                             // The shared pool may already have been destroyed during shutdown.
+                                             if (white_descriptor_pool_ != VK_NULL_HANDLE)
+                                                 for (const auto set : retired.descriptor_sets)
+                                                     if (set != VK_NULL_HANDLE)
+                                                         vkFreeDescriptorSets(device_, white_descriptor_pool_, 1, &set);
+                                         });
                 virtual_geometry_material_descriptors_dirty_ = true;
                 ++shadow_resource_revision_;
             }

@@ -1278,6 +1278,8 @@ struct render_backend_frame_profile
     /** Executed compiled material draws, for capture path assertions. */
     std::uint32_t compiled_gbuffer_draws{};
     std::uint32_t compiled_forward_draws{};
+    std::uint32_t compiled_material_pipeline_creations{};
+    std::uint32_t compiled_material_pipeline_cache_hits{};
     struct light_shaping_profile
     {
         std::uint32_t cookies{};

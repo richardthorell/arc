@@ -7,6 +7,9 @@
 #include <arc/render/render.h>
 
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
 #include <iostream>
 #include <memory>
 #include <mutex>
@@ -138,6 +141,28 @@ arc::editor::host_profiler_snapshot make_profiler_snapshot(const arc::jobs::job_
 
 int main()
 {
+    // Exceptions on the event-pump/render threads otherwise surface only as a
+    // platform abort code, losing the allocation or lifetime failure that caused it.
+    std::set_terminate(
+        []
+        {
+            try
+            {
+                if (const auto error = std::current_exception()) std::rethrow_exception(error);
+            }
+            catch (const std::exception& error)
+            {
+                std::fputs("[error][host.process] Unhandled native exception: ", stderr);
+                std::fputs(error.what(), stderr);
+                std::fputc('\n', stderr);
+            }
+            catch (...)
+            {
+                std::fputs("[error][host.process] Unhandled non-standard native exception\n", stderr);
+            }
+            std::fflush(stderr);
+            std::abort();
+        });
     auto& memory = arc::memory::default_memory_system();
     arc::jobs::job_system jobs({.worker_count = 0,
                                 .run_inline = false,

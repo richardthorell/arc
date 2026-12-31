@@ -7068,6 +7068,8 @@ host_response arc_host::query(const host_query_envelope& query) const
                     ",\"validationErrors\":" + std::to_string(capture.profile.validation_error_count) +
                     ",\"compiledGbufferDraws\":" + std::to_string(capture.profile.compiled_gbuffer_draws) +
                     ",\"compiledForwardDraws\":" + std::to_string(capture.profile.compiled_forward_draws) +
+                    ",\"compiledMaterialPipelineCreations\":" + std::to_string(capture.profile.compiled_material_pipeline_creations) +
+                    ",\"compiledMaterialPipelineCacheHits\":" + std::to_string(capture.profile.compiled_material_pipeline_cache_hits) +
                     ",\"lightShaping\":" + nlohmann::json{{"cookies", capture.profile.light_shaping.cookies},
                         {"iesProfiles", capture.profile.light_shaping.ies_profiles},
                         {"residentLayers", capture.profile.light_shaping.resident_layers},

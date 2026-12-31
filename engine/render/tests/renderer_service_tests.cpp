@@ -486,18 +486,69 @@ TEST_CASE("renderer create mesh enqueues typed upload and tracks handle lifetime
     REQUIRE(renderer.mesh_alive(handle));
 
     const auto packet = renderer.frame_queue().commit(1);
-    REQUIRE(packet.events.size() == 3);
+    REQUIRE(packet.events.size() == 2);
     REQUIRE(packet.events[0].type() == arc::render::render_event_type::mesh_upload);
     const auto& upload = std::get<arc::render::mesh_upload_event>(packet.events[0].payload);
     REQUIRE(upload.handle == handle);
     REQUIRE(upload.mesh->vertices.size() == 3);
     REQUIRE(upload.mesh->indices.size() == 3);
     REQUIRE(packet.events[1].type() == arc::render::render_event_type::gpu_resource_table_update);
-    REQUIRE(packet.events[2].type() == arc::render::render_event_type::lighting_geometry_upload);
-    const auto& lighting_upload = std::get<arc::render::lighting_geometry_upload_event>(packet.events[2].payload);
-    REQUIRE(lighting_upload.geometry->cards.size() == 6);
-    REQUIRE(lighting_upload.geometry->distance_field.mode ==
-            arc::render::distance_field_mode::two_sided_unsigned_distance);
+    REQUIRE_FALSE(renderer.lighting_geometry_for(handle).valid());
+}
+
+TEST_CASE("renderer builds lighting geometry only when a submitted world needs it")
+{
+    using namespace arc::render;
+    renderer service({.quality = render_quality_tier::high});
+    mesh_data mesh;
+    mesh.vertices.resize(3);
+    mesh.vertices[1].position[0] = 1;
+    mesh.vertices[2].position[1] = 1;
+    mesh.indices = {0, 1, 2};
+    const auto handle = service.create_mesh(std::move(mesh));
+    auto backend = std::make_unique<recording_backend>();
+    auto* recorded = backend.get();
+    service.set_backend(std::move(backend));
+    const auto submit = [&](std::uint64_t frame)
+    {
+        auto world = std::make_shared<render_world_packet>();
+        world->items.resize(2);
+        for (auto& item : world->items)
+            item.mesh = handle;
+        render_event_buffer events;
+        render_event_writer(events).render_world(std::move(world));
+        service.frame_queue().submit(std::move(events));
+        REQUIRE(service.render_frame(frame, make_clear_present_graph("lighting")));
+    };
+    submit(1);
+    REQUIRE_FALSE(service.lighting_geometry_for(handle).valid());
+    CHECK(std::ranges::count(recorded->last_event_types, render_event_type::lighting_geometry_upload) == 0);
+
+    // Asset loading can precede backend attachment or a capability change.
+    backend = std::make_unique<recording_backend>();
+    recorded = backend.get();
+    recorded->capabilities_.compute_shaders = true;
+    recorded->capabilities_.storage_buffers = true;
+    recorded->capabilities_.storage_images = true;
+    recorded->capabilities_.surface_cache = true;
+    recorded->capabilities_.radiance_cache = true;
+    recorded->capabilities_.software_ray_tracing = true;
+    service.set_backend(std::move(backend));
+    REQUIRE(service.resolved_config().features.surface_cache);
+    submit(2);
+    const auto lighting = service.lighting_geometry_for(handle);
+    REQUIRE(lighting.valid());
+    REQUIRE(service.lighting_geometry_data_for(lighting));
+    CHECK(service.lighting_geometry_data_for(lighting)->cards.size() == 6);
+    CHECK(std::ranges::count(recorded->last_event_types, render_event_type::lighting_geometry_upload) == 1);
+    const auto upload = std::ranges::find(recorded->last_event_types, render_event_type::lighting_geometry_upload);
+    const auto update = std::ranges::find(recorded->last_event_types, render_event_type::lighting_scene_update);
+    CHECK(upload < update);
+    submit(3);
+    CHECK(service.lighting_geometry_for(handle) == lighting);
+    CHECK(std::ranges::count(recorded->last_event_types, render_event_type::lighting_geometry_upload) == 0);
+    REQUIRE(service.destroy_mesh(handle));
+    CHECK_FALSE(service.lighting_geometry_data_for(lighting));
 }
 
 TEST_CASE("renderer updates mesh vertices and retires stale handles")
@@ -684,14 +735,14 @@ TEST_CASE("renderer realizes and retires one unified cooked geometry resource")
     REQUIRE(renderer.mesh_alive(geometry.conventional));
     REQUIRE(renderer.virtual_mesh_alive(geometry.virtualized));
     const auto uploads = renderer.frame_queue().commit(1);
-    REQUIRE(uploads.events.size() == 13);
+    REQUIRE(uploads.events.size() == 9);
     REQUIRE(uploads.events.back().type() == arc::render::render_event_type::virtual_mesh_upload);
 
     REQUIRE(renderer.destroy_geometry_resource(geometry));
     REQUIRE_FALSE(renderer.mesh_alive(geometry.conventional));
     REQUIRE_FALSE(renderer.virtual_mesh_alive(geometry.virtualized));
     const auto destroys = renderer.frame_queue().commit(2);
-    REQUIRE(destroys.events.size() == 13);
+    REQUIRE(destroys.events.size() == 9);
     REQUIRE(destroys.events.back().type() == arc::render::render_event_type::virtual_mesh_destroy);
 }
 
