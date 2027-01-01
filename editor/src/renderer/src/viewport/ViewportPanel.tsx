@@ -764,7 +764,7 @@ export function ViewportPanel({
         void Promise.resolve(event.currentTarget.requestPointerLock()).catch((error: unknown) =>
           setViewportError(error instanceof Error ? error.message : String(error)),
         );
-      event.currentTarget.setPointerCapture?.(event.pointerId);
+      else event.currentTarget.setPointerCapture?.(event.pointerId);
       if (streamedAvailable) sendPointer(event, 'down');
       return;
     }
