@@ -18,6 +18,50 @@ describe('Workbench asset kind mapping', () => {
 });
 
 describe('ExplorerPanel', () => {
+  it('bounds mounted hierarchy rows and reaches distant actors by scrolling and searching', () => {
+    const onSelectEntity = vi.fn();
+    const scene = Array.from({ length: 5000 }, (_, index) => ({
+      id: `actor-${index}`,
+      guid: `guid-${index}`,
+      name: `Actor ${index}`,
+      kind: 'mesh',
+      active: true,
+      children: [],
+    }));
+    const view = render(
+      <ExplorerPanel
+        project={{ scene } as unknown as ProjectSnapshot}
+        selectedEntityId=""
+        selectedEntityIds={new Set()}
+        onSelectEntity={onSelectEntity}
+        onRenameEntity={vi.fn()}
+        onSetEntityActive={vi.fn()}
+        onMoveEntity={vi.fn()}
+        onCreateEntity={vi.fn()}
+        onDuplicate={vi.fn()}
+        onCreatePrefab={vi.fn()}
+        onInstantiatePrefab={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByRole('treeitem').length).toBeLessThan(100);
+    const root = screen.getByText('Scene').closest('[role="treeitem"]')!;
+    fireEvent.keyDown(root, { key: 'ArrowLeft' });
+    expect(screen.queryByText('Actor 0')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search hierarchy' }), { target: { value: 'Actor 17' } });
+    expect(screen.getByText('Actor 17')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search hierarchy' }), { target: { value: '' } });
+    expect(screen.queryByText('Actor 0')).not.toBeInTheDocument();
+    fireEvent.keyDown(screen.getByText('Scene').closest('[role="treeitem"]')!, { key: 'ArrowRight' });
+    const tree = view.container.querySelector('.hierarchy-tree')!;
+    fireEvent.scroll(tree, { target: { scrollTop: 4990 * 27 } });
+    fireEvent.click(screen.getByText('Actor 4999'));
+    expect(onSelectEntity).toHaveBeenCalledWith('actor-4999', false);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search hierarchy' }), { target: { value: 'Actor 17' } });
+    expect(screen.getByText('Actor 17')).toBeInTheDocument();
+    expect(screen.getAllByRole('treeitem').length).toBeLessThan(100);
+  });
+
   it('renders entity creation as a compact dropdown context menu', () => {
     const onCreateEntity = vi.fn();
     const project = { scene: [] } as unknown as ProjectSnapshot;
