@@ -5,6 +5,12 @@ arc_add_module(
 )
 
 if(BUILD_TESTING)
+    add_executable(arc-input-action-edge-tests test_support/action_edge_tests.cpp)
+    arc_configure_first_party_target(arc-input-action-edge-tests)
+    target_compile_features(arc-input-action-edge-tests PRIVATE cxx_std_20)
+    target_link_libraries(arc-input-action-edge-tests PRIVATE arc-input)
+    add_test(NAME arc-input-action-edge-tests COMMAND arc-input-action-edge-tests)
+
     add_executable(arc-input-rumble-tests
         test_support/rumble_tests.cpp
     )

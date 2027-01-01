@@ -129,12 +129,16 @@ math::vector3f exercise(unsigned fps)
         step();
     require(position()[1] > stopped[1] + 0.2f, "Jump input did not lift the capsule");
     key(32, false);
-    key('R', true);
-    key('R', false);
+    const std::array reset_tap{
+        ecs::simulation_input_command{
+            .kind = ecs::simulation_input_kind::key, .action = ecs::simulation_input_action::pressed, .code = 'R'},
+        ecs::simulation_input_command{
+            .kind = ecs::simulation_input_kind::key, .action = ecs::simulation_input_action::released, .code = 'R'}};
+    step(reset_tap);
     for (unsigned i = 0; i < 60; ++i)
         step();
     require(std::abs(position()[0] + 12) < 0.001f && std::abs(position()[2] - 6) < 0.001f,
-            "Reset did not restore the authored spawn");
+            "A reset tap within one fixed step did not restore the authored spawn");
     key(114, true); // F3: free flight.
     key(114, false);
     key('W', true);
