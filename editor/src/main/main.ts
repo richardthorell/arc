@@ -1,4 +1,8 @@
-import { forgetWindowViewportEntries, settleSharedViewportOperations } from './sharedViewportLifecycle';
+import {
+  deliverSharedViewportTexture,
+  forgetWindowViewportEntries,
+  settleSharedViewportOperations,
+} from './sharedViewportLifecycle';
 import {
   app,
   BrowserWindow,
@@ -431,49 +435,48 @@ const presentSharedViewportFrame = async (event: HostEvent): Promise<void> => {
   }
 
   try {
-    const nativeHandle = BigInt(frame.handle);
-    const handle = Buffer.alloc(8);
-    handle.writeBigUInt64LE(nativeHandle);
-    const imported = sharedTexture.importSharedTexture({
-      textureInfo: {
-        codedSize: { width: frame.width, height: frame.height },
-        pixelFormat: frame.format ?? 'bgra',
-        handle: { ntHandle: handle },
-        timestamp: frame.frameId,
-      },
-      allReferencesReleased: release,
-    });
-    try {
-      // Re-read the frame immediately before delivery because navigation or a
-      // display/power transition may dispose it after the earlier guard.
-      const rendererFrame = rendererFrameForWindow(target);
-      if (!rendererFrame) {
-        release();
-        return;
-      }
-      await sharedTexture.sendSharedTexture(
-        { frame: rendererFrame, importedSharedTexture: imported },
-        {
-          viewportId: frame.viewportId,
-          frameId: frame.frameId,
-          generation: frame.generation,
-          width: frame.width,
-          height: frame.height,
-        },
-      );
-      if (!sharedViewportPresented.has(frame.viewportId)) {
-        sharedViewportPresented.add(frame.viewportId);
-        sendHostLog({
-          level: 'info',
-          source: 'viewport.sharedTexture',
-          message: `Shared GPU viewport '${frame.viewportId}' is active`,
+    await deliverSharedViewportTexture(
+      (allReferencesReleased) => {
+        const nativeHandle = BigInt(frame.handle);
+        const handle = Buffer.alloc(8);
+        handle.writeBigUInt64LE(nativeHandle);
+        return sharedTexture.importSharedTexture({
+          textureInfo: {
+            codedSize: { width: frame.width, height: frame.height },
+            pixelFormat: frame.format ?? 'bgra',
+            handle: { ntHandle: handle },
+            timestamp: frame.frameId,
+          },
+          allReferencesReleased,
         });
-      }
-    } finally {
-      imported.release();
-    }
+      },
+      async (imported) => {
+        // Re-read the frame immediately before delivery because navigation or a
+        // display/power transition may dispose it after the earlier guard.
+        const rendererFrame = rendererFrameForWindow(target);
+        if (!rendererFrame) return;
+        await sharedTexture.sendSharedTexture(
+          { frame: rendererFrame, importedSharedTexture: imported },
+          {
+            viewportId: frame.viewportId,
+            frameId: frame.frameId,
+            generation: frame.generation,
+            width: frame.width,
+            height: frame.height,
+          },
+        );
+        if (!sharedViewportPresented.has(frame.viewportId)) {
+          sharedViewportPresented.add(frame.viewportId);
+          sendHostLog({
+            level: 'info',
+            source: 'viewport.sharedTexture',
+            message: `Shared GPU viewport '${frame.viewportId}' is active`,
+          });
+        }
+      },
+      release,
+    );
   } catch (error) {
-    release();
     if (isDisposedRendererError(error)) {
       // This is an expected lifecycle race during minimize, reload, suspend,
       // renderer restart, or display sleep. Do not recursively report it to the

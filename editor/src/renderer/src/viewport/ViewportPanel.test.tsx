@@ -929,6 +929,8 @@ describe('ViewportPanel Play input', () => {
 
     fireEvent.pointerDown(surface, { pointerId: 2, button: 2 });
     expect(requestLock).toHaveBeenCalledTimes(1);
+    // Pointer capture is invalid once Chromium has granted pointer lock.
+    expect(surface.setPointerCapture).toHaveBeenCalledTimes(1);
     const move = new MouseEvent('pointermove', { bubbles: true });
     Object.defineProperties(move, { movementX: { value: -8 }, movementY: { value: 5 } });
     fireEvent(surface, move);
