@@ -169,12 +169,46 @@ to run physics while retaining exclusive world access. The native host required
 termination; Play/Stop and clean editor shutdown have not passed. Shared-texture
 release errors also remain unresolved. No authoring edits were saved.
 
-Next session: rebuild the development SDK, native host and BistroEditor module
-with the physics fix, then repeat Play, movement, pause/resume, Stop and clean
-shutdown. Complete manual input/motion review, shadow opacity and glass fidelity,
-frozen golden tolerances and the dedicated full-asset workflow. The measured
-Shipping performance target remains unmet; continue profiling CPU preparation
-and command recording separately from capture and validation runs.
+## Editor lifecycle follow-up, 2027-01-01
+
+The matching development SDK, native host and BistroEditor were rebuilt with
+the physics scheduling fix. A fresh process completed Play, Pause, Resume,
+Stop and normal window Close. Native and editor processes exited without forced
+termination. The [six-channel diagnostic](editor-play-before-presentation-2027-01-01.json)
+reports zero Vulkan validation errors and no capture anomalies. Physics PR #1278
+also has a green full CI gate on `19ed6266` and is ready for review.
+
+![Play before correcting presentation systems](editor-play-before-presentation-2027-01-01.png)
+
+This image is rejected as gameplay camera/HUD acceptance: the camera stays at
+its authored position and the HUD is absent. Code inspection found that both
+the editor simulation and Play world disable presentation systems, which are
+responsible for Bistro's interpolated camera and HUD. Play now enables those
+systems while the authoring world stays opted out. A regression checks camera
+presentation without a fixed tick and after Stop/restart: it fails before the
+fix and passes afterward (28 assertions). All 198 native editor cases / 31,150
+assertions pass with the pinned Slang compiler. The image above predates that
+fix and still shows unfinished glass shading.
+
+Cold project loading took 68.7 seconds. The first frame then spent several
+minutes preparing a forward material pipeline; a native stack found the render
+thread inside NVIDIA's pipeline compiler. Frame-zero capture deadlines during
+that interval did not establish another deadlock. Startup and pipeline preparation
+remain separate performance costs requiring improvement.
+
+Further editor fixes now have focused regressions: stale asynchronous surface
+attachments after StrictMode cleanup, producer texture ownership after failed
+delivery, overlapping runtime inspection queries, and conflicting pointer lock
+and pointer capture on right-click. The live session above preceded the last
+three fixes. It reported shared-texture transfer timeouts/release errors and
+the right-click InvalidStateError; the movement capture timed out. It does not
+establish manual movement or motion acceptance.
+
+Repeat live camera/HUD, input and lifecycle acceptance after the presentation
+fix and the updated delivery/input/polling code. Shadow opacity, glass fidelity,
+frozen golden tolerances, the dedicated full-asset workflow and the measured
+Shipping performance target remain open. Profile CPU preparation and command
+recording separately from capture and validation runs.
 
 Environment artwork: Amazon Lumberyard Bistro, distributed by NVIDIA ORCA under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Original attribution and

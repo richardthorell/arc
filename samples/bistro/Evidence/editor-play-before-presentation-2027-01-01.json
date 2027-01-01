@@ -1,0 +1,242 @@
+{
+  "schemaVersion": 1,
+  "date": "2027-01-01",
+  "sourceCommit": "a5f26a6e",
+  "nativeSourceCommit": "0e114234",
+  "configuration": "RelWithDebInfo editor, Vulkan validation and capture enabled",
+  "purpose": "Physics scheduling/lifecycle diagnostic; rejected as gameplay camera/HUD acceptance",
+  "scene": {
+    "sceneGuid": "df48af42-eb3c-4b07-8df5-b0b899a23554",
+    "sceneName": "Bistro",
+    "sceneRevision": 2,
+    "worldEpoch": 2,
+    "totalEntityCount": 4715,
+    "dirty": false
+  },
+  "viewport": {
+    "camera": {
+      "distance": 16,
+      "focus": {
+        "position": [
+          0,
+          1,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "settings": {
+        "active": true,
+        "antiAliasing": "inherit",
+        "brightenSpeed": 3,
+        "clearColor": [
+          0.1,
+          0.22,
+          0.34,
+          1
+        ],
+        "darkenSpeed": 1,
+        "exposureCompensation": 0,
+        "exposureMetering": "average",
+        "exposureMode": "automatic",
+        "farPlane": 500,
+        "fovYDegrees": 60,
+        "manualEV100": 10,
+        "maximumEV100": 20,
+        "minimumEV100": -8,
+        "nearPlane": 0.25,
+        "orthographicHeight": 10,
+        "projection": "perspective"
+      },
+      "transform": {
+        "position": [
+          4.71748,
+          6.57645,
+          14.2355
+        ],
+        "rotation": [
+          -0.1748,
+          0.156801,
+          0.0282091,
+          0.971629
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "frameIndex": 28,
+    "width": 1226,
+    "height": 878,
+    "submitted": true,
+    "renderOptions": {
+      "antiAliasing": "inherit",
+      "cameraSpeed": 4,
+      "componentGizmos": true,
+      "environment": {
+        "decals": true,
+        "fog": true,
+        "sky": true,
+        "terrain": true,
+        "vegetation": true,
+        "water": true
+      },
+      "grid": false,
+      "hoverOutline": true,
+      "overlay": "none",
+      "realtime": true,
+      "renderMode": "shaded",
+      "selectionBounds": false,
+      "selectionHierarchy": false,
+      "selectionOutline": true,
+      "shadows": true,
+      "skeletons": false,
+      "visualization": "standard"
+    },
+    "triangles": 4122953
+  },
+  "transition": {
+    "fromFrame": 28,
+    "appliedFrame": 28,
+    "capturedFrame": 30,
+    "finalFrame": 31
+  },
+  "capture": {
+    "succeeded": true,
+    "frameIndex": 30,
+    "shaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+    "validationEnabled": true,
+    "validationErrors": 0,
+    "renderPath": "deferred",
+    "compiledGbufferDraws": 2989,
+    "compiledForwardDraws": 834,
+    "exposureEV100": 11.439558,
+    "temporalHistoryValid": true,
+    "camera": {
+      "position": [
+        3,
+        2.2,
+        5
+      ],
+      "forward": [
+        0,
+        0,
+        -1
+      ],
+      "up": [
+        0,
+        1,
+        0
+      ],
+      "projectionType": "perspective",
+      "nearPlane": 0.05,
+      "farPlane": 500,
+      "renderExtent": [
+        1226,
+        878
+      ],
+      "outputExtent": [
+        1226,
+        878
+      ],
+      "viewProjection": [
+        1.240408,
+        0,
+        0,
+        0,
+        0,
+        1.732051,
+        0,
+        0,
+        -0.000612,
+        -0.000127,
+        -1.0001,
+        -1,
+        -3.718166,
+        -3.809879,
+        4.950495,
+        5
+      ],
+      "inverseViewProjection": [
+        0.806186,
+        0,
+        0,
+        0,
+        0,
+        0.57735,
+        0,
+        0,
+        -59.994339,
+        -43.995853,
+        -99.99057,
+        -19.998114,
+        59.999847,
+        44.000179,
+        99.000572,
+        20.000114
+      ],
+      "projection": [
+        1.240408,
+        0,
+        0,
+        0,
+        0,
+        1.732051,
+        0,
+        0,
+        -0.000612,
+        -0.000127,
+        -1.0001,
+        -1,
+        0,
+        0,
+        -0.050005,
+        0
+      ],
+      "telemetry": {
+        "yawDegrees": 0,
+        "pitchDegrees": 0,
+        "rollDegrees": 0,
+        "forwardLength": 1,
+        "upLength": 1,
+        "orthogonality": 0
+      }
+    }
+  },
+  "channelsCaptured": [
+    "color",
+    "depth",
+    "objectId",
+    "normals",
+    "motionVectors",
+    "temporalConfidence"
+  ],
+  "anomalies": [],
+  "reviewedImage": "editor-play-before-presentation-2027-01-01.png",
+  "review": "Interior geometry and textures render. Gameplay camera remains at its authored position and HUD is absent because editor Play disables presentation systems. Glass lacks convincing reflections and transmission; this image is not an accepted golden.",
+  "lifecycle": {
+    "coldStart": "Project open took 68.7 seconds. First-frame driver pipeline compilation then took several minutes; a native stack identified create_runtime_forward_pipeline inside the NVIDIA compiler.",
+    "play": "Entered running state, advanced fixed ticks and render frames; the prior physics scheduling deadlock did not recur.",
+    "pauseResumeStop": "Normal toolbar Pause, Resume and Stop completed.",
+    "shutdown": "Normal Close completed and the owned editor/native processes exited. No authoring edits were saved.",
+    "input": "Right-click requested both pointer lock and pointer capture, causing a Chromium InvalidStateError. Movement capture timed out; input/motion acceptance is not claimed.",
+    "delivery": "Shared-texture send timeouts and late release errors occurred. The subsequent ownership/polling fixes were not part of this capture."
+  },
+  "nextAcceptance": [
+    "Enable and regression-test Play presentation, then verify camera/HUD and movement.",
+    "Repeat fresh startup and lifecycle with the texture ownership, sequential polling and pointer-lock fixes.",
+    "Complete cutout shadows, glass fidelity, manual motion review and frozen reference tolerances.",
+    "Profile cold pipeline preparation and steady-state CPU costs separately from capture/validation."
+  ]
+}
