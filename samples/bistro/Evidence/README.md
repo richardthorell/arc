@@ -210,6 +210,27 @@ frozen golden tolerances, the dedicated full-asset workflow and the measured
 Shipping performance target remain open. Profile CPU preparation and command
 recording separately from capture and validation runs.
 
+### Large-hierarchy reproduction
+
+The first presentation-fix retest completed the normal Play/Pause/Resume/Stop
+and Close controls, and the pointer-capture exception did not recur. Rendering
+nevertheless stopped at frame 61. A generated three-entity project rendered
+normally, while the same scene with 4,712 additional empty entities reproduced
+the capture timeout and three shared-texture release errors. This isolates a
+trigger independent of Bistro's geometry and materials.
+
+The hierarchy now mounts only visible rows plus a small margin. The
+[comparison record](editor-hierarchy-2027-01-01.json) preserves the fixture and
+capture identity: mounted rows fell from 4,717 to 16; the six-channel retest
+passed with zero validation errors and no shared-texture release errors.
+Thirteen hierarchy tests cover bounded row count, distant scrolling/search,
+collapse state, keyboard navigation, hierarchy shrink and keeping a focused
+rename mounted. TypeScript and lint pass. These are diagnostic results, not
+Shipping timing measurements or proof of recovery after arbitrary Chromium
+stalls. Full Bistro acceptance is repeated separately.
+
+![Large hierarchy with bounded mounted rows and a functioning viewport](editor-hierarchy-2027-01-01.png)
+
 Environment artwork: Amazon Lumberyard Bistro, distributed by NVIDIA ORCA under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Original attribution and
 notices are preserved in `Content/Source/Bistro` and described in the sample's
