@@ -954,7 +954,8 @@ bool valid_light(const host_light_snapshot& light) noexcept
     const bool color_valid =
         finite_nonnegative(light.color.x) && finite_nonnegative(light.color.y) && finite_nonnegative(light.color.z);
     const bool common_valid =
-        color_valid && finite_nonnegative(light.intensity) && std::isfinite(light.cookie_size) && light.cookie_size > 0.0f && finite_nonnegative(light.source_angle_degrees) &&
+        color_valid && finite_nonnegative(light.intensity) && std::isfinite(light.cookie_size) &&
+        light.cookie_size > 0.0f && finite_nonnegative(light.source_angle_degrees) &&
         light.source_angle_degrees <= 45.0f && finite_nonnegative(light.source_radius) &&
         finite_nonnegative(light.source_length) && std::isfinite(light.temperature_kelvin) &&
         light.temperature_kelvin >= 1000.0f && light.temperature_kelvin <= 40000.0f &&
@@ -2904,8 +2905,7 @@ host_response arc_host::execute(const host_command_envelope& command)
                 push_event(state_->events, state_->event_sequence, host_event_type::command_failed, message, entity);
                 return host_response{.request_id = request_id, .succeeded = false, .error = std::move(message)};
             };
-            const auto success = [request_id](std::string payload_json = "{}")
-            {
+            const auto success = [request_id](std::string payload_json = "{}") {
                 return host_response{
                     .request_id = request_id, .succeeded = true, .payload_json = std::move(payload_json)};
             };
@@ -2930,8 +2930,7 @@ host_response arc_host::execute(const host_command_envelope& command)
                     {
                         const auto editor_module =
                             std::find_if(descriptor.value().modules.begin(), descriptor.value().modules.end(),
-                                         [&](const auto& module)
-                                         {
+                                         [&](const auto& module) {
                                              return module.enabled && module.kind == project::module_kind::editor &&
                                                     module.id == payload.editor_module_id;
                                          });
@@ -2946,8 +2945,8 @@ host_response arc_host::execute(const host_command_envelope& command)
                     const auto* authoring_scene = descriptor.value().default_scene
                                                       ? &*descriptor.value().default_scene
                                                       : project::resolve_startup_scene(descriptor.value(), false);
-                    resolved.default_scene = authoring_scene ? std::filesystem::path{authoring_scene->path_hint}
-                                                             : std::filesystem::path{};
+                    resolved.default_scene =
+                        authoring_scene ? std::filesystem::path{authoring_scene->path_hint} : std::filesystem::path{};
                     resolved.project_guid = descriptor.value().guid;
                     resolved.engine_version = descriptor.value().engine_version;
                 }
@@ -3615,9 +3614,8 @@ host_response arc_host::execute(const host_command_envelope& command)
                 const auto saved =
                     save_scene_document(snapshot, state_->project.root, path, state_->asset_registry.get());
                 if (!saved.succeeded) return fail(saved.message.empty() ? "Scene autosave failed" : saved.message);
-                return success("{\"path\":" + to_json_string(path.generic_string()) +
-                               ",\"sceneGuid\":" + to_json_string(ecs::to_string(state_->scene.scene_guid)) +
-                               ",\"sourceScenePath\":" +
+                return success("{\"path\":" + to_json_string(path.generic_string()) + ",\"sceneGuid\":" +
+                               to_json_string(ecs::to_string(state_->scene.scene_guid)) + ",\"sourceScenePath\":" +
                                to_json_string(state_->scene.active_scene_path.generic_string()) +
                                ",\"historyRevision\":" + std::to_string(state_->history.snapshot().revision) + '}');
             }
@@ -6234,10 +6232,8 @@ host_response arc_host::execute(const host_command_envelope& command)
                 if (payload.trace_source) request.channels.push_back(render::render_capture_channel::trace_source);
                 if (payload.distance_field)
                     request.channels.push_back(render::render_capture_channel::mesh_distance_field);
-                if (payload.motion_vectors)
-                    request.channels.push_back(render::render_capture_channel::motion_vectors);
-                if (payload.temporal_color)
-                    request.channels.push_back(render::render_capture_channel::temporal_color);
+                if (payload.motion_vectors) request.channels.push_back(render::render_capture_channel::motion_vectors);
+                if (payload.temporal_color) request.channels.push_back(render::render_capture_channel::temporal_color);
                 if (payload.temporal_moments)
                     request.channels.push_back(render::render_capture_channel::temporal_moments);
                 if (payload.temporal_confidence)
@@ -7086,36 +7082,50 @@ host_response arc_host::query(const host_query_envelope& query) const
                     ",\"shaderBundle\":" + to_json_string(capture.builtin_shader_bundle) +
                     ",\"presentationDeltaSeconds\":" + std::to_string(capture.presentation_delta_seconds) +
                     ",\"exposureEV100\":" + std::to_string(capture.exposure_ev100) +
-                    ",\"exposureValid\":" + std::string(capture.exposure_valid ? "true" : "false") +
-                    ",\"exposure\":" + nlohmann::json{
-                        {"mode", capture.exposure_settings_used.mode == render::exposure_mode::automatic ? "automatic" : "manual"},
-                        {"metering", capture.exposure_settings_used.metering == render::exposure_metering_mode::center_weighted ? "centerWeighted" : "average"},
-                        {"manualEV100", capture.exposure_settings_used.manual_ev100},
-                        {"compensationEV", capture.exposure_settings_used.compensation_ev},
-                        {"minimumEV100", capture.exposure_settings_used.minimum_ev100},
-                        {"maximumEV100", capture.exposure_settings_used.maximum_ev100},
-                        {"brightenSpeed", capture.exposure_settings_used.brighten_speed},
-                        {"darkenSpeed", capture.exposure_settings_used.darken_speed},
-                        {"multiplier", capture.exposure_multiplier},
-                        {"meteredEV100", capture.metered_ev100},
-                        {"meteredSampleWeight", capture.metered_sample_weight}}.dump() +
+                    ",\"exposureValid\":" + std::string(capture.exposure_valid ? "true" : "false") + ",\"exposure\":" +
+                    nlohmann::json{{"mode", capture.exposure_settings_used.mode == render::exposure_mode::automatic
+                                                ? "automatic"
+                                                : "manual"},
+                                   {"metering", capture.exposure_settings_used.metering ==
+                                                        render::exposure_metering_mode::center_weighted
+                                                    ? "centerWeighted"
+                                                    : "average"},
+                                   {"manualEV100", capture.exposure_settings_used.manual_ev100},
+                                   {"compensationEV", capture.exposure_settings_used.compensation_ev},
+                                   {"minimumEV100", capture.exposure_settings_used.minimum_ev100},
+                                   {"maximumEV100", capture.exposure_settings_used.maximum_ev100},
+                                   {"brightenSpeed", capture.exposure_settings_used.brighten_speed},
+                                   {"darkenSpeed", capture.exposure_settings_used.darken_speed},
+                                   {"multiplier", capture.exposure_multiplier},
+                                   {"meteredEV100", capture.metered_ev100},
+                                   {"meteredSampleWeight", capture.metered_sample_weight}}
+                        .dump() +
                     ",\"validationEnabled\":" + std::string(capture.profile.validation_enabled ? "true" : "false") +
                     ",\"validationErrors\":" + std::to_string(capture.profile.validation_error_count) +
                     ",\"compiledGbufferDraws\":" + std::to_string(capture.profile.compiled_gbuffer_draws) +
                     ",\"compiledForwardDraws\":" + std::to_string(capture.profile.compiled_forward_draws) +
-                    ",\"lightShaping\":" + nlohmann::json{{"cookies", capture.profile.light_shaping.cookies},
-                        {"iesProfiles", capture.profile.light_shaping.ies_profiles},
-                        {"residentLayers", capture.profile.light_shaping.resident_layers},
-                        {"diagnostics", capture.profile.light_shaping.diagnostics},
-                        {"assetDiagnostic", state_->light_asset_error}}.dump() +
-                    ",\"renderPath\":" + to_json_string(capture.profile.configuration.path == render::render_path::deferred ? "deferred" : "forwardPlus") +
-                    ",\"temporalHistoryValid\":" + std::string(capture.profile.temporal.history_valid ? "true" : "false") +
-                    ",\"camera\":{\"position\":[" +
-                    std::to_string(capture_camera.position[0]) + ',' + std::to_string(capture_camera.position[1]) +
-                    ',' + std::to_string(capture_camera.position[2]) + "],\"forward\":[" +
-                    std::to_string(capture_camera.forward[0]) + ',' + std::to_string(capture_camera.forward[1]) + ',' +
-                    std::to_string(capture_camera.forward[2]) + "],\"up\":[" + std::to_string(capture_camera.up[0]) +
-                    ',' + std::to_string(capture_camera.up[1]) + ',' + std::to_string(capture_camera.up[2]) +
+                    ",\"compiledMaterialPipelineCreations\":" +
+                    std::to_string(capture.profile.compiled_material_pipeline_creations) +
+                    ",\"compiledMaterialPipelineCacheHits\":" +
+                    std::to_string(capture.profile.compiled_material_pipeline_cache_hits) + ",\"lightShaping\":" +
+                    nlohmann::json{{"cookies", capture.profile.light_shaping.cookies},
+                                   {"iesProfiles", capture.profile.light_shaping.ies_profiles},
+                                   {"residentLayers", capture.profile.light_shaping.resident_layers},
+                                   {"diagnostics", capture.profile.light_shaping.diagnostics},
+                                   {"assetDiagnostic", state_->light_asset_error}}
+                        .dump() +
+                    ",\"renderPath\":" +
+                    to_json_string(capture.profile.configuration.path == render::render_path::deferred
+                                       ? "deferred"
+                                       : "forwardPlus") +
+                    ",\"temporalHistoryValid\":" +
+                    std::string(capture.profile.temporal.history_valid ? "true" : "false") +
+                    ",\"camera\":{\"position\":[" + std::to_string(capture_camera.position[0]) + ',' +
+                    std::to_string(capture_camera.position[1]) + ',' + std::to_string(capture_camera.position[2]) +
+                    "],\"forward\":[" + std::to_string(capture_camera.forward[0]) + ',' +
+                    std::to_string(capture_camera.forward[1]) + ',' + std::to_string(capture_camera.forward[2]) +
+                    "],\"up\":[" + std::to_string(capture_camera.up[0]) + ',' + std::to_string(capture_camera.up[1]) +
+                    ',' + std::to_string(capture_camera.up[2]) +
                     "],\"projectionType\":" + to_json_string(orthographic ? "orthographic" : "perspective") +
                     ",\"nearPlane\":" + std::to_string(capture_camera.near_plane) +
                     ",\"farPlane\":" + std::to_string(capture_camera.far_plane) + ",\"renderExtent\":[" +
@@ -7766,11 +7776,12 @@ host_terrain_tool_snapshot arc_host::terrain_tool_snapshot() const
 
 host_scene_snapshot arc_host::scene_snapshot() const
 {
+    const auto& scene_state = std::as_const(state_->scene);
     host_scene_snapshot snapshot;
     const auto history = state_->history.snapshot();
-    snapshot.scene_guid = ecs::to_string(state_->scene.scene_guid);
-    snapshot.scene_name = state_->scene.scene_name;
-    snapshot.active_scene_path = state_->scene.active_scene_path.generic_string();
+    snapshot.scene_guid = ecs::to_string(scene_state.scene_guid);
+    snapshot.scene_name = scene_state.scene_name;
+    snapshot.active_scene_path = scene_state.active_scene_path.generic_string();
     snapshot.scene_revision = state_->scene_revision;
     snapshot.world_epoch = state_->world_epoch;
     snapshot.frame_revision = state_->viewport_frame_index;
@@ -7779,104 +7790,102 @@ host_scene_snapshot arc_host::scene_snapshot() const
     snapshot.can_redo = history.can_redo;
     snapshot.undo_label = history.undo_label;
     snapshot.redo_label = history.redo_label;
-    const auto root_entities = scene::roots(state_->scene.scene);
-    std::uint32_t maximum_root_index{};
-    for (const auto root : root_entities)
-        maximum_root_index = std::max(maximum_root_index, root.index);
-    std::vector<std::uint32_t> root_orders(static_cast<std::size_t>(maximum_root_index) + 1u, 0u);
+    const auto entities = scene_state.scene.entities();
+    std::uint32_t maximum_index{};
+    for (const auto entity : entities)
+        maximum_index = std::max(maximum_index, entity.index);
+    std::vector<std::uint32_t> sibling_orders(static_cast<std::size_t>(maximum_index) + 1u, 0u);
     std::uint32_t root_order{};
-    for (const auto root : root_entities)
-        if (root != state_->scene.camera_entity) root_orders[root.index] = root_order++;
+    for (const auto root : scene::roots(scene_state.scene))
+        if (root != scene_state.camera_entity) sibling_orders[root.index] = root_order++;
+    // Traverse each sibling chain once. Walking all preceding siblings for
+    // every row made large imported hierarchies quadratic to inspect.
+    for (const auto parent : entities)
+    {
+        std::uint32_t order{};
+        for (const auto child : scene::children(scene_state.scene, parent))
+            sibling_orders[child.index] = order++;
+    }
+    snapshot.entities.reserve(entities.size());
     const auto add = [&](ecs::entity entity)
     {
-        if (!entity.valid() || !state_->scene.scene.alive(entity)) return;
+        if (!entity.valid() || !scene_state.scene.alive(entity)) return;
         host_entity_kind kind = host_entity_kind::unknown;
-        if (state_->scene.scene.has<scene::world_environment_component>(entity) ||
-            state_->scene.scene.has<scene::terrain_component>(entity) ||
-            state_->scene.scene.has<scene::water_component>(entity) ||
-            state_->scene.scene.has<scene::vegetation_component>(entity) ||
-            state_->scene.scene.has<scene::decal_component>(entity))
+        if (scene_state.scene.has<scene::world_environment_component>(entity) ||
+            scene_state.scene.has<scene::terrain_component>(entity) ||
+            scene_state.scene.has<scene::water_component>(entity) ||
+            scene_state.scene.has<scene::vegetation_component>(entity) ||
+            scene_state.scene.has<scene::decal_component>(entity))
             kind = host_entity_kind::environment;
-        else if (state_->scene.scene.has<scene::directional_light_component>(entity) ||
-                 state_->scene.scene.has<scene::point_light_component>(entity) ||
-                 state_->scene.scene.has<scene::spot_light_component>(entity) ||
-                 state_->scene.scene.has<scene::area_light_component>(entity))
+        else if (scene_state.scene.has<scene::directional_light_component>(entity) ||
+                 scene_state.scene.has<scene::point_light_component>(entity) ||
+                 scene_state.scene.has<scene::spot_light_component>(entity) ||
+                 scene_state.scene.has<scene::area_light_component>(entity))
             kind = host_entity_kind::light;
-        else if (state_->scene.scene.has<scene::camera_component>(entity))
+        else if (scene_state.scene.has<scene::camera_component>(entity))
             kind = host_entity_kind::camera;
-        else if (state_->scene.scene.has<scene::mesh_renderer_component>(entity))
+        else if (scene_state.scene.has<scene::mesh_renderer_component>(entity))
             kind = host_entity_kind::mesh;
         std::string parent_guid;
-        std::uint32_t sibling_order{};
-        if (const auto* hierarchy = state_->scene.scene.try_get<scene::hierarchy_component>(entity))
+        const auto sibling_order = sibling_orders[entity.index];
+        if (const auto* hierarchy = scene_state.scene.try_get<scene::hierarchy_component>(entity))
         {
-            if (state_->scene.scene.alive(hierarchy->parent))
+            if (scene_state.scene.alive(hierarchy->parent))
             {
-                parent_guid = ecs::to_string(entity_guid_of(state_->scene, hierarchy->parent));
-                auto sibling = hierarchy->previous_sibling;
-                std::unordered_set<ecs::entity, ecs::entity_hash> visited_siblings;
-                while (state_->scene.scene.alive(sibling) && visited_siblings.insert(sibling).second)
-                {
-                    ++sibling_order;
-                    sibling = state_->scene.scene.get<scene::hierarchy_component>(sibling).previous_sibling;
-                }
-            }
-            else if (entity.index < root_orders.size())
-            {
-                sibling_order = root_orders[entity.index];
+                parent_guid = ecs::to_string(entity_guid_of(scene_state, hierarchy->parent));
             }
         }
         snapshot.entities.push_back(
             {.entity = to_host_entity(entity),
-             .guid = ecs::to_string(entity_guid_of(state_->scene, entity)),
+             .guid = ecs::to_string(entity_guid_of(scene_state, entity)),
              .parent_guid = std::move(parent_guid),
              .sibling_order = sibling_order,
-             .name = entity_name(state_->scene, entity, "Entity"),
+             .name = entity_name(scene_state, entity, "Entity"),
              .kind = kind,
              .document_guid = snapshot.scene_guid,
              .layer =
                  [&]
              {
-                 const auto* layer = state_->scene.scene.try_get<scene::render_layer_component>(entity);
+                 const auto* layer = scene_state.scene.try_get<scene::render_layer_component>(entity);
                  return layer && layer->mask == host_environment_render_layer ? std::string{"Environment"}
                                                                               : std::string{"Default"};
              }(),
-             .active = entity_active(state_->scene, entity),
-             .visible = entity_active(state_->scene, entity),
+             .active = entity_active(scene_state, entity),
+             .visible = entity_active(scene_state, entity),
              .transform = [&]() -> std::optional<host_transform>
              {
-                 if (const auto* transform = state_->scene.scene.try_get<scene::transform_component>(entity))
+                 if (const auto* transform = scene_state.scene.try_get<scene::transform_component>(entity))
                      return to_host_transform(*transform);
                  return std::nullopt;
              }(),
              .light = [&]() -> std::optional<host_light_snapshot>
              {
-                 if (const auto* value = state_->scene.scene.try_get<scene::directional_light_component>(entity))
+                 if (const auto* value = scene_state.scene.try_get<scene::directional_light_component>(entity))
                      return to_host_light(*value);
-                 if (const auto* value = state_->scene.scene.try_get<scene::point_light_component>(entity))
+                 if (const auto* value = scene_state.scene.try_get<scene::point_light_component>(entity))
                      return to_host_light(*value);
-                 if (const auto* value = state_->scene.scene.try_get<scene::spot_light_component>(entity))
+                 if (const auto* value = scene_state.scene.try_get<scene::spot_light_component>(entity))
                      return to_host_light(*value);
-                 if (const auto* value = state_->scene.scene.try_get<scene::area_light_component>(entity))
+                 if (const auto* value = scene_state.scene.try_get<scene::area_light_component>(entity))
                      return to_host_light(*value);
                  return std::nullopt;
              }(),
              .prefab_override_count =
                  [&]
              {
-                 const auto* prefab = state_->scene.scene.try_get<ecs::prefab_instance_component>(entity);
+                 const auto* prefab = scene_state.scene.try_get<ecs::prefab_instance_component>(entity);
                  return prefab ? prefab->overrides.size() : std::size_t{};
              }(),
              .selected =
                  [&]
              {
-                 const auto* selection = state_->scene.scene.try_get<scene::selection_component>(entity);
+                 const auto* selection = scene_state.scene.try_get<scene::selection_component>(entity);
                  return selection && selection->selected;
              }()});
     };
 
-    for (const auto entity : state_->scene.scene.entities())
-        if (entity != state_->scene.camera_entity) add(entity);
+    for (const auto entity : entities)
+        if (entity != scene_state.camera_entity) add(entity);
     snapshot.total_entity_count = snapshot.entities.size();
     return snapshot;
 }
@@ -7895,97 +7904,98 @@ host_selected_entity_snapshot arc_host::entity_snapshot(std::string_view guid_te
 
 host_selected_entity_snapshot arc_host::entity_snapshot(host_entity_id host_entity) const
 {
+    const auto& scene_state = std::as_const(state_->scene);
     host_selected_entity_snapshot snapshot;
     const auto selected = to_scene_entity(host_entity);
-    if (!state_->scene.scene.alive(selected)) return snapshot;
+    if (!scene_state.scene.alive(selected)) return snapshot;
 
     snapshot.entity = to_host_entity(selected);
-    for (const auto candidate : state_->scene.scene.entities())
+    for (const auto candidate : scene_state.scene.entities())
     {
-        const auto* selection = state_->scene.scene.try_get<scene::selection_component>(candidate);
+        const auto* selection = scene_state.scene.try_get<scene::selection_component>(candidate);
         if (!selection || !selection->selected) continue;
         ++snapshot.selection_count;
-        snapshot.selected_guids.push_back(ecs::to_string(entity_guid_of(state_->scene, candidate)));
+        snapshot.selected_guids.push_back(ecs::to_string(entity_guid_of(scene_state, candidate)));
     }
-    snapshot.guid = ecs::to_string(entity_guid_of(state_->scene, selected));
-    snapshot.name = entity_name(state_->scene, selected, "Unnamed Entity");
-    if (const auto* tag = state_->scene.scene.try_get<scene::tag_component>(selected)) snapshot.tag = tag->value;
-    snapshot.active = entity_active(state_->scene, selected);
-    if (const auto* mobility = state_->scene.scene.try_get<scene::mobility_component>(selected))
+    snapshot.guid = ecs::to_string(entity_guid_of(scene_state, selected));
+    snapshot.name = entity_name(scene_state, selected, "Unnamed Entity");
+    if (const auto* tag = scene_state.scene.try_get<scene::tag_component>(selected)) snapshot.tag = tag->value;
+    snapshot.active = entity_active(scene_state, selected);
+    if (const auto* mobility = scene_state.scene.try_get<scene::mobility_component>(selected))
         snapshot.mobility = to_host_mobility(mobility->value);
-    if (const auto* layer = state_->scene.scene.try_get<scene::render_layer_component>(selected))
+    if (const auto* layer = scene_state.scene.try_get<scene::render_layer_component>(selected))
         snapshot.render_layer_mask = layer->mask;
-    if (const auto* transform = state_->scene.scene.try_get<scene::transform_component>(selected))
+    if (const auto* transform = scene_state.scene.try_get<scene::transform_component>(selected))
     {
         snapshot.transform = to_host_transform(*transform);
-        add_component_snapshot<scene::transform_component>(state_->scene.scene, selected, snapshot.components,
+        add_component_snapshot<scene::transform_component>(scene_state.scene, selected, snapshot.components,
                                                            host_component_kind::transform, "Transform");
     }
-    if (const auto* bounds = state_->scene.scene.try_get<scene::bounds_component>(selected))
+    if (const auto* bounds = scene_state.scene.try_get<scene::bounds_component>(selected))
     {
         snapshot.bounds = host_bounds_snapshot{
             .minimum = {bounds->world_bounds.min[0], bounds->world_bounds.min[1], bounds->world_bounds.min[2]},
             .maximum = {bounds->world_bounds.max[0], bounds->world_bounds.max[1], bounds->world_bounds.max[2]}};
     }
-    if (const auto* camera = state_->scene.scene.try_get<scene::camera_component>(selected))
+    if (const auto* camera = scene_state.scene.try_get<scene::camera_component>(selected))
     {
         snapshot.camera = to_host_camera(*camera);
-        add_component_snapshot<scene::camera_component>(state_->scene.scene, selected, snapshot.components,
+        add_component_snapshot<scene::camera_component>(scene_state.scene, selected, snapshot.components,
                                                         host_component_kind::camera, "Camera");
     }
-    if (const auto* mesh_renderer = state_->scene.scene.try_get<scene::mesh_renderer_component>(selected))
+    if (const auto* mesh_renderer = scene_state.scene.try_get<scene::mesh_renderer_component>(selected))
     {
         snapshot.mesh_renderer =
-            mesh_renderer_snapshot(state_->scene, state_->assets, state_->project.root, selected, *mesh_renderer);
-        add_component_snapshot<scene::mesh_renderer_component>(state_->scene.scene, selected, snapshot.components,
+            mesh_renderer_snapshot(scene_state, state_->assets, state_->project.root, selected, *mesh_renderer);
+        add_component_snapshot<scene::mesh_renderer_component>(scene_state.scene, selected, snapshot.components,
                                                                host_component_kind::mesh_renderer, "Mesh Renderer");
     }
-    if (const auto* light = state_->scene.scene.try_get<scene::directional_light_component>(selected))
+    if (const auto* light = scene_state.scene.try_get<scene::directional_light_component>(selected))
     {
         snapshot.light = to_host_light(*light);
-        add_component_snapshot<scene::directional_light_component>(state_->scene.scene, selected, snapshot.components,
+        add_component_snapshot<scene::directional_light_component>(scene_state.scene, selected, snapshot.components,
                                                                    host_component_kind::directional_light,
                                                                    "Directional Light");
     }
-    if (const auto* light = state_->scene.scene.try_get<scene::point_light_component>(selected))
+    if (const auto* light = scene_state.scene.try_get<scene::point_light_component>(selected))
     {
         snapshot.light = to_host_light(*light);
-        add_component_snapshot<scene::point_light_component>(state_->scene.scene, selected, snapshot.components,
+        add_component_snapshot<scene::point_light_component>(scene_state.scene, selected, snapshot.components,
                                                              host_component_kind::point_light, "Point Light");
     }
-    if (const auto* light = state_->scene.scene.try_get<scene::spot_light_component>(selected))
+    if (const auto* light = scene_state.scene.try_get<scene::spot_light_component>(selected))
     {
         snapshot.light = to_host_light(*light);
-        add_component_snapshot<scene::spot_light_component>(state_->scene.scene, selected, snapshot.components,
+        add_component_snapshot<scene::spot_light_component>(scene_state.scene, selected, snapshot.components,
                                                             host_component_kind::spot_light, "Spot Light");
     }
-    if (const auto* light = state_->scene.scene.try_get<scene::area_light_component>(selected))
+    if (const auto* light = scene_state.scene.try_get<scene::area_light_component>(selected))
     {
         snapshot.light = to_host_light(*light);
-        add_component_snapshot<scene::area_light_component>(state_->scene.scene, selected, snapshot.components,
+        add_component_snapshot<scene::area_light_component>(scene_state.scene, selected, snapshot.components,
                                                             host_component_kind::area_light, "Area Light");
     }
-    if (state_->scene.scene.has<scene::sky_atmosphere_component>(selected))
-        add_component_snapshot<scene::sky_atmosphere_component>(state_->scene.scene, selected, snapshot.components,
+    if (scene_state.scene.has<scene::sky_atmosphere_component>(selected))
+        add_component_snapshot<scene::sky_atmosphere_component>(scene_state.scene, selected, snapshot.components,
                                                                 host_component_kind::sky_atmosphere, "Sky Atmosphere");
-    if (state_->scene.scene.has<scene::world_environment_component>(selected))
-        add_component_snapshot<scene::world_environment_component>(state_->scene.scene, selected, snapshot.components,
+    if (scene_state.scene.has<scene::world_environment_component>(selected))
+        add_component_snapshot<scene::world_environment_component>(scene_state.scene, selected, snapshot.components,
                                                                    host_component_kind::world_environment,
                                                                    "World Environment");
-    if (state_->scene.scene.has<scene::celestial_sky_component>(selected))
-        add_component_snapshot<scene::celestial_sky_component>(state_->scene.scene, selected, snapshot.components,
+    if (scene_state.scene.has<scene::celestial_sky_component>(selected))
+        add_component_snapshot<scene::celestial_sky_component>(scene_state.scene, selected, snapshot.components,
                                                                host_component_kind::celestial_sky, "Sun, Moon & Time");
-    if (state_->scene.scene.has<scene::cloud_layers_component>(selected))
-        add_component_snapshot<scene::cloud_layers_component>(state_->scene.scene, selected, snapshot.components,
+    if (scene_state.scene.has<scene::cloud_layers_component>(selected))
+        add_component_snapshot<scene::cloud_layers_component>(scene_state.scene, selected, snapshot.components,
                                                               host_component_kind::cloud_layers, "Cloud Layers");
-    if (state_->scene.scene.has<scene::environment_lighting_component>(selected))
-        add_component_snapshot<scene::environment_lighting_component>(
-            state_->scene.scene, selected, snapshot.components, host_component_kind::environment_lighting,
-            "Environment Lighting");
-    if (state_->scene.scene.has<scene::height_fog_component>(selected))
-        add_component_snapshot<scene::height_fog_component>(state_->scene.scene, selected, snapshot.components,
+    if (scene_state.scene.has<scene::environment_lighting_component>(selected))
+        add_component_snapshot<scene::environment_lighting_component>(scene_state.scene, selected, snapshot.components,
+                                                                      host_component_kind::environment_lighting,
+                                                                      "Environment Lighting");
+    if (scene_state.scene.has<scene::height_fog_component>(selected))
+        add_component_snapshot<scene::height_fog_component>(scene_state.scene, selected, snapshot.components,
                                                             host_component_kind::height_fog, "Height Fog");
-    if (const auto* terrain = state_->scene.scene.try_get<scene::terrain_component>(selected))
+    if (const auto* terrain = scene_state.scene.try_get<scene::terrain_component>(selected))
     {
         host_terrain_snapshot terrain_snapshot;
         terrain_snapshot.enabled = terrain->enabled;
@@ -8008,12 +8018,12 @@ host_selected_entity_snapshot arc_host::entity_snapshot(host_entity_id host_enti
         terrain_snapshot.content_revision = terrain->content_revision;
         terrain_snapshot.cpu_memory_bytes =
             terrain->heights.size() * sizeof(float) + terrain->layer_weights.size() * sizeof(terrain->layer_weights[0]);
-        if (const auto* binding = find_asset_binding(state_->scene, entity_guid_of(state_->scene, selected)))
+        if (const auto* binding = find_asset_binding(scene_state, entity_guid_of(scene_state, selected)))
         {
             terrain_snapshot.material_guid = assets::to_string(binding->material.guid);
             terrain_snapshot.material_path = binding->material.path_hint;
         }
-        if (const auto* proxy = state_->scene.terrain_render_proxies.find(entity_guid_of(state_->scene, selected)))
+        if (const auto* proxy = scene_state.terrain_render_proxies.find(entity_guid_of(scene_state, selected)))
         {
             for (const auto& region : proxy->regions)
             {
@@ -8037,14 +8047,14 @@ host_selected_entity_snapshot arc_host::entity_snapshot(host_entity_id host_enti
         terrain_snapshot.brush_strength = state_->terrain_brush.strength;
         terrain_snapshot.brush_falloff = state_->terrain_brush.falloff;
         terrain_snapshot.active_layer = state_->terrain_brush.active_layer;
-        for (std::size_t layer = 0; layer < state_->scene.terrain_layer_paths.size(); ++layer)
+        for (std::size_t layer = 0; layer < scene_state.terrain_layer_paths.size(); ++layer)
             terrain_snapshot.layer_base_color_paths[layer] =
-                asset_relative_path(state_->assets.root, state_->scene.terrain_layer_paths[layer]);
+                asset_relative_path(state_->assets.root, scene_state.terrain_layer_paths[layer]);
         snapshot.terrain = std::move(terrain_snapshot);
-        add_component_snapshot<scene::terrain_component>(state_->scene.scene, selected, snapshot.components,
+        add_component_snapshot<scene::terrain_component>(scene_state.scene, selected, snapshot.components,
                                                          host_component_kind::terrain, "Terrain");
     }
-    if (const auto* water = state_->scene.scene.try_get<scene::water_component>(selected))
+    if (const auto* water = scene_state.scene.try_get<scene::water_component>(selected))
     {
         host_water_snapshot water_snapshot;
         water_snapshot.body_type = static_cast<std::uint8_t>(water->type);
@@ -8091,16 +8101,16 @@ host_selected_entity_snapshot arc_host::entity_snapshot(host_entity_id host_enti
                                                    point.depth,
                                                    point.flow_speed});
         snapshot.water = std::move(water_snapshot);
-        add_component_snapshot<scene::water_component>(state_->scene.scene, selected, snapshot.components,
+        add_component_snapshot<scene::water_component>(scene_state.scene, selected, snapshot.components,
                                                        host_component_kind::water, "Water");
     }
-    if (state_->scene.scene.has<scene::vegetation_component>(selected))
-        add_component_snapshot<scene::vegetation_component>(state_->scene.scene, selected, snapshot.components,
+    if (scene_state.scene.has<scene::vegetation_component>(selected))
+        add_component_snapshot<scene::vegetation_component>(scene_state.scene, selected, snapshot.components,
                                                             host_component_kind::vegetation, "Vegetation");
-    if (state_->scene.scene.has<scene::decal_component>(selected))
-        add_component_snapshot<scene::decal_component>(state_->scene.scene, selected, snapshot.components,
+    if (scene_state.scene.has<scene::decal_component>(selected))
+        add_component_snapshot<scene::decal_component>(scene_state.scene, selected, snapshot.components,
                                                        host_component_kind::decal, "Decal");
-    if (const auto* flow = state_->scene.scene.try_get<scene::flow_component>(selected))
+    if (const auto* flow = scene_state.scene.try_get<scene::flow_component>(selected))
     {
         snapshot.flow =
             host_flow_snapshot{flow->graph.guid.valid() ? assets::to_string(flow->graph.guid) : std::string{},
@@ -8109,7 +8119,7 @@ host_selected_entity_snapshot arc_host::entity_snapshot(host_entity_id host_enti
             {host_component_kind::flow, "arc::scene.flow_component", "Flow", state_->scene_revision, 0, true});
     }
 
-    if (const auto* prefab = state_->scene.scene.try_get<scene::prefab_instance_component>(selected))
+    if (const auto* prefab = scene_state.scene.try_get<scene::prefab_instance_component>(selected))
     {
         snapshot.prefab = host_prefab_snapshot{.prefab_guid = ecs::to_string(prefab->prefab_guid),
                                                .prefab_path = prefab->prefab_path,
@@ -8128,11 +8138,10 @@ host_selected_entity_snapshot arc_host::entity_snapshot(host_entity_id host_enti
                                                   .field_id = value.key.field,
                                                   .kind = kind});
         }
-        add_component_snapshot<scene::prefab_instance_component>(state_->scene.scene, selected, snapshot.components,
-                                                                 host_component_kind::prefab_instance,
-                                                                 "Prefab Instance");
+        add_component_snapshot<scene::prefab_instance_component>(
+            scene_state.scene, selected, snapshot.components, host_component_kind::prefab_instance, "Prefab Instance");
     }
-    const auto project_records = project_component_records(state_->scene, entity_guid_of(state_->scene, selected));
+    const auto project_records = project_component_records(scene_state, entity_guid_of(scene_state, selected));
     for (const auto& schema : state_->project_module.component_schemas())
     {
         const auto record_key = project_component_record_key(project_records, schema);
@@ -8761,8 +8770,7 @@ host_viewport_frame arc_host::request_viewport(const host_viewport_request& requ
                 const float max_x = static_cast<float>(region.bounds.max_x - authored.coordinates.origin_x);
                 const float min_z = static_cast<float>(region.bounds.min_z - authored.coordinates.origin_z);
                 const float max_z = static_cast<float>(region.bounds.max_z - authored.coordinates.origin_z);
-                const auto point = [&](float x, float z)
-                {
+                const auto point = [&](float x, float z) {
                     return math::transform_point(
                         world, math::vector3f{x, scene::sample_terrain_height(*terrain, x, z) + 0.08f, z});
                 };

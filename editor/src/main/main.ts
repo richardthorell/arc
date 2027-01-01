@@ -1,4 +1,8 @@
-import { forgetWindowViewportEntries } from './sharedViewportLifecycle';
+import {
+  deliverSharedViewportTexture,
+  forgetWindowViewportEntries,
+  settleSharedViewportOperations,
+} from './sharedViewportLifecycle';
 import {
   app,
   BrowserWindow,
@@ -12,6 +16,8 @@ import {
   shell,
 } from 'electron';
 import type { WebFrameMain } from 'electron';
+import { SharedViewportTransfers } from './sharedViewportTransfer';
+import { sharedViewportTransferAckChannel } from '../common/sharedViewportTransfer';
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
@@ -301,6 +307,7 @@ const sharedViewportEnabled = process.platform === 'win32' && process.env.ARC_NA
 const connectedViewportMode = (): 'streamed' | 'native' => (sharedViewportEnabled ? 'streamed' : 'native');
 const sharedViewportTargets = new Map<string, number>();
 const sharedViewportPresented = new Set<string>();
+const sharedViewportTransfers = new SharedViewportTransfers();
 const sharedViewportFailures = new Map<string, string>();
 const sharedViewportPresentationTails = new Map<string, Promise<void>>();
 const sharedViewportOutstandingReleases = new Map<string, Set<Promise<void>>>();
@@ -324,18 +331,7 @@ const trackSharedViewportRelease = (viewportId: string): { released: Promise<voi
 
 const waitForSharedViewportRelease = async (viewportIds: readonly string[], timeoutMs = 250): Promise<void> => {
   const releases = viewportIds.flatMap((viewportId) => [...(sharedViewportOutstandingReleases.get(viewportId) ?? [])]);
-  if (releases.length === 0) return;
-  let timeout: NodeJS.Timeout | undefined;
-  try {
-    await Promise.race([
-      Promise.allSettled(releases).then(() => undefined),
-      new Promise<void>((resolve) => {
-        timeout = setTimeout(resolve, timeoutMs);
-      }),
-    ]);
-  } finally {
-    if (timeout) clearTimeout(timeout);
-  }
+  await settleSharedViewportOperations(releases, timeoutMs);
 };
 
 const setWindowSharedViewportsVisible = (target: BrowserWindow, visible: boolean): void => {
@@ -357,8 +353,9 @@ const quiesceSharedViewportsForWindow = async (target: BrowserWindow): Promise<v
 
   viewportIds.forEach((viewportId) => sharedViewportQuiescing.add(viewportId));
   if (hostClient)
-    await Promise.allSettled(
+    await settleSharedViewportOperations(
       viewportIds.map((viewportId) => hostClient!.command('viewport.setVisibility', { viewportId, visible: false })),
+      1000,
     );
 
   // Drain sends that were already queued before visibility reached the native
@@ -366,7 +363,8 @@ const quiesceSharedViewportsForWindow = async (target: BrowserWindow): Promise<v
   const tails = viewportIds
     .map((viewportId) => sharedViewportPresentationTails.get(viewportId))
     .filter((tail): tail is Promise<void> => Boolean(tail));
-  if (tails.length > 0) await Promise.allSettled(tails);
+  if (!(await settleSharedViewportOperations(tails)))
+    console.warn('Shared viewport delivery did not settle before window close; retaining normal texture ownership');
   await waitForSharedViewportRelease(viewportIds);
 };
 
@@ -440,49 +438,45 @@ const presentSharedViewportFrame = async (event: HostEvent): Promise<void> => {
   }
 
   try {
-    const nativeHandle = BigInt(frame.handle);
-    const handle = Buffer.alloc(8);
-    handle.writeBigUInt64LE(nativeHandle);
-    const imported = sharedTexture.importSharedTexture({
-      textureInfo: {
-        codedSize: { width: frame.width, height: frame.height },
-        pixelFormat: frame.format ?? 'bgra',
-        handle: { ntHandle: handle },
-        timestamp: frame.frameId,
+    await deliverSharedViewportTexture(
+      (allReferencesReleased) => {
+        const nativeHandle = BigInt(frame.handle);
+        const handle = Buffer.alloc(8);
+        handle.writeBigUInt64LE(nativeHandle);
+        return sharedTexture.importSharedTexture({
+          textureInfo: {
+            codedSize: { width: frame.width, height: frame.height },
+            pixelFormat: frame.format ?? 'bgra',
+            handle: { ntHandle: handle },
+            timestamp: frame.frameId,
+          },
+          allReferencesReleased,
+        });
       },
-      allReferencesReleased: release,
-    });
-    try {
-      // Re-read the frame immediately before delivery because navigation or a
-      // display/power transition may dispose it after the earlier guard.
-      const rendererFrame = rendererFrameForWindow(target);
-      if (!rendererFrame) {
-        release();
-        return;
-      }
-      await sharedTexture.sendSharedTexture(
-        { frame: rendererFrame, importedSharedTexture: imported },
-        {
+      async (imported) => {
+        // Re-read the frame immediately before delivery because navigation or a
+        // display/power transition may dispose it after the earlier guard.
+        const rendererFrame = rendererFrameForWindow(target);
+        if (!rendererFrame) return;
+        await sharedViewportTransfers.deliver(rendererFrame, imported, {
           viewportId: frame.viewportId,
           frameId: frame.frameId,
           generation: frame.generation,
           width: frame.width,
           height: frame.height,
-        },
-      );
-      if (!sharedViewportPresented.has(frame.viewportId)) {
-        sharedViewportPresented.add(frame.viewportId);
-        sendHostLog({
-          level: 'info',
-          source: 'viewport.sharedTexture',
-          message: `Shared GPU viewport '${frame.viewportId}' is active`,
         });
-      }
-    } finally {
-      imported.release();
-    }
+        if (!sharedViewportPresented.has(frame.viewportId)) {
+          sharedViewportPresented.add(frame.viewportId);
+          sendHostLog({
+            level: 'info',
+            source: 'viewport.sharedTexture',
+            message: `Shared GPU viewport '${frame.viewportId}' is active`,
+          });
+        }
+      },
+      release,
+    );
   } catch (error) {
-    release();
     if (isDisposedRendererError(error)) {
       // This is an expected lifecycle race during minimize, reload, suspend,
       // renderer restart, or display sleep. Do not recursively report it to the
@@ -1155,7 +1149,10 @@ const createMainWindow = (): void => {
   rendererWindow.on('show', () => {
     if (!rendererWindow.isMinimized()) setWindowSharedViewportsVisible(rendererWindow, true);
   });
-  rendererWindow.on('closed', () => forgetSharedViewportsForWindow(rendererWebContentsId));
+  rendererWindow.on('closed', () => {
+    sharedViewportTransfers.releaseDestroyedFrames();
+    forgetSharedViewportsForWindow(rendererWebContentsId);
+  });
 
   mainWindow.on('maximize', () => sendToActiveRenderer('nativeWindow:maximizedChanged', true));
   mainWindow.on('unmaximize', () => sendToActiveRenderer('nativeWindow:maximizedChanged', false));
@@ -1396,6 +1393,9 @@ void app.whenReady().then(async () => {
     }
   }
 
+  ipcMain.on(sharedViewportTransferAckChannel, (event, acknowledgement: unknown) => {
+    sharedViewportTransfers.acknowledge(event.senderFrame, acknowledgement);
+  });
   ipcMain.handle('app:getVersion', () => app.getVersion());
   ipcMain.handle('editor:getStartupState', () => ({
     appVersion: app.getVersion(),

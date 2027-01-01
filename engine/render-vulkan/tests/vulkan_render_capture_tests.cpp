@@ -9,6 +9,8 @@
 #define VK_USE_PLATFORM_WIN32_KHR
 #include <arc/render/vulkan/vulkan_backend.h>
 #include <arc/render/render.h>
+#include <arc/render/primitives.h>
+#include <arc/render/cooked_material_texture_bindings.h>
 #if defined(ARC_CAPTURE_MATERIAL_COMPILER)
 #include <arc/render_tools/render_tools.h>
 #endif
@@ -18,10 +20,12 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <iostream>
 #include <sstream>
+#include <thread>
 
 namespace
 {
@@ -332,6 +336,48 @@ std::vector<float> area_pixels(capture_fixture& fixture, bool compiled_forward, 
 #endif
 } // namespace
 
+TEST_CASE("Vulkan capture queries retain complete snapshots during presentation", "[gpu][capture]")
+{
+    capture_fixture fixture;
+    fixture.extent = 256;
+    const auto first = fixture.capture();
+    auto* backend = fixture.service.backend();
+    std::atomic<unsigned> reads{};
+    std::atomic<bool> consistent{true};
+    std::jthread reader(
+        [&](std::stop_token stop)
+        {
+            std::uint64_t previous{};
+            while (!stop.stop_requested())
+            {
+                const auto result = backend->last_frame_capture();
+                const auto profile = backend->last_frame_profile();
+                bool valid = result.available && result.succeeded && result.capture_id >= previous &&
+                             result.profile.frame_index == result.frame_index &&
+                             result.images.size() == first.images.size() && profile.validation_error_count == 0;
+                if (valid)
+                    for (std::size_t index = 0; index < result.images.size(); ++index)
+                    {
+                        const auto& image = result.images[index];
+                        const auto& expected = first.images[index];
+                        valid = valid && image.channel == expected.channel && image.width == expected.width &&
+                                image.height == expected.height && image.data.size() == expected.data.size();
+                    }
+                if (!valid) consistent.store(false);
+                previous = result.capture_id;
+                ++reads;
+            }
+        });
+    while (reads.load() == 0)
+        std::this_thread::yield();
+    for (unsigned iteration = 0; iteration < 12; ++iteration)
+        REQUIRE(fixture.capture().capture_id > first.capture_id);
+    reader.request_stop();
+    reader.join();
+    CHECK(reads.load() > 1);
+    CHECK(consistent.load());
+}
+
 TEST_CASE("Vulkan captures reset temporal history on first frame resize cut and world replacement", "[gpu][capture]")
 {
     capture_fixture fixture;
@@ -439,6 +485,345 @@ TEST_CASE("Vulkan skinned motion includes deformation with stationary camera and
 }
 
 #if defined(ARC_CAPTURE_MATERIAL_COMPILER)
+TEST_CASE("Vulkan compiled cutouts retain graph opacity in shadow passes", "[gpu][capture][materials][shadows]")
+{
+    material_descriptor cutout;
+    cutout.alpha_mode = material_alpha_mode::masked;
+    const std::string evaluator = "ArcSurfaceData arc_evaluate_material(ArcSurfaceInput input) { "
+                                  "ArcSurfaceData s = arcDefaultSurface(input.normalWS); "
+                                  "s.opacity = input.positionWS.x > 0 ? 1 : 0; s.alphaCutoff = 0.5; return s; }";
+    cutout = compile_capture_material(cutout, evaluator);
+    const auto shadow = compile_capture_material(cutout, evaluator, material_pass::shadow);
+    auto program = std::make_shared<material_runtime_program>(*cutout.runtime_program);
+    program->passes.push_back(shadow.runtime_program->passes.front());
+    cutout.runtime_program = program;
+
+    for (const auto kind : {shadow_light_kind::directional, shadow_light_kind::spot, shadow_light_kind::point})
+    {
+        CAPTURE(kind);
+        capture_fixture fixture(false, anti_aliasing_method::disabled);
+        area_receiver(fixture);
+        fixture.world.area_lights.clear();
+        fixture.world.shadows_enabled = true;
+        const shadow_settings settings{.enabled = true,
+                                       .resolution = 1024,
+                                       .bias = 0.0f,
+                                       .normal_bias = 0.0f,
+                                       .strength = 1.0f,
+                                       .filter = shadow_filter::none,
+                                       .contact_shadows = false,
+                                       .cache_mode = shadow_cache_mode::always_update,
+                                       .map_method = shadow_map_method::conventional};
+        if (kind == shadow_light_kind::directional)
+            fixture.world.directional_lights = {
+                {.direction = {0, 0, -1}, .intensity = 10, .casts_shadows = true, .shadow = settings}};
+        else if (kind == shadow_light_kind::spot)
+            fixture.world.spot_lights = {{.object_id = make_render_object_id(70, 1),
+                                          .position = {0, 0, 3},
+                                          .direction = {0, 0, -1},
+                                          .intensity = 100,
+                                          .range = 10,
+                                          .inner_angle = 0.8f,
+                                          .outer_angle = 1.0f,
+                                          .casts_shadows = true,
+                                          .intensity_unit = light_intensity_unit::candela,
+                                          .shadow = settings}};
+        else
+            fixture.world.point_lights = {{.object_id = make_render_object_id(70, 1),
+                                           .position = {0, 0, 3},
+                                           .intensity = 100,
+                                           .range = 10,
+                                           .casts_shadows = true,
+                                           .intensity_unit = light_intensity_unit::candela,
+                                           .shadow = settings}};
+
+        fixture.world.items[0].casts_shadows = false;
+        auto caster = fixture.world.items[0];
+        caster.object_id = make_render_object_id(42, 1);
+        caster.material = fixture.service.create_material(cutout);
+        // Behind the receiver in the identity camera, but between it and the light.
+        caster.model(2, 3) = 0.3f;
+        caster.world_bounds = {{-1, -1, 0.8f}, {1, 1, 0.8f}};
+        fixture.world.items.push_back(caster);
+        const auto unshadowed = fixture.capture(0, true);
+        fixture.world.items[1].casts_shadows = true;
+        const auto shadowed = fixture.capture(0, true);
+        for (const auto x : {24u, 40u})
+        {
+            const auto pixel = 32u * 64u + x;
+            const auto lit = hdr_pixel(unshadowed, pixel)[0];
+            const auto actual = hdr_pixel(shadowed, pixel)[0];
+            CAPTURE(x, lit, actual);
+            REQUIRE(lit > 0.01f);
+            if (x < 32u)
+                CHECK(actual == Catch::Approx(lit).epsilon(0.03f));
+            else
+                CHECK(actual < lit * 0.2f);
+        }
+        // Both pipelines remain cached across frames rather than invalidating one another.
+        const auto warm = fixture.capture(0, true);
+        CHECK(warm.profile.compiled_material_pipeline_creations == 0);
+    }
+}
+
+TEST_CASE("Vulkan compiled cutouts preserve color and depth through holes", "[gpu][capture][materials]")
+{
+    for (const bool foreground_first : {false, true})
+    {
+        CAPTURE(foreground_first);
+        capture_fixture fixture(false, anti_aliasing_method::disabled);
+        area_receiver(fixture);
+        material_descriptor cutout;
+        cutout.alpha_mode = material_alpha_mode::masked;
+        cutout =
+            compile_capture_material(cutout, "ArcSurfaceData arc_evaluate_material(ArcSurfaceInput input) { "
+                                             "ArcSurfaceData s = arcDefaultSurface(input.normalWS); "
+                                             "s.baseColor = float3(0,1,0); s.opacity = input.positionWS.x > 0 ? 1 : 0; "
+                                             "s.alphaCutoff = 0.5; return s; }");
+        const auto background = compile_capture_material(
+            {}, "ArcSurfaceData arc_evaluate_material(ArcSurfaceInput input) { "
+                "ArcSurfaceData s = arcDefaultSurface(input.normalWS); s.baseColor = float3(1,0,0); return s; }");
+        auto front = fixture.world.items[0];
+        front.model(2, 3) = -0.2f;
+        front.material = fixture.service.create_material(cutout);
+        auto back = fixture.world.items[0];
+        back.model(2, 3) = 0.2f;
+        back.object_id = make_render_object_id(42, 1);
+        back.material = fixture.service.create_material(background);
+        fixture.world.items = foreground_first ? std::vector{front, back} : std::vector{back, front};
+        const auto result = fixture.capture(0, false,
+                                            {render_capture_channel::base_color, render_capture_channel::linear_depth,
+                                             render_capture_channel::object_id});
+        REQUIRE(result.profile.compiled_gbuffer_draws == 2);
+        const auto& ids = channel(result, render_capture_channel::object_id);
+        const auto& depth = channel(result, render_capture_channel::linear_depth);
+        for (const auto x : {16u, 48u})
+        {
+            const auto pixel = 32u * 64u + x;
+            std::uint32_t id;
+            std::memcpy(&id, ids.data.data() + pixel * sizeof(id), sizeof(id));
+            float z;
+            std::memcpy(&z, depth.data.data() + pixel * sizeof(z), sizeof(z));
+            CHECK(id == (x < 32u ? 43u : 42u));
+            CHECK(z == Catch::Approx(x < 32u ? 0.7f : 0.3f).margin(0.001f));
+            const auto color = hdr_pixel(result, pixel, render_capture_channel::base_color);
+            CHECK(color[0] == Catch::Approx(x < 32u ? 1.0f : 0.0f).margin(0.001f));
+            CHECK(color[1] == Catch::Approx(x < 32u ? 0.0f : 1.0f).margin(0.001f));
+        }
+    }
+}
+
+TEST_CASE("Vulkan analytic sky ambient follows radiance in deferred and forward", "[gpu][capture][calibration]")
+{
+    for (const bool forward : {false, true})
+    {
+        capture_fixture fixture;
+        area_receiver(fixture);
+        fixture.world.area_lights.clear();
+        auto& environment = fixture.world.environment;
+        environment.source = sky_source_mode::physical_atmosphere;
+        environment.atmosphere.tint = {1.0f, 1.0f, 1.0f};
+        environment.celestial.sun_direction = {0.0f, -1.0f, 0.0f};
+        environment.lighting.source = environment_lighting_source_mode::follow_sky;
+        environment.lighting.diffuse_intensity = 1.0f;
+        fixture.world.items[0].material = fixture.service.create_material(area_material(1.0f, 0.0f, forward));
+        const auto day = fixture.capture(0.0f, true);
+        const auto radiance = hdr_pixel(day, 2080)[0];
+        CHECK(radiance > 100.0f);
+        environment.radiance_intensity = 2.0f;
+        CHECK(hdr_pixel(fixture.capture(0.0f, true), 2080)[0] == Catch::Approx(radiance * 2.0f).epsilon(0.02f));
+        environment.radiance_intensity = 1.0f;
+        environment.celestial.sun_direction = {0.0f, 1.0f, 0.0f};
+        CHECK(hdr_pixel(fixture.capture(0.0f, true), 2080)[0] == Catch::Approx(radiance * 0.025f).epsilon(0.02f));
+    }
+}
+
+TEST_CASE("Vulkan textured material descriptors remain valid across repeated mesh draws", "[gpu][capture][materials]")
+{
+    capture_fixture fixture(false, anti_aliasing_method::disabled);
+    const auto graph = tools::compile_material_graph_json(R"({"version":1,"nodes":[
+        {"id":"texture","type":"textureSample2D","values":{}},
+        {"id":"out","type":"output","values":{}}],"connections":[
+        {"from":{"nodeId":"texture","pin":"rgb"},"to":{"nodeId":"out","pin":"baseColor"}}]})");
+    REQUIRE(graph);
+    const auto evaluator = tools::make_graph_material_evaluator(graph.value());
+    REQUIRE(evaluator);
+    const auto generated = tools::generate_material_pass_slang(evaluator.value(), {}, material_pass::gbuffer);
+    REQUIRE(generated);
+    tools::slang_shader_compiler compiler;
+    if (!compiler.available()) SKIP("Pinned Slang is required for textured material coverage");
+    const auto compiled = compiler.compile({.source_path = "shared-texture-material.generated.slang",
+                                            .source_override = generated.value().source,
+                                            .entry_point = generated.value().entry_point,
+                                            .profile = "spirv_1_5",
+                                            .domain = shader_domain::surface,
+                                            .stage = shader_stage::fragment,
+                                            .target = shader_target::spirv,
+                                            .required_passes = {material_pass::gbuffer}});
+    REQUIRE(compiled);
+    auto program = std::make_shared<material_runtime_program>();
+    for (const auto& binding : graph.value().descriptor.textures)
+        program->texture_bindings.push_back({.slot = binding.slot,
+                                             .parameter_id = binding.parameter_id,
+                                             .type = binding.type,
+                                             .dimension_slot = binding.dimension_slot,
+                                             .semantic = binding.semantic});
+    program->passes.push_back({material_pass::gbuffer, generated.value().permutation, compiled.value()});
+    texture_data texture;
+    texture.width = texture.height = 1;
+    texture.pixels = {std::byte{220}, std::byte{100}, std::byte{40}, std::byte{255}};
+    material_descriptor material;
+    material.runtime_program = std::move(program);
+    material.shader_package = {1, 2};
+    cooked_material_texture_manifest manifest;
+    manifest.material = material.shader_package;
+    REQUIRE(material.runtime_program->texture_bindings.size() == 1);
+    manifest.textures.push_back({.binding = material.runtime_program->texture_bindings[0], .asset = {3, 4}});
+    const std::array residents{
+        std::pair{arc::assets::asset_guid{3, 4}, fixture.service.create_texture(std::move(texture))}};
+    auto bound = bind_cooked_material_textures(std::move(material), manifest, residents);
+    REQUIRE(bound);
+    material = std::move(bound).value();
+    fixture.world.items[0].material = fixture.service.create_material(material);
+    auto second = fixture.world.items[0];
+    second.object_id = make_render_object_id(42, 1);
+    second.model(0, 3) = 0.45f;
+    fixture.world.items[0].model(0, 3) = -0.45f;
+    fixture.world.items.push_back(second);
+    // Reuse both the material and each frame slot; descriptor writes after an
+    // earlier draw would invalidate the command buffer, even with identical data.
+    for (unsigned frame = 0; frame < 5; ++frame)
+        fixture.render(1.0f / 60.0f);
+    const auto captured =
+        fixture.capture(0.0f, false, {render_capture_channel::object_id, render_capture_channel::base_color});
+    const auto pixels = object_pixels(captured);
+    const auto color = hdr_pixel(captured, pixels[pixels.size() / 2], render_capture_channel::base_color);
+    CHECK(color[0] > color[1] + 0.1f);
+    CHECK(color[1] > color[2] + 0.1f);
+    CHECK(fixture.service.backend()->last_frame_profile().compiled_gbuffer_draws == 2);
+}
+
+TEST_CASE("Vulkan material instances share pipelines through updates and retirement", "[gpu][capture][materials]")
+{
+    capture_fixture fixture(false, anti_aliasing_method::disabled);
+    auto material = compiled_material();
+    SECTION("G-buffer") {}
+    SECTION("Forward")
+    {
+        material = area_material(0.5f, 0.0f, true);
+    }
+    fixture.world.items.resize(1);
+    const auto prototype = fixture.world.items.front();
+    fixture.world.items.clear();
+    std::vector<material_handle> instances;
+    for (unsigned index = 0; index < 24; ++index)
+    {
+        auto item = prototype;
+        material.runtime_program = std::make_shared<material_runtime_program>(*material.runtime_program);
+        item.material = fixture.service.create_material(material);
+        item.object_id = make_render_object_id(41, 1);
+        instances.push_back(item.material);
+        fixture.world.items.push_back(item);
+    }
+    fixture.render(1.0f / 60.0f);
+    auto profile = fixture.service.backend()->last_frame_profile();
+    CHECK(profile.compiled_material_pipeline_creations == 1);
+    CHECK(profile.compiled_material_pipeline_cache_hits == 23);
+    const auto before = fixture.capture(0, true);
+    // The first material created the pipeline; retiring it must not invalidate
+    // the remaining instances' pipeline or compatible descriptor-set layouts.
+    REQUIRE(fixture.service.destroy_material(instances.front()));
+    fixture.world.items.erase(fixture.world.items.begin());
+    for (unsigned frame = 0; frame < 5; ++frame)
+        fixture.render(1.0f / 60.0f);
+    auto changed = material;
+    auto program = std::make_shared<material_runtime_program>(*material.runtime_program);
+    ++program->generation;
+    changed.runtime_program = std::move(program);
+    REQUIRE(fixture.service.update_material(instances.back(), changed));
+    fixture.render(1.0f / 60.0f);
+    profile = fixture.service.backend()->last_frame_profile();
+    CHECK(profile.compiled_material_pipeline_creations == 1);
+    CHECK(profile.compiled_gbuffer_draws + profile.compiled_forward_draws == 23);
+    const auto captured = fixture.capture(0, true);
+    CHECK(channel(captured, render_capture_channel::scene_color).data ==
+          channel(before, render_capture_channel::scene_color).data);
+}
+
+TEST_CASE("Vulkan compiled room remains visible after moving the camera inside", "[gpu][capture][materials]")
+{
+    bool gpu_driven = false;
+    SECTION("CPU submission") {}
+    SECTION("GPU submission")
+    {
+        gpu_driven = true;
+    }
+    capture_fixture fixture(gpu_driven);
+    fixture.world.items[0].mesh = fixture.service.create_mesh(make_cube_mesh(10.0f));
+    fixture.world.items[0].material = fixture.service.create_material(compiled_material());
+    fixture.world.items[0].world_bounds = {{-5, -5, -5}, {5, 5, 5}};
+    auto& camera = fixture.world.camera;
+    camera.near_plane = 0.1f;
+    camera.far_plane = 100.0f;
+    camera.projection = {};
+    camera.projection(0, 0) = camera.projection(1, 1) = 1.5f;
+    camera.projection(2, 2) = 100.0f / (0.1f - 100.0f);
+    camera.projection(2, 3) = 10.0f / (0.1f - 100.0f);
+    camera.projection(3, 2) = -1;
+    for (const float z : {8.0f, 0.0f})
+    {
+        camera.position = {0, 0, z};
+        camera.view = arc::math::identity<float, 4>();
+        camera.view(2, 3) = -z;
+        camera.view_projection = arc::math::matmul(camera.projection, camera.view);
+        REQUIRE(arc::math::try_inverse(camera.view_projection, camera.inverse_view_projection));
+        camera.unjittered_inverse_view_projection = camera.inverse_view_projection;
+        camera.camera_cut = true;
+        for (unsigned frame = 0; frame < 12; ++frame)
+        {
+            fixture.render(1.0f / 60.0f);
+            camera.camera_cut = false;
+        }
+        const auto captured =
+            fixture.capture(0, false, {render_capture_channel::object_id, render_capture_channel::base_color});
+        const auto pixels = object_pixels(captured);
+        CHECK(pixels.size() > fixture.extent * fixture.extent / 2);
+    }
+}
+
+TEST_CASE("Vulkan opaque G-buffer depth matches sloped geometry without shadow bias", "[gpu][capture][depth]")
+{
+    for (const unsigned path : {0u, 1u, 2u})
+    {
+        INFO("material path " << path);
+        capture_fixture fixture(path != 0u, anti_aliasing_method::disabled);
+        mesh_data mesh;
+        mesh.vertices.resize(4);
+        const float xy[4][2]{{-0.8f, -0.8f}, {0.8f, -0.8f}, {0.8f, 0.8f}, {-0.8f, 0.8f}};
+        for (std::size_t i = 0; i < 4; ++i)
+        {
+            mesh.vertices[i].position[0] = xy[i][0];
+            mesh.vertices[i].position[1] = xy[i][1];
+            mesh.vertices[i].position[2] = 0.4f + 0.2f * xy[i][0];
+            mesh.vertices[i].normal[2] = 1;
+        }
+        mesh.indices = {0, 1, 2, 0, 2, 3};
+        fixture.world.items[0].mesh = fixture.service.create_mesh(std::move(mesh));
+        if (path == 2u) fixture.world.items[0].material = fixture.service.create_material(compiled_material());
+        const auto captured =
+            fixture.capture(0, false, {render_capture_channel::linear_depth, render_capture_channel::object_id});
+        const auto& depth = channel(captured, render_capture_channel::linear_depth);
+        for (const auto x : {16u, 32u, 48u})
+        {
+            float z;
+            const auto pixel = 32u * fixture.extent + x;
+            std::memcpy(&z, depth.data.data() + pixel * sizeof(z), sizeof(z));
+            const float ndc_x = (static_cast<float>(x) + 0.5f) * 2.0f / fixture.extent - 1.0f;
+            CHECK(z == Catch::Approx(0.4f + 0.2f * ndc_x).margin(0.00001f));
+        }
+    }
+}
+
 TEST_CASE("Vulkan compiled materials preserve camera direction and texture-space skinned motion", "[gpu][capture]")
 {
     capture_fixture fixture(true);

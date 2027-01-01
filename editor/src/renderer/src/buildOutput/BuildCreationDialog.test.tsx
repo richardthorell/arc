@@ -203,7 +203,9 @@ describe('Build project configuration', () => {
 
   it('shows why an Android build is unavailable without blocking Android cooking', async () => {
     open();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Android editor packaged builds are not available yet');
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Android editor packaged builds are not available yet'),
+    );
     expect(screen.getByRole('button', { name: 'Build' })).toBeDisabled();
     expect(executeWorkflow).not.toHaveBeenCalled();
   });

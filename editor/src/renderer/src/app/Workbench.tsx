@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { startRuntimeInspectionPolling } from './runtimeInspectionPolling';
+import { WindowedHierarchy } from './WindowedHierarchy';
 import type { ReactNode } from 'react';
 import {
   Box,
@@ -1259,10 +1261,8 @@ export function Workbench({ onProjectClosed }: { onProjectClosed?: () => void } 
       return;
     }
 
+    if (runtimeState.state === 'running') return startRuntimeInspectionPolling(refreshRuntimeInspection);
     void refreshRuntimeInspection();
-    if (runtimeState.state !== 'running') return;
-    const timer = window.setInterval(() => void refreshRuntimeInspection(), 250);
-    return () => window.clearInterval(timer);
     // Runtime transitions are authoritative. The authoring refresh intentionally runs only when a session stops.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshRuntimeInspection, runtimeState.state]);
@@ -2302,6 +2302,29 @@ export function ExplorerPanel({
       ),
     [filteredScene, kindFilter, onlyVisible],
   );
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  const hierarchyRows = useMemo(() => {
+    const rows: Array<{ entity: SceneEntity | null; depth: number }> = [{ entity: null, depth: 0 }];
+    const pending = visibleScene.map((entity) => ({ entity, depth: 0 })).reverse();
+    while (pending.length > 0) {
+      const row = pending.pop()!;
+      rows.push(row);
+      if (filter || !collapsed.has(row.entity.guid ?? row.entity.id)) {
+        for (let index = (row.entity.children?.length ?? 0) - 1; index >= 0; --index)
+          pending.push({ entity: row.entity.children![index], depth: row.depth + 1 });
+      }
+    }
+    return rows;
+  }, [visibleScene, collapsed, filter]);
+  const setEntityExpanded = (entity: SceneEntity, expanded: boolean) => {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      const key = entity.guid ?? entity.id;
+      if (expanded) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!createMenuOpen) return;
@@ -2516,45 +2539,50 @@ export function ExplorerPanel({
             </div>
           </details>
         </div>
-        <div className="hierarchy-tree">
-          <UiTreeRow
-            as="div"
-            role="treeitem"
-            tabIndex={0}
-            className="tree-row entity-row entity-world"
-            depth={0}
-            selected={selectedEntityId === worldSelectionId}
-            onClick={() => onSelectEntity(worldSelectionId)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                onSelectEntity(worldSelectionId);
-              }
-            }}
-          >
-            <span className="hierarchy-expand">
-              <ChevronRight size={13} className="ghost" />
-            </span>
-            <Globe2 className="entity-icon entity-icon-world" size={14} />
-            <span>{worldLabel}</span>
-          </UiTreeRow>
-          {visibleScene.map((entity) => (
-            <SceneTreeItem
-              key={entity.guid ?? entity.id}
-              entity={entity}
-              depth={0}
-              selectedEntityId={selectedEntityId}
-              selectedEntityIds={selectedEntityIds}
-              onSelectEntity={onSelectEntity}
-              onRenameEntity={onRenameEntity}
-              onSetEntityActive={onSetEntityActive}
-              onMoveEntity={onMoveEntity}
-              forceExpanded={Boolean(filter)}
-              readOnly={readOnly}
-            />
-          ))}
-          {filteredScene.length === 0 && <div className="hierarchy-empty">No matching entities</div>}
-        </div>
+        <WindowedHierarchy
+          key={`${filter}:${kindFilter}:${onlyVisible}`}
+          rows={hierarchyRows}
+          rowKey={({ entity }) => (entity ? (entity.guid ?? entity.id) : worldSelectionId)}
+          renderRow={({ entity, depth }) =>
+            entity ? (
+              <SceneTreeItem
+                entity={entity}
+                depth={depth}
+                selectedEntityIds={selectedEntityIds}
+                onSelectEntity={onSelectEntity}
+                onRenameEntity={onRenameEntity}
+                onSetEntityActive={onSetEntityActive}
+                onMoveEntity={onMoveEntity}
+                expanded={Boolean(filter) || !collapsed.has(entity.guid ?? entity.id)}
+                onExpandedChange={(expanded) => setEntityExpanded(entity, expanded)}
+                readOnly={readOnly}
+              />
+            ) : (
+              <UiTreeRow
+                as="div"
+                role="treeitem"
+                tabIndex={0}
+                className="tree-row entity-row entity-world"
+                depth={0}
+                selected={selectedEntityId === worldSelectionId}
+                onClick={() => onSelectEntity(worldSelectionId)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    onSelectEntity(worldSelectionId);
+                  }
+                }}
+              >
+                <span className="hierarchy-expand">
+                  <ChevronRight size={13} className="ghost" />
+                </span>
+                <Globe2 className="entity-icon entity-icon-world" size={14} />
+                <span>{worldLabel}</span>
+              </UiTreeRow>
+            )
+          }
+        />
+        {filteredScene.length === 0 && <div className="hierarchy-empty">No matching entities</div>}
         <footer className="hierarchy-footer">
           {actorCount.toLocaleString()} {readOnly ? 'runtime ' : ''}actors ({selectedCount} selected)
         </footer>
@@ -2741,38 +2769,39 @@ function TreeSection({ title, children }: { title: string; children: ReactNode }
 function SceneTreeItem({
   entity,
   depth,
-  selectedEntityId,
   selectedEntityIds,
   onSelectEntity,
   onRenameEntity,
   onSetEntityActive,
   onMoveEntity,
-  forceExpanded,
+  expanded,
+  onExpandedChange,
   readOnly = false,
 }: {
   entity: SceneEntity;
   depth: number;
-  selectedEntityId: string;
   selectedEntityIds: ReadonlySet<string>;
   onSelectEntity: (entityId: string, additive?: boolean) => void;
   onRenameEntity: (entityId: string, name: string) => void;
   onSetEntityActive: (entityId: string, active: boolean) => void;
   onMoveEntity: (entityId: string, target: SceneEntity, mode: 'before' | 'inside' | 'after') => void;
-  forceExpanded?: boolean;
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
   readOnly?: boolean;
 }) {
   const hasChildren = Boolean(entity.children?.length);
   const selectable = entity.id !== sceneRootId;
-  const [expanded, setExpanded] = useState(true);
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState(entity.name);
   useEffect(() => setNameDraft(entity.name), [entity.name]);
-  const showChildren = hasChildren && (expanded || forceExpanded);
+  const showChildren = hasChildren && expanded;
   return (
     <div>
       <UiTreeRow
         as="div"
         role="treeitem"
+        aria-level={depth + 1}
+        aria-expanded={hasChildren ? expanded : undefined}
         tabIndex={0}
         className={`tree-row entity-row entity-${entity.kind}`}
         depth={depth}
@@ -2812,6 +2841,11 @@ function SceneTreeItem({
         }
         onClick={(event) => selectable && onSelectEntity(entity.id, event.ctrlKey || event.metaKey)}
         onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) return;
+          if (hasChildren && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+            event.preventDefault();
+            onExpandedChange(event.key === 'ArrowRight');
+          }
           if (selectable && (event.key === 'Enter' || event.key === ' ')) {
             event.preventDefault();
             onSelectEntity(entity.id);
@@ -2840,7 +2874,7 @@ function SceneTreeItem({
           className="hierarchy-expand"
           onClick={(event) => {
             event.stopPropagation();
-            if (hasChildren) setExpanded((value) => !value);
+            if (hasChildren) onExpandedChange(!expanded);
           }}
         >
           {hasChildren && showChildren ? (
@@ -2873,22 +2907,6 @@ function SceneTreeItem({
           <span>{entity.name}</span>
         )}
       </UiTreeRow>
-      {showChildren &&
-        entity.children?.map((child) => (
-          <SceneTreeItem
-            key={child.guid ?? child.id}
-            entity={child}
-            depth={depth + 1}
-            selectedEntityId={selectedEntityId}
-            selectedEntityIds={selectedEntityIds}
-            onSelectEntity={onSelectEntity}
-            onRenameEntity={onRenameEntity}
-            onSetEntityActive={onSetEntityActive}
-            onMoveEntity={onMoveEntity}
-            forceExpanded={forceExpanded}
-            readOnly={readOnly}
-          />
-        ))}
     </div>
   );
 }

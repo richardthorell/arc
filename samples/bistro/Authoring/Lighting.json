@@ -1,0 +1,15 @@
+{
+  "formatVersion": 1,
+  "sun": {"illuminanceLux": 50000, "temperatureKelvin": 5300, "sourceAngleRadians": 0.0093, "rotation": [-0.27059805, 0.27059805, 0.65328148, 0.65328148]},
+  "exposure": {"mode": 1, "metering": 0, "manualEV100": 10, "compensationEV": 0, "minimumEV100": 6, "maximumEV100": 14, "brightenSpeed": 3, "darkenSpeed": 1},
+  "environment": {"version": 1, "typeId": "a7c00000000000010000000000000013", "enabled": true, "skyVisible": true, "affectLighting": true, "skySource": "physicalAtmosphere", "radianceIntensity": 1, "sunMode": "manualLight", "automaticSunLight": false, "timeMode": "fixed", "cloudsEnabled": false, "fogEnabled": false, "starsEnabled": false, "moonEnabled": false, "lightingEnabled": true, "lightingSource": "followSky", "diffuseIntensity": 1, "specularIntensity": 1, "indirectLightingEnabled": false},
+  "interiorFills": [
+    {"id": "dining-front", "position": [3, 3.2, -3], "lumens": 1800, "range": 7, "kelvin": 3200},
+    {"id": "dining-middle", "position": [3, 3.2, -9], "lumens": 2400, "range": 7, "kelvin": 3200},
+    {"id": "dining-rear", "position": [3, 3.2, -15], "lumens": 2000, "range": 7, "kelvin": 3200},
+    {"id": "bar-front", "position": [12, 3.2, -3], "lumens": 1800, "range": 7, "kelvin": 3000},
+    {"id": "bar-middle", "position": [12, 3.2, -9], "lumens": 2200, "range": 7, "kelvin": 3000},
+    {"id": "bar-rear", "position": [12, 3.2, -15], "lumens": 1800, "range": 7, "kelvin": 3000}
+  ],
+  "notes": ["Initial authored daylight and local fills; placement and intensity require the ten-view capture review.", "Fill lights approximate missing indirect bounce. No world-space GI or physical volume absorption is claimed.", "The original HDR remains separately attributed and available as source data."]
+}

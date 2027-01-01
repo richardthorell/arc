@@ -4,6 +4,8 @@
 #include <arc/render/material_pass.h>
 #include <arc/render_tools/render_tools.h>
 
+#include <nlohmann/json.hpp>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
@@ -73,6 +75,71 @@ TEST_CASE("built-in materials and instances compile conventional and VSM forward
         CHECK_FALSE(conventional->compiled.bytecode.empty());
         CHECK_FALSE(virtualized->compiled.bytecode.empty());
     }
+}
+
+TEST_CASE("editor instances reuse parent programs and verify GUID-backed texture overrides")
+{
+    const arc::render::tools::slang_shader_compiler compiler;
+    if (!compiler.available()) SKIP("Pinned Slang is required for the material runtime layout");
+    const auto root = std::filesystem::temp_directory_path() / "arc_instance_texture_reference_test";
+    std::filesystem::create_directories(root / "Materials");
+    const auto parent_path = root / "Materials/parent.arcmat";
+    auto graph = nlohmann::json::parse(red_material_source);
+    graph["graph"]["nodes"][1]["type"] = "textureSample2D";
+    graph["graph"]["nodes"][1]["values"] = {{"texture", ""}, {"semantic", "base_color"}};
+    graph["graph"]["connections"][0]["from"]["pin"] = "rgb";
+    {
+        std::ofstream(parent_path) << graph.dump();
+    }
+    // One opaque red texel, uncompressed TGA; no external source dependency.
+    const unsigned char tga[]{0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 32, 32, 0, 0, 255, 255};
+    {
+        std::ofstream output(root / "albedo.tga", std::ios::binary);
+        output.write(reinterpret_cast<const char*>(tga), sizeof(tga));
+    }
+    const std::string texture_guid = "11111111-1111-4111-8111-111111111111";
+    {
+        std::ofstream(root / "albedo.tga.arcmeta") << nlohmann::json{
+            {"format", "arc.asset-meta"},
+            {"formatVersion", 1},
+            {"guid", texture_guid},
+            {"type", "a7ca55e7-0000-0001-0000-000000000005"},
+            {"importer", "a7ca55e7-0000-0002-0000-000000000005"},
+            {"settingsVersion", 1},
+            {"settings", nlohmann::json::object()},
+            {"subassets", nlohmann::json::array()}}.dump();
+    }
+    auto instance = nlohmann::json{
+        {"version", 1},
+        {"name", "Different instance name"},
+        {"parent", {{"guid", "22222222-2222-4222-8222-222222222222"}, {"pathHint", "Materials/parent.arcmat"}}},
+        {"parameterOverrides",
+         nlohmann::json::array(
+             {{{"parameterId", std::to_string(arc::render::make_shader_parameter_id("base").representation())},
+               {"value", {{"guid", texture_guid}, {"pathHint", "albedo.tga"}}}}})},
+        {"functionOverrides", nlohmann::json::array()}};
+    const auto path = root / "Materials/instance.arcmatinst";
+    {
+        std::ofstream(path) << instance.dump();
+    }
+    arc::render::renderer renderer;
+    arc::editor::editor_material_library library;
+    arc::editor::material_asset parent, loaded;
+    REQUIRE(arc::editor::load_material_for_editor(library, renderer, root, parent_path, &parent).valid());
+    REQUIRE(arc::editor::load_material_for_editor(library, renderer, root, path, &loaded).valid());
+    CHECK(loaded.material.shader_package == parent.material.shader_package);
+    REQUIRE(loaded.material.runtime_textures.size() == 1);
+    CHECK(loaded.material.runtime_textures.front().valid());
+    REQUIRE(library.textures.size() == 1);
+    CHECK(loaded.material.runtime_textures.front() == library.textures.front().second);
+    instance["parameterOverrides"][0]["value"]["guid"] = "33333333-3333-4333-8333-333333333333";
+    const auto wrong = root / "Materials/wrong.arcmatinst";
+    {
+        std::ofstream(wrong) << instance.dump();
+    }
+    CHECK_FALSE(arc::editor::load_material_for_editor(library, renderer, root, wrong).valid());
+    CHECK(library.textures.size() == 1);
+    std::filesystem::remove_all(root);
 }
 
 TEST_CASE("material preview realizes authored base color through native Material IR")
@@ -294,4 +361,20 @@ TEST_CASE("material preview keeps ABI defaults for dynamic graph outputs")
     REQUIRE(result.succeeded);
     CHECK(near(result.material.roughness, 0.6f));
     CHECK_FALSE(result.diagnostics.empty());
+}
+
+TEST_CASE("material static preview reconstructs the absent two-channel normal Z")
+{
+    const std::string source = R"({"version":4,"name":"XY Normal","domain":"surface",
+      "blendMode":"opaque","shadingModel":"standard","graph":{"version":1,"nodes":[
+        {"id":"encoded","type":"vector3","values":{"value":[0.5,0.5,0.0]}},
+        {"id":"normal","type":"normalMap","values":{"encoding":"xy"}},
+        {"id":"out","type":"output","values":{}}],"connections":[
+        {"from":{"nodeId":"encoded","pin":"value"},"to":{"nodeId":"normal","pin":"texture"}},
+        {"from":{"nodeId":"normal","pin":"normal"},"to":{"nodeId":"out","pin":"baseColor"}}]}})";
+    const auto preview = arc::editor::realize_material_preview_descriptor(source, "XY Normal");
+    REQUIRE(preview.succeeded);
+    CHECK(near(preview.material.base_color[0], 0.0f));
+    CHECK(near(preview.material.base_color[1], 0.0f));
+    CHECK(near(preview.material.base_color[2], 1.0f));
 }

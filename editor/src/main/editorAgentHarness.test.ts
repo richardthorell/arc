@@ -648,6 +648,23 @@ describe('EditorAgentHarness', () => {
     });
   });
 
+  it('keeps renderer diagnostics available when viewport capture fails', async () => {
+    const host = new MockHost();
+    const command = host.command.bind(host);
+    vi.spyOn(host, 'command').mockImplementation(async (type, payload, edit, revision) => {
+      if (type === 'viewport.capture') throw new Error('No presentable frame');
+      return command(type, payload, edit, revision);
+    });
+    const gateway = new EditorAgentHarness(host);
+    const result = await gateway.invoke('diagnostics.get', {}, 'observer');
+    expect(result).toMatchObject({
+      renderer: { renderer: { path: 'deferred' } },
+      captureError: 'No presentable frame',
+      anomalies: ['Viewport capture unavailable: No presentable frame'],
+    });
+    expect(host.queries.some((query) => query.type === 'gateway.diagnostics')).toBe(true);
+  });
+
   it('atomically applies viewport state, settles, captures, and reports effective evidence', async () => {
     const host = new MockHost();
     const gateway = new EditorAgentHarness(host);

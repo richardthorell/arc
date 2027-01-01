@@ -109,6 +109,32 @@ TEST_CASE("Material IR codegen transforms tangent-space normal maps into world s
     REQUIRE(generated.value().source.find("surface.normalWS = arc_node_normal_map_normal") != std::string::npos);
 }
 
+TEST_CASE("Two-channel normal maps reconstruct positive Z instead of reading the absent BC5 blue channel")
+{
+    const auto graph = [](std::string_view encoding)
+    {
+        return std::string{R"({"version":1,"nodes":[
+            {"id":"out","type":"output","values":{}},
+            {"id":"normal","type":"normalMap","values":{"encoding":)"} +
+               std::string(encoding) +
+               R"(}}],"connections":[{"from":{"nodeId":"normal","pin":"normal"},
+            "to":{"nodeId":"out","pin":"normal"}}]})";
+    };
+    const auto xy = arc::render::tools::compile_material_graph_json(graph("\"xy\""));
+    REQUIRE(xy);
+    const auto generated = arc::render::tools::generate_material_slang(xy.value());
+    REQUIRE(generated);
+    CHECK(generated.value().source.find("arcDecodeNormalXY((float3(0.5,0.5,1.0)).xy)") != std::string::npos);
+    CHECK(generated.value().source.find("sqrt(max(0.0, 1.0 - dot(xy, xy)))") != std::string::npos);
+    const auto rgb = arc::render::tools::compile_material_graph_json(graph("\"rgb\""));
+    REQUIRE(rgb);
+    const auto rgb_generated = arc::render::tools::generate_material_slang(rgb.value());
+    REQUIRE(rgb_generated);
+    CHECK(rgb_generated.value().source.find("float3(0.5,0.5,1.0)*2.0-1.0") != std::string::npos);
+    CHECK_FALSE(arc::render::tools::compile_material_graph_json(graph("\"invalid\"")));
+    CHECK_FALSE(arc::render::tools::compile_material_graph_json(graph("42")));
+}
+
 TEST_CASE("Material IR generated source compiles with the pinned Slang toolchain")
 {
     arc::render::tools::slang_shader_compiler compiler;

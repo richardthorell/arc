@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "name": "curtainB1",
+  "parent": {
+    "guid": "82fea549-288a-5844-ab50-cefd793c6ff6",
+    "expectedType": "a7ca55e7-0000-0001-0000-000000000003",
+    "pathHint": "Content/Materials/Families/opaque.arcmat"
+  },
+  "parameterOverrides": [
+    {
+      "parameterId": "11132020437646885496",
+      "value": {
+        "guid": "387f4c03-4a41-5f77-bd19-f1ad049f1658",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/curtainB1_BaseColor.dds"
+      }
+    },
+    {
+      "parameterId": "16113330016842241480",
+      "value": 0.0
+    },
+    {
+      "parameterId": "6991063326977151602",
+      "value": {
+        "guid": "cb7377dd-4413-5a00-a237-7ef1cc7be4f8",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/curtainB1_Normal.dds"
+      }
+    },
+    {
+      "parameterId": "1532789228530406108",
+      "value": [
+        0,
+        0.0,
+        0
+      ]
+    },
+    {
+      "parameterId": "17009078241969470297",
+      "value": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "parameterId": "8939283910062747457",
+      "value": {
+        "guid": "50c26e37-80bd-5422-b139-bb4508a41936",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/curtainB1_Specular.dds"
+      }
+    },
+    {
+      "parameterId": "3773700938174854868",
+      "value": 1
+    },
+    {
+      "parameterId": "14293098357166276437",
+      "value": 0.5527864098548889
+    },
+    {
+      "parameterId": "2182421657251318348",
+      "value": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "parameterId": "18336811149535664066",
+      "value": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameterId": "11637752024144622617",
+      "value": [
+        1,
+        1
+      ]
+    }
+  ],
+  "functionOverrides": []
+}

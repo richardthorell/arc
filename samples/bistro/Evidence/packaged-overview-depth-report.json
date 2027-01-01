@@ -1,0 +1,201 @@
+{
+  "backendPresentIncludingWaits": {
+    "averageFps": 2.992981657545167,
+    "maximumMs": 593.5042,
+    "meanMs": 334.11497777777777,
+    "medianMs": 303.0564,
+    "onePercentLowFps": 1.6849080427737497,
+    "p95Ms": 593.5042,
+    "p99Ms": 593.5042,
+    "samples": 9
+  },
+  "bookmark": "10-high-overview",
+  "capture": {
+    "builtinShaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+    "cameraForward": [
+      0.3108534812927246,
+      -0.8634819388389587,
+      -0.3972015976905823
+    ],
+    "cameraPosition": [
+      -18.0,
+      50.0,
+      20.0
+    ],
+    "channels": [
+      {
+        "channel": 0,
+        "file": "0.raw",
+        "format": 1,
+        "height": 1080,
+        "width": 1920
+      },
+      {
+        "channel": 1,
+        "file": "1.raw",
+        "format": 7,
+        "height": 1080,
+        "width": 1920
+      },
+      {
+        "channel": 2,
+        "file": "2.raw",
+        "format": 3,
+        "height": 1080,
+        "width": 1920
+      },
+      {
+        "channel": 3,
+        "file": "3.raw",
+        "format": 4,
+        "height": 1080,
+        "width": 1920
+      },
+      {
+        "channel": 4,
+        "file": "4.raw",
+        "format": 2,
+        "height": 1080,
+        "width": 1920
+      },
+      {
+        "channel": 5,
+        "file": "5.raw",
+        "format": 2,
+        "height": 1080,
+        "width": 1920
+      },
+      {
+        "channel": 6,
+        "file": "6.raw",
+        "format": 2,
+        "height": 1080,
+        "width": 1920
+      },
+      {
+        "channel": 13,
+        "file": "13.raw",
+        "format": 5,
+        "height": 1080,
+        "width": 1920
+      },
+      {
+        "channel": 12,
+        "file": "12.raw",
+        "format": 6,
+        "height": 1080,
+        "width": 1920
+      }
+    ],
+    "compiledForwardDraws": 834,
+    "compiledGbufferDraws": 2989,
+    "diagnostics": [],
+    "exposureEV100": 12.936223030090332,
+    "exposureMultiplier": 0.00010632308840285987,
+    "exposureValid": true,
+    "farPlane": 500.0,
+    "frame": 16,
+    "gpuVisibility": {
+      "candidates": 3823,
+      "enabled": true,
+      "fallback": "",
+      "frustumRejected": 245,
+      "historyValid": true,
+      "hzb": true,
+      "occlusionRejected": 0
+    },
+    "nearPlane": 0.05000000074505806
+  },
+  "completed": true,
+  "configuration": "Shipping",
+  "cpuAdvance": {
+    "averageFps": 1573.0690577316343,
+    "maximumMs": 0.8204,
+    "meanMs": 0.6357,
+    "medianMs": 0.6136,
+    "onePercentLowFps": 1218.9176011701609,
+    "p95Ms": 0.8204,
+    "p99Ms": 0.8204,
+    "samples": 9
+  },
+  "cpuExtraction": {
+    "averageFps": 107.19530627485591,
+    "maximumMs": 11.6629,
+    "meanMs": 9.328766666666667,
+    "medianMs": 9.096,
+    "onePercentLowFps": 85.74196812113625,
+    "p95Ms": 11.6629,
+    "p99Ms": 11.6629,
+    "samples": 9
+  },
+  "cpuPresentIncludingWaits": {
+    "averageFps": 2.8148038289713937,
+    "maximumMs": 627.3163,
+    "meanMs": 355.2645444444444,
+    "medianMs": 321.3236,
+    "onePercentLowFps": 1.5940921669020875,
+    "p95Ms": 627.3163,
+    "p99Ms": 627.3163,
+    "samples": 9
+  },
+  "cpuSubmission": {
+    "averageFps": 84.59743838956557,
+    "maximumMs": 24.5803,
+    "meanMs": 11.820688888888888,
+    "medianMs": 9.311,
+    "onePercentLowFps": 40.68298596843814,
+    "p95Ms": 24.5803,
+    "p99Ms": 24.5803,
+    "samples": 9
+  },
+  "driver": "NVIDIA",
+  "driverVersion": 2559967232,
+  "durationSeconds": 3.0,
+  "failure": "",
+  "firstPresentationMs": 6720.0184,
+  "format": "arc.benchmark",
+  "formatVersion": 1,
+  "frame": {
+    "averageFps": 2.6780534324625718,
+    "maximumMs": 628.032,
+    "meanMs": 373.4055444444445,
+    "medianMs": 322.2325,
+    "onePercentLowFps": 1.5922755528380719,
+    "p95Ms": 628.032,
+    "p99Ms": 628.032,
+    "samples": 9
+  },
+  "gpu": "NVIDIA GeForce RTX 5070 Ti",
+  "gpuPassSum": {
+    "averageFps": 301.48281306779256,
+    "maximumMs": 3.6042240000000008,
+    "meanMs": 3.3169386666666676,
+    "medianMs": 3.2889600000000008,
+    "onePercentLowFps": 277.4522338234249,
+    "p95Ms": 3.6042240000000008,
+    "p99Ms": 3.6042240000000008,
+    "samples": 9
+  },
+  "gpuTimestampSupport": true,
+  "hardwareThreads": 8,
+  "height": 1080,
+  "limitations": [
+    "GPU pass sums are not critical-path GPU duration; originating frame IDs are retained.",
+    "CPU present time includes renderer work and waits; separate presentation wait timing is unavailable.",
+    "Process memory is sampled every 60 presentations. Triangle counts and pipeline preparation time are not exposed by this host.",
+    "Scene draw counts are extraction submissions, excluding additional shadow/depth pass commands. Texture bytes cover managed streaming only, not total GPU allocation.",
+    "Frame intervals include loop and instrumentation overhead; capture-mode timings are diagnostic only."
+  ],
+  "mode": "capture",
+  "nativeResolution": true,
+  "peakSampledPrivateBytes": 7331414016,
+  "peakWorkingSetBytes": 3869302784,
+  "presentationWaitMs": null,
+  "projectGuid": "2a2e1d64-0256-4810-9c36-c33cf406871a",
+  "startupAndHydrationMs": 24974.2629,
+  "triangles": null,
+  "validationEnabled": true,
+  "validationErrors": 0,
+  "warmupSeconds": 5.0,
+  "width": 1920
+}

@@ -773,13 +773,20 @@ export class EditorAgentHarness {
   }
 
   private async diagnostics(): Promise<unknown> {
-    const [scene, viewport, renderer, history, capture] = await Promise.all([
+    const [scene, viewport, renderer, history] = await Promise.all([
       this.host.query('gateway.sceneEntities', { search: '', offset: 0, limit: 200 }),
       this.host.query('viewport.state'),
       this.host.query('gateway.diagnostics'),
       this.host.query('history.state'),
-      this.captureViewport({ color: true, depth: true, objectId: true, normals: true }),
     ]);
+    let capture: unknown;
+    let captureError: string | undefined;
+    try {
+      capture = await this.captureViewport({ color: true, depth: true, objectId: true, normals: true });
+    } catch (error) {
+      // Startup/device failures are precisely when diagnostics must remain readable.
+      captureError = error instanceof Error ? error.message : String(error);
+    }
     return {
       scene: this.expect(scene),
       viewport: this.expect(viewport),
@@ -787,7 +794,11 @@ export class EditorAgentHarness {
       history: this.expect(history),
       recentHostLogs: this.recentHostLogs.slice(-100),
       capture,
-      anomalies: this.collectDiagnosticAnomalies(this.expect(renderer) as Record<string, unknown>, asObject(capture)),
+      ...(captureError ? { captureError } : {}),
+      anomalies: [
+        ...this.collectDiagnosticAnomalies(this.expect(renderer) as Record<string, unknown>, asObject(capture)),
+        ...(captureError ? [`Viewport capture unavailable: ${captureError}`] : []),
+      ],
     };
   }
 

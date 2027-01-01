@@ -35,7 +35,7 @@ std::vector<std::byte> parent_package()
     append(bytes, std::uint64_t{9});
     append(bytes, std::uint64_t{10});
     append(bytes, std::uint32_t{0});
-    append(bytes, std::uint32_t{1});
+    append(bytes, std::uint32_t{2});
     append(bytes, std::uint64_t{31});
     append_string(bytes, "Roughness");
     append(bytes, arc::render::shader_parameter_type::float32);
@@ -44,6 +44,14 @@ std::vector<std::byte> parent_package()
     append(bytes, true);
     append(bytes, 0.0f);
     append(bytes, 1.0f);
+    append(bytes, std::uint64_t{32});
+    append_string(bytes, "Albedo");
+    append(bytes, arc::render::shader_parameter_type::texture_2d);
+    append(bytes, std::uint32_t{0});
+    append(bytes, std::uint32_t{0});
+    append(bytes, false);
+    append(bytes, 0.0f);
+    append(bytes, 0.0f);
     append_string(bytes, R"({"version":4,"domain":"surface","graph":{"version":1,"nodes":[],"connections":[]}})");
     return bytes;
 }
@@ -112,4 +120,71 @@ TEST_CASE("V3.4d.7 rejects unsupported instance values and parent mismatch")
     wrong.shader_package = {.high = 2, .low = 3};
     wrong.runtime_program = std::make_shared<arc::render::material_runtime_program>();
     CHECK_FALSE(arc::render::apply_cooked_material_instance_values(wrong, decoded.value()));
+}
+
+TEST_CASE("Cooked instance texture overrides select residency by GUID without mutating the parent")
+{
+    using namespace arc::render;
+    const auto decoded = decode_cooked_material_instance_values(instance_package(
+        R"([{"parameterId":"32","value":{"guid":"00000000-0000-0001-0000-000000000002","pathHint":"unavailable/albedo.dds"}},{"parameterId":"31","value":0.25}])"));
+    REQUIRE(decoded);
+    REQUIRE(decoded.value().texture_overrides.size() == 1);
+    REQUIRE(decoded.value().overrides.size() == 1);
+    cooked_material_texture_manifest parent;
+    parent.material = {.high = 9, .low = 10};
+    cooked_material_texture_binding binding;
+    binding.binding.parameter_id = shader_parameter_id{32};
+    binding.binding.type = shader_parameter_type::texture_2d;
+    binding.binding.semantic = texture_semantic::base_color;
+    binding.asset = {.high = 3, .low = 4};
+    parent.textures.push_back(binding);
+    const auto applied = apply_cooked_material_instance_textures(parent, decoded.value());
+    REQUIRE(applied);
+    CHECK(applied.value().textures.front().asset == arc::assets::asset_guid{1, 2});
+    CHECK(parent.textures.front().asset == arc::assets::asset_guid{3, 4});
+    CHECK(applied.value().textures.front().binding.semantic == texture_semantic::base_color);
+
+    material_descriptor material;
+    material.shader_package = parent.material;
+    auto program = std::make_shared<material_runtime_program>();
+    program->parameters = decoded.value().parent_material.parameters;
+    material.runtime_program = program;
+    const std::array resident{std::pair{arc::assets::asset_guid{1, 2}, texture_handle{7, 1}}};
+    const auto bound = bind_cooked_material_textures(material, applied.value(), resident);
+    REQUIRE(bound);
+    CHECK(bound.value().runtime_textures.front() == resident.front().second);
+    const auto final = apply_cooked_material_instance_values(bound.value(), decoded.value());
+    REQUIRE(final);
+    CHECK(final.value().runtime_textures.front() == resident.front().second);
+    CHECK(std::get<float>(final.value().parameters.front().value) == 0.25f);
+
+    const auto cleared =
+        decode_cooked_material_instance_values(instance_package(R"([{"parameterId":"32","value":""}])"));
+    REQUIRE(cleared);
+    const auto fallback = apply_cooked_material_instance_textures(parent, cleared.value());
+    REQUIRE(fallback);
+    CHECK_FALSE(fallback.value().textures.front().asset.valid());
+    CHECK(bind_cooked_material_textures(material, fallback.value(), {}));
+
+    auto wrong = parent;
+    wrong.material.low = 99;
+    CHECK_FALSE(apply_cooked_material_instance_textures(wrong, decoded.value()));
+    wrong = parent;
+    wrong.textures.clear();
+    CHECK_FALSE(apply_cooked_material_instance_textures(wrong, decoded.value()));
+    auto duplicate = decoded.value();
+    duplicate.texture_overrides.push_back(duplicate.texture_overrides.front());
+    CHECK_FALSE(apply_cooked_material_instance_textures(parent, duplicate));
+}
+
+TEST_CASE("Cooked instance rejects unresolved or incompatible texture references")
+{
+    for (const auto* value :
+         {R"("textures/albedo.dds")", R"({"guid":"bad"})", R"({"guid":"00000000-0000-0000-0000-000000000000"})",
+          R"({"guid":"00000000-0000-0001-0000-000000000002","expectedType":"mesh"})", R"({"pathHint":"albedo.dds"})",
+          "42", "null"})
+    {
+        const std::string overrides = std::string(R"([{"parameterId":"32","value":)") + value + "}]";
+        CHECK_FALSE(arc::render::decode_cooked_material_instance_values(instance_package(overrides)));
+    }
 }

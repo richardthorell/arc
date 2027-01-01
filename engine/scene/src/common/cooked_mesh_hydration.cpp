@@ -55,11 +55,27 @@ std::string hydrate_cooked_scene_meshes(ecs::world& scene, render::renderer& ren
         staged.push_back({.entity = destinations[index], .mesh = handle});
     }
 
+    std::unordered_map<const render::mesh_data*, geometric::box3f> mesh_bounds;
     for (const auto& item : staged)
     {
+        const auto* mesh = renderer.mesh_data_for(item.mesh);
+        auto [bounds, inserted] = mesh_bounds.try_emplace(mesh);
+        if (inserted)
+        {
+            const auto& first = mesh->vertices.front();
+            const geometric::point3f point{first.position[0], first.position[1], first.position[2]};
+            bounds->second = {point, point};
+            for (const auto& vertex : mesh->vertices)
+                bounds->second = geometric::expand(
+                    bounds->second, geometric::point3f{vertex.position[0], vertex.position[1], vertex.position[2]});
+        }
         auto& component = scene.get<mesh_renderer_component>(item.entity);
         component.mesh = render::geometry_resource_handle{item.mesh};
         component.representation = render::geometry_representation_policy::conventional;
+        // Bounds are derived, not serialized with imported scene bindings. A
+        // pivot-sized fallback incorrectly culls off-pivot walls and whole rooms.
+        // Rebuild local bounds and let extraction apply the current hierarchy.
+        scene.emplace<bounds_component>(item.entity, bounds_component{.local_bounds = bounds->second});
     }
     residency = std::move(staged);
     return {};

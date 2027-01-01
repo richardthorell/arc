@@ -316,6 +316,7 @@ void vulkan_render_backend::configure(const resolved_render_config& config)
     }
     upload_timeline_enabled_ = config.features.timeline_semaphores && upload_timeline_ != VK_NULL_HANDLE;
     last_profile_.configuration = resolved_config_;
+    publish_frame_profile();
     if (native_swapchain_initialized_ && previous_scale != config.render_scale && output_viewport_width_ > 0 &&
         output_viewport_height_ > 0)
     {
@@ -340,10 +341,17 @@ render_viewport_texture vulkan_render_backend::viewport_texture() const noexcept
 
 render_backend_frame_profile vulkan_render_backend::last_frame_profile() const
 {
-    auto result = last_profile_;
+    const auto snapshot = published_profile_.load(std::memory_order_acquire);
+    auto result = snapshot ? *snapshot : render_backend_frame_profile{};
     result.validation_enabled = validation_messenger_ != VK_NULL_HANDLE;
     result.validation_error_count = validation_error_count_.load(std::memory_order_relaxed);
     return result;
+}
+
+void vulkan_render_backend::publish_frame_profile()
+{
+    published_profile_.store(std::make_shared<const render_backend_frame_profile>(last_profile_),
+                             std::memory_order_release);
 }
 
 texture_feedback_readback vulkan_render_backend::take_texture_feedback()
@@ -387,18 +395,28 @@ render_object_pick_result vulkan_render_backend::last_object_pick() const
 void vulkan_render_backend::request_frame_capture(const render_frame_capture_request& request)
 {
     if (request.capture_id == 0) return;
-    pending_capture_request_ = request;
+    pending_capture_request_.store(std::make_shared<const render_frame_capture_request>(request),
+                                   std::memory_order_release);
 }
 
 render_frame_capture_result vulkan_render_backend::last_frame_capture() const
 {
-    return last_capture_result_;
+    const auto snapshot = published_capture_.load(std::memory_order_acquire);
+    return snapshot ? *snapshot : render_frame_capture_result{};
+}
+
+void vulkan_render_backend::publish_frame_capture(render_frame_capture_result result)
+{
+    published_capture_.store(std::make_shared<const render_frame_capture_result>(std::move(result)),
+                             std::memory_order_release);
 }
 
 surface_frame_result vulkan_render_backend::present_surface_frame(std::uint32_t width, std::uint32_t height)
 {
     std::string message;
-    if (render_native_viewport_frame(width, height, message)) return surface_frame_result::success();
+    const bool rendered = render_native_viewport_frame(width, height, message);
+    publish_frame_profile();
+    if (rendered) return surface_frame_result::success();
 
     surface_frame_error_code code = surface_frame_error_code::backend_failure;
     if (device_lost_)
@@ -624,11 +642,11 @@ bool vulkan_render_backend::render_native_viewport_frame(std::uint32_t width, st
         frame_submission_failed_ = true;
         temporal_history_valid_ = false;
         if (in_flight_capture_.active)
-            last_capture_result_ = {.capture_id = in_flight_capture_.request.capture_id,
-                                    .frame_index = in_flight_capture_.frame_index,
-                                    .available = true,
-                                    .succeeded = false,
-                                    .diagnostics = {"capture frame was not submitted; backend recreation required"}};
+            publish_frame_capture({.capture_id = in_flight_capture_.request.capture_id,
+                                   .frame_index = in_flight_capture_.frame_index,
+                                   .available = true,
+                                   .succeeded = false,
+                                   .diagnostics = {"capture frame was not submitted; backend recreation required"}});
         in_flight_capture_ = {};
         message = "failed to submit native viewport frame: " + describe_vk_result(result);
         return false;
@@ -1070,11 +1088,11 @@ surface_frame_result vulkan_render_backend::render_shared_viewport_frame(shared_
         frame_submission_failed_ = true;
         temporal_history_valid_ = false;
         if (in_flight_capture_.active)
-            last_capture_result_ = {.capture_id = in_flight_capture_.request.capture_id,
-                                    .frame_index = in_flight_capture_.frame_index,
-                                    .available = true,
-                                    .succeeded = false,
-                                    .diagnostics = {"capture frame was not submitted; backend recreation required"}};
+            publish_frame_capture({.capture_id = in_flight_capture_.request.capture_id,
+                                   .frame_index = in_flight_capture_.frame_index,
+                                   .available = true,
+                                   .succeeded = false,
+                                   .diagnostics = {"capture frame was not submitted; backend recreation required"}});
         in_flight_capture_ = {};
         return surface_frame_result::failure(
             {.code = result == VK_ERROR_DEVICE_LOST ? surface_frame_error_code::device_lost
@@ -1386,26 +1404,26 @@ void vulkan_render_backend::collect_frame_capture_result()
     }
     vmaUnmapMemory(allocator_, capture_readback_buffer_.allocation);
 
-    last_capture_result_ = {.capture_id = in_flight_capture_.request.capture_id,
-                            .frame_index = in_flight_capture_.frame_index,
-                            .available = true,
-                            .succeeded = !in_flight_capture_.images.empty(),
-                            .camera = in_flight_capture_.camera,
-                            .profile = std::move(in_flight_capture_.profile),
-                            .builtin_shader_bundle = builtin::shader_bundle_hash,
-                            .presentation_delta_seconds = in_flight_capture_.presentation_delta_seconds,
-                            .exposure_ev100 = exposure_ev100,
-                            .exposure_valid = exposure_valid != 0u,
-                            .exposure_settings_used = in_flight_capture_.exposure_settings_used,
-                            .exposure_multiplier = exposure_multiplier(
-                                exposure_ev100, in_flight_capture_.exposure_settings_used.compensation_ev),
-                            .metered_ev100 = metered_ev100,
-                            .metered_sample_weight = metered_sample_weight,
-                            .images = std::move(in_flight_capture_.images),
-                            .objects = std::move(in_flight_capture_.objects),
-                            .diagnostics = std::move(in_flight_capture_.diagnostics)};
-    if (last_capture_result_.images.empty())
-        last_capture_result_.diagnostics.emplace_back("none of the requested capture channels are supported");
+    render_frame_capture_result result{.capture_id = in_flight_capture_.request.capture_id,
+                                       .frame_index = in_flight_capture_.frame_index,
+                                       .available = true,
+                                       .succeeded = !in_flight_capture_.images.empty(),
+                                       .camera = in_flight_capture_.camera,
+                                       .profile = std::move(in_flight_capture_.profile),
+                                       .builtin_shader_bundle = builtin::shader_bundle_hash,
+                                       .presentation_delta_seconds = in_flight_capture_.presentation_delta_seconds,
+                                       .exposure_ev100 = exposure_ev100,
+                                       .exposure_valid = exposure_valid != 0u,
+                                       .exposure_settings_used = in_flight_capture_.exposure_settings_used,
+                                       .exposure_multiplier = exposure_multiplier(
+                                           exposure_ev100, in_flight_capture_.exposure_settings_used.compensation_ev),
+                                       .metered_ev100 = metered_ev100,
+                                       .metered_sample_weight = metered_sample_weight,
+                                       .images = std::move(in_flight_capture_.images),
+                                       .objects = std::move(in_flight_capture_.objects),
+                                       .diagnostics = std::move(in_flight_capture_.diagnostics)};
+    if (result.images.empty()) result.diagnostics.emplace_back("none of the requested capture channels are supported");
+    publish_frame_capture(std::move(result));
     in_flight_capture_ = {};
 }
 
@@ -1633,14 +1651,17 @@ vulkan_render_backend::capture_format_for(VkFormat format)
 
 void vulkan_render_backend::record_frame_capture(VkCommandBuffer command_buffer)
 {
-    if (!pending_capture_request_ || in_flight_capture_.active) return;
+    if (in_flight_capture_.active) return;
+    const auto request = pending_capture_request_.exchange(nullptr, std::memory_order_acq_rel);
+    if (!request) return;
 
     frame_capture_readback readback{};
-    readback.request = std::move(*pending_capture_request_);
-    pending_capture_request_.reset();
+    readback.request = *request;
     readback.frame_index = last_profile_.frame_index;
     readback.frame_slot = active_frame_index_;
-    readback.profile = last_frame_profile();
+    readback.profile = last_profile_;
+    readback.profile.validation_enabled = validation_messenger_ != VK_NULL_HANDLE;
+    readback.profile.validation_error_count = validation_error_count_.load(std::memory_order_relaxed);
     readback.presentation_delta_seconds = presentation_delta_seconds_;
     readback.exposure_settings_used = frame_camera_.exposure;
     if (!capabilities_.full_range_hdr)
@@ -1745,12 +1766,12 @@ void vulkan_render_backend::record_frame_capture(VkCommandBuffer command_buffer)
         if (readback.diagnostics.empty())
             readback.diagnostics.emplace_back(
                 "capture readback allocation failed or no requested channel is supported");
-        last_capture_result_ = {.capture_id = readback.request.capture_id,
-                                .frame_index = readback.frame_index,
-                                .available = true,
-                                .succeeded = false,
-                                .camera = readback.camera,
-                                .diagnostics = std::move(readback.diagnostics)};
+        publish_frame_capture({.capture_id = readback.request.capture_id,
+                               .frame_index = readback.frame_index,
+                               .available = true,
+                               .succeeded = false,
+                               .camera = readback.camera,
+                               .diagnostics = std::move(readback.diagnostics)});
         return;
     }
 
@@ -1903,6 +1924,7 @@ void vulkan_render_backend::destroy_meshes() noexcept
         for (auto& parameters : material.parameter_buffers)
             destroy_buffer(parameters);
         destroy_material_runtime(material.runtime);
+        destroy_material_runtime(material.shadow_runtime);
     }
     materials_.clear();
     environments_.clear();
@@ -2473,7 +2495,9 @@ surface_frame_result vulkan_render_backend::present_viewport_output(std::string_
         ++output.dropped_frames;
         return surface_frame_result::success();
     }
-    return render_shared_viewport_frame(output, *available);
+    const auto result = render_shared_viewport_frame(output, *available);
+    publish_frame_profile();
+    return result;
 #else
     (void)viewport_id;
     return surface_frame_result::failure(

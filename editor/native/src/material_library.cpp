@@ -150,8 +150,8 @@ bool load_instance_function_sources(const std::filesystem::path& parent_path, co
 
 std::optional<render::material_parameter_value>
 instance_parameter_value(editor_material_library& library, render::renderer& renderer,
-                         const std::filesystem::path& asset_root, const render::shader_parameter_descriptor& parameter,
-                         std::string_view value_json,
+                         const std::filesystem::path& asset_root, const std::filesystem::path& instance_path,
+                         const render::shader_parameter_descriptor& parameter, std::string_view value_json,
                          render::texture_semantic semantic = render::texture_semantic::generic_color)
 {
     const auto value = nlohmann::json::parse(value_json, nullptr, false);
@@ -196,10 +196,29 @@ instance_parameter_value(editor_material_library& library, render::renderer& ren
                 return math::vector4f{(*values)[0], (*values)[1], (*values)[2], (*values)[3]};
             break;
         case render::shader_parameter_type::texture_2d:
+            if (value.is_object() && value.contains("guid") && value["guid"].is_string() &&
+                value.contains("pathHint") && value["pathHint"].is_string())
+            {
+                const auto guid = assets::parse_asset_guid(value["guid"].get<std::string>());
+                if (!guid || !guid->valid()) return std::nullopt;
+                if (value.contains("expectedType") &&
+                    value["expectedType"] != assets::to_string(assets::asset_types::texture_2d))
+                    return std::nullopt;
+                const auto path =
+                    resolve_instance_reference_path(instance_path, asset_root, value["pathHint"].get<std::string>());
+                const auto metadata = assets::load_asset_metadata(assets::metadata_path_for(path));
+                // A stale hint must never silently bind another asset with a similar name.
+                if (!metadata || metadata.value().guid != *guid ||
+                    metadata.value().type != assets::asset_types::texture_2d)
+                    return std::nullopt;
+                const auto texture = ensure_texture(library, renderer, path, semantic);
+                if (!texture.valid()) return std::nullopt;
+                return render::resource_handle{texture};
+            }
             if (value.is_string())
             {
                 if (value.get_ref<const std::string&>().empty()) return render::resource_handle{};
-                const auto path = resolve_instance_reference_path({}, asset_root, value.get<std::string>());
+                const auto path = resolve_instance_reference_path(instance_path, asset_root, value.get<std::string>());
                 return render::resource_handle{ensure_texture(library, renderer, path, semantic)};
             }
             break;
@@ -572,7 +591,7 @@ render::material_handle load_material_for_editor(editor_material_library& librar
                 {.slot_id = override_value.slot_id, .function_path = override_value.function.path_hint});
 
         material_preview_descriptor_result realized;
-        if (parent_authored.value().graph_json.empty())
+        if (slot_overrides.empty() || parent_authored.value().graph_json.empty())
         {
             if (!slot_overrides.empty())
             {
@@ -628,10 +647,15 @@ render::material_handle load_material_for_editor(editor_material_library& librar
             const auto& textures = realized.material.runtime_program->texture_bindings;
             const auto texture =
                 std::ranges::find(textures, parameter->id, &render::material_runtime_texture_binding::parameter_id);
-            auto value = instance_parameter_value(library, renderer, asset_root, *parameter, override_value.value_json,
-                                                  texture == textures.end() ? render::texture_semantic::generic_color
-                                                                            : texture->semantic);
-            if (!value) continue;
+            auto value = instance_parameter_value(
+                library, renderer, asset_root, path, *parameter, override_value.value_json,
+                texture == textures.end() ? render::texture_semantic::generic_color : texture->semantic);
+            if (!value)
+            {
+                arc::diagnostics::error("editor.materials", "Material Instance parameter could not be resolved: " +
+                                                                path.string() + " (" + parameter->name + ")");
+                return {};
+            }
             instance.overrides.push_back(
                 {.id = override_value.parameter_id, .name = parameter->name, .value = std::move(*value)});
         }
@@ -645,8 +669,8 @@ render::material_handle load_material_for_editor(editor_material_library& librar
                 const auto parameter =
                     std::ranges::find(layout, parameter_id, &render::shader_parameter_descriptor::id);
                 if (parameter == layout.end()) continue;
-                auto value =
-                    instance_parameter_value(library, renderer, asset_root, *parameter, input_override.value_json);
+                auto value = instance_parameter_value(library, renderer, asset_root, path, *parameter,
+                                                      input_override.value_json);
                 if (!value) continue;
                 instance.overrides.push_back({.id = parameter_id, .name = parameter->name, .value = std::move(*value)});
             }

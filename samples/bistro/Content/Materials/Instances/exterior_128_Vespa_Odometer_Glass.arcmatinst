@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "name": "Vespa_Odometer_Glass",
+  "parent": {
+    "guid": "347a7ab6-1a4d-5333-8403-b7ea207ea90f",
+    "expectedType": "a7ca55e7-0000-0001-0000-000000000003",
+    "pathHint": "Content/Materials/Families/windows.arcmat"
+  },
+  "parameterOverrides": [
+    {
+      "parameterId": "11132020437646885496",
+      "value": {
+        "guid": "127c8070-5188-5956-8992-2a5211ce1ea4",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/Vespa_Odometer_Glass_BaseColor.dds"
+      }
+    },
+    {
+      "parameterId": "3144333983200238617",
+      "value": 1.5
+    },
+    {
+      "parameterId": "16113330016842241480",
+      "value": 0
+    },
+    {
+      "parameterId": "6991063326977151602",
+      "value": {
+        "guid": "8934834d-1690-5d77-a886-f3b4e93e3a88",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/Vespa_Odometer_Glass_Normal.dds"
+      }
+    },
+    {
+      "parameterId": "1532789228530406108",
+      "value": [
+        0,
+        0.0,
+        0
+      ]
+    },
+    {
+      "parameterId": "17009078241969470297",
+      "value": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "parameterId": "4882808366398590118",
+      "value": 0.2
+    },
+    {
+      "parameterId": "8939283910062747457",
+      "value": {
+        "guid": "aa7f8146-26e8-570c-87f6-bbe59c366499",
+        "expectedType": "a7ca55e7-0000-0001-0000-000000000005",
+        "pathHint": "Content/Source/Bistro/Textures/Vespa_Odometer_Glass_Specular.dds"
+      }
+    },
+    {
+      "parameterId": "3773700938174854868",
+      "value": 0
+    },
+    {
+      "parameterId": "14293098357166276437",
+      "value": 0.08
+    },
+    {
+      "parameterId": "2182421657251318348",
+      "value": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "parameterId": "18336811149535664066",
+      "value": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameterId": "11637752024144622617",
+      "value": [
+        1,
+        1
+      ]
+    }
+  ],
+  "functionOverrides": []
+}

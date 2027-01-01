@@ -1,0 +1,31 @@
+{
+  "formatVersion": 1,
+  "source": "ORCA Bistro v5.2",
+  "packedMap": {"baseSuffix": "_BaseColor", "packedSuffix": "_Specular", "channels": {"r": "occlusion", "g": "roughness", "b": "metallic"}},
+  "normalConvention": "directx",
+  "normalEncoding": "xy (BC5 / ATI2); reconstruct positive tangent Z",
+  "normalGreenSign": 1,
+  "normalNotes": "FBX import changes V to 1-V and builds the corresponding tangent handedness. Positive normal Y follows increasing imported V; keep the source DirectX green channel. Do not invert the compressed texture again.",
+  "uvScale": [1, 1],
+  "uvOffset": [0, 0],
+  "emissiveStrength": 1000,
+  "foliageSuffix": ".DoubleSided",
+  "maskedMaterials": ["MASTER_Glass_Dirty_MASKED"],
+  "windows": ["MenuSign_02_Glass", "MASTER_Glass_Dirty", "MASTER_Frosted_Glass", "MASTER_Glass_Exterior", "Vespa_Odometer_Glass", "Paris_Cashregister_Glass", "Paris_Paintings_Glass", "MASTER_Interior_01_Frozen_Glass"],
+  "bottles": ["TransparentGlass", "TransparentGlassWine", "Paris_LiquorBottle_01_Glass_Wine"],
+  "liquids": ["Water", "Ice", "White_Wine", "Red_Wine", "Beer"],
+  "overrides": {
+    "TransparentGlass": {"ior": 1.55, "roughness": 0.02, "opacity": 0.12},
+    "TransparentGlassWine": {"ior": 1.55, "roughness": 0.02, "opacity": 0.2, "tint": [0.35, 0.22, 0.08, 1]},
+    "Water": {"ior": 1.33, "roughness": 0.02, "opacity": 0.1},
+    "Ice": {"ior": 1.31, "roughness": 0.1, "opacity": 0.3},
+    "White_Wine": {"ior": 1.33, "roughness": 0.02, "opacity": 0.25, "tint": [0.95, 0.83, 0.48, 1]},
+    "Red_Wine": {"ior": 1.33, "roughness": 0.02, "opacity": 0.55, "tint": [0.35, 0.025, 0.02, 1]},
+    "Beer": {"ior": 1.33, "roughness": 0.02, "opacity": 0.35, "tint": [0.85, 0.4, 0.08, 1]}
+  },
+  "limitations": [
+    "Glass and liquid use ARC's current transparent forward path. Tint is an authored approximation, not wavelength-dependent absorption or nested-volume refraction.",
+    "The supplied Falcor absorption coefficients and nested priorities remain preserved in ThirdParty/ORCA/BistroInterior_Wine.pyscene.",
+    "Visual normal orientation, material fidelity and transparency ordering require reviewed captures."
+  ]
+}

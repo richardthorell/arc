@@ -1,0 +1,321 @@
+{
+  "status": "aligned diagnostic matrix completed; not traversal, performance or 30-minute stability acceptance",
+  "commit": "8dbf96f8",
+  "shaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+  "worldEpoch": 2,
+  "sceneRevision": 2,
+  "settleFrames": 12,
+  "views": [
+    {
+      "bookmark": {
+        "id": "01-exterior-establishing",
+        "name": "Exterior establishing",
+        "position": [
+          -15,
+          5,
+          6
+        ],
+        "target": [
+          3,
+          3,
+          -5
+        ]
+      },
+      "channels": [
+        "color",
+        "sceneColor",
+        "depth",
+        "objectId",
+        "normals",
+        "baseColor",
+        "materialProperties",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "frameIndex": 13,
+      "validationErrors": 0,
+      "anomalies": []
+    },
+    {
+      "bookmark": {
+        "id": "02-street-architecture",
+        "name": "Street-level architecture",
+        "position": [
+          -15,
+          1.8,
+          6
+        ],
+        "target": [
+          6,
+          5,
+          -3
+        ]
+      },
+      "channels": [
+        "color",
+        "sceneColor",
+        "depth",
+        "objectId",
+        "normals",
+        "baseColor",
+        "materialProperties",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "frameIndex": 32,
+      "validationErrors": 0,
+      "anomalies": []
+    },
+    {
+      "bookmark": {
+        "id": "03-outdoor-seating",
+        "name": "Outdoor seating",
+        "position": [
+          -4,
+          1.8,
+          5
+        ],
+        "target": [
+          4,
+          1.2,
+          0
+        ]
+      },
+      "channels": [
+        "color",
+        "sceneColor",
+        "depth",
+        "objectId",
+        "normals",
+        "baseColor",
+        "materialProperties",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "frameIndex": 48,
+      "validationErrors": 0,
+      "anomalies": []
+    },
+    {
+      "bookmark": {
+        "id": "04-foliage-details",
+        "name": "Foliage and detail props",
+        "position": [
+          -9,
+          1.8,
+          2
+        ],
+        "target": [
+          -4,
+          1.3,
+          -1
+        ]
+      },
+      "channels": [
+        "color",
+        "sceneColor",
+        "depth",
+        "objectId",
+        "normals",
+        "baseColor",
+        "materialProperties",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "frameIndex": 63,
+      "validationErrors": 0,
+      "anomalies": []
+    },
+    {
+      "bookmark": {
+        "id": "05-entrance",
+        "name": "Entrance",
+        "position": [
+          -6,
+          2.1,
+          0
+        ],
+        "target": [
+          1,
+          2.1,
+          -2
+        ]
+      },
+      "channels": [
+        "color",
+        "sceneColor",
+        "depth",
+        "objectId",
+        "normals",
+        "baseColor",
+        "materialProperties",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "frameIndex": 182,
+      "validationErrors": 0,
+      "anomalies": []
+    },
+    {
+      "bookmark": {
+        "id": "06-interior-dining",
+        "name": "Interior dining",
+        "position": [
+          2,
+          1.8,
+          -3
+        ],
+        "target": [
+          5,
+          1.5,
+          -12
+        ]
+      },
+      "channels": [
+        "color",
+        "sceneColor",
+        "depth",
+        "objectId",
+        "normals",
+        "baseColor",
+        "materialProperties",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "frameIndex": 93,
+      "validationErrors": 0,
+      "anomalies": []
+    },
+    {
+      "bookmark": {
+        "id": "07-bar-wine",
+        "name": "Bar and wine bottles",
+        "position": [
+          8,
+          2.2,
+          -5
+        ],
+        "target": [
+          13,
+          2.8,
+          -2
+        ]
+      },
+      "channels": [
+        "color",
+        "sceneColor",
+        "depth",
+        "objectId",
+        "normals",
+        "baseColor",
+        "materialProperties",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "frameIndex": 109,
+      "validationErrors": 0,
+      "anomalies": []
+    },
+    {
+      "bookmark": {
+        "id": "08-interior-outward",
+        "name": "Interior looking outside",
+        "position": [
+          1,
+          1.8,
+          -5
+        ],
+        "target": [
+          -0.8,
+          1.7,
+          5
+        ]
+      },
+      "channels": [
+        "color",
+        "sceneColor",
+        "depth",
+        "objectId",
+        "normals",
+        "baseColor",
+        "materialProperties",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "frameIndex": 124,
+      "validationErrors": 0,
+      "anomalies": []
+    },
+    {
+      "bookmark": {
+        "id": "09-exterior-windows",
+        "name": "Exterior looking through windows",
+        "position": [
+          5,
+          1.8,
+          3
+        ],
+        "target": [
+          5,
+          1.6,
+          -6
+        ]
+      },
+      "channels": [
+        "color",
+        "sceneColor",
+        "depth",
+        "objectId",
+        "normals",
+        "baseColor",
+        "materialProperties",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "frameIndex": 139,
+      "validationErrors": 0,
+      "anomalies": []
+    },
+    {
+      "bookmark": {
+        "id": "10-high-overview",
+        "name": "High-angle overview",
+        "position": [
+          -18,
+          50,
+          20
+        ],
+        "target": [
+          0,
+          0,
+          -3
+        ]
+      },
+      "channels": [
+        "color",
+        "sceneColor",
+        "depth",
+        "objectId",
+        "normals",
+        "baseColor",
+        "materialProperties",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "frameIndex": 154,
+      "validationErrors": 0,
+      "anomalies": []
+    }
+  ],
+  "memoryRetest": {
+    "processPageFileUsageKiB": [
+      9871048,
+      10750776,
+      10189280,
+      10109148,
+      9832392,
+      9846092
+    ],
+    "note": "OS process commit samples during startup/captures; no concurrent builds. No recurrence of the earlier allocation failure. Not a long-duration leak test."
+  }
+}

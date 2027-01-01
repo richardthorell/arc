@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "name": "Ice",
+  "parent": {
+    "guid": "b12730c0-b344-5752-9bc8-1c47bab5f820",
+    "expectedType": "a7ca55e7-0000-0001-0000-000000000003",
+    "pathHint": "Content/Materials/Families/liquids.arcmat"
+  },
+  "parameterOverrides": [
+    {
+      "parameterId": "3144333983200238617",
+      "value": 1.31
+    },
+    {
+      "parameterId": "16113330016842241480",
+      "value": 0
+    },
+    {
+      "parameterId": "1532789228530406108",
+      "value": [
+        0,
+        0.0,
+        0
+      ]
+    },
+    {
+      "parameterId": "17009078241969470297",
+      "value": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "parameterId": "4882808366398590118",
+      "value": 0.3
+    },
+    {
+      "parameterId": "3773700938174854868",
+      "value": 0
+    },
+    {
+      "parameterId": "14293098357166276437",
+      "value": 0.1
+    },
+    {
+      "parameterId": "2182421657251318348",
+      "value": [
+        0.7852760553359985,
+        0.7852760553359985,
+        0.7852760553359985,
+        1.0
+      ]
+    },
+    {
+      "parameterId": "18336811149535664066",
+      "value": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameterId": "11637752024144622617",
+      "value": [
+        1,
+        1
+      ]
+    }
+  ],
+  "functionOverrides": []
+}

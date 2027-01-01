@@ -907,18 +907,23 @@ mesh_handle renderer::create_mesh(mesh_data mesh)
         std::as_bytes(std::span{shared_mesh->indices}), sizeof(std::uint32_t), resource_frame_index_);
     if (!table_update.updates.empty())
         writer.gpu_resource_table_update(std::make_shared<gpu_table_update_batch>(std::move(table_update)));
-    if (shared_mesh->usage == mesh_usage::static_gpu && !shared_mesh->vertices.empty() && !shared_mesh->indices.empty())
-    {
-        auto built = build_lighting_geometry(*shared_mesh);
-        const auto lighting_handle = lighting_geometry_handles_.allocate();
-        auto lighting = std::make_shared<lighting_geometry_descriptor>(std::move(built.geometry));
-        mesh_lighting_geometry_[renderer_resource_key(handle)] = lighting_handle;
-        lighting_geometry_data_[renderer_resource_key(lighting_handle)] = lighting;
-        buffer.push({.payload = lighting_geometry_upload_event{
-                         .handle = lighting_handle, .geometry = std::move(lighting), .label = shared_mesh->name}});
-    }
     frame_queue_.submit(std::move(buffer));
     return handle;
+}
+
+lighting_geometry_handle renderer::ensure_lighting_geometry(mesh_handle handle, render_event_buffer& uploads)
+{
+    if (const auto existing = lighting_geometry_for(handle); existing.valid()) return existing;
+    const auto* mesh = mesh_data_for(handle);
+    if (!mesh || mesh->usage != mesh_usage::static_gpu || mesh->vertices.empty() || mesh->indices.empty()) return {};
+    auto built = build_lighting_geometry(*mesh);
+    const auto lighting_handle = lighting_geometry_handles_.allocate();
+    auto lighting = std::make_shared<lighting_geometry_descriptor>(std::move(built.geometry));
+    mesh_lighting_geometry_[renderer_resource_key(handle)] = lighting_handle;
+    lighting_geometry_data_[renderer_resource_key(lighting_handle)] = lighting;
+    uploads.push({.payload = lighting_geometry_upload_event{
+                      .handle = lighting_handle, .geometry = std::move(lighting), .label = mesh->name}});
+    return lighting_handle;
 }
 
 bool renderer::update_mesh_vertices(mesh_handle handle, std::vector<mesh_vertex> vertices)
@@ -1742,6 +1747,7 @@ render_submit_result renderer::render_frame(std::uint64_t frame_index, const ren
     bool graph_view_initialized{};
     std::vector<std::shared_ptr<const gpu_scene_update_batch>> gpu_scene_updates;
     std::vector<std::shared_ptr<const lighting_scene_update_batch>> lighting_scene_updates;
+    render_event_buffer lighting_uploads;
     for (auto& event : packet.events)
     {
         auto* world = std::get_if<render_world_event>(&event.payload);
@@ -1842,7 +1848,9 @@ render_submit_result renderer::render_frame(std::uint64_t frame_index, const ren
             {
                 if (!item.visible || item.transparent || item.skin_matrices.valid() || !item.affects_indirect_lighting)
                     continue;
-                const auto geometry = lighting_geometry_for(item.mesh);
+                // The backend can be attached after asset loading. Build these
+                // representations only when an executable lighting path uses them.
+                const auto geometry = ensure_lighting_geometry(item.mesh, lighting_uploads);
                 const auto* lighting_geometry = lighting_geometry_data_for(geometry);
                 if (!geometry.valid() || !lighting_geometry) continue;
                 if (counted_geometry.insert(renderer_resource_key(geometry)).second)
@@ -1893,6 +1901,7 @@ render_submit_result renderer::render_frame(std::uint64_t frame_index, const ren
         for (auto& update : gpu_scene_updates)
             packet.events.push_back({.payload = gpu_scene_update_event{.batch = std::move(update)}});
     }
+    packet.events.insert(packet.events.end(), lighting_uploads.events().begin(), lighting_uploads.events().end());
     if (!lighting_scene_updates.empty())
     {
         packet.events.reserve(packet.events.size() + lighting_scene_updates.size());

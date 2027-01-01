@@ -661,6 +661,32 @@
   padding-bottom: 28px;
 }
 
+.explorer-view {
+  height: 100%;
+  min-height: 0;
+}
+
+.explorer-view .workbench-panel > div:last-child {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.explorer-view .workbench-panel > div:last-child > :not(.hierarchy-tree) {
+  flex-shrink: 0;
+}
+
+.hierarchy-tree-windowed {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0;
+}
+
+.hierarchy-tree-windowed .ui-tree-row {
+  height: 27px;
+}
+
 .hierarchy-actions {
   display: flex;
   justify-content: flex-end;

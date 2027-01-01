@@ -232,10 +232,22 @@ private:
                     if (texture)
                     {
                         const std::array<float, 3> flat{0.0f, 0.0f, 1.0f};
+                        std::array<float, 3> decoded{};
+                        for (std::size_t index = 0; index < decoded.size(); ++index)
+                            decoded[index] = texture->values[index] * 2.0f - 1.0f;
+                        if (node.reconstruct_normal_z)
+                        {
+                            decoded[2] =
+                                std::sqrt(std::max(0.0f, 1.0f - decoded[0] * decoded[0] - decoded[1] * decoded[1]));
+                            const float length =
+                                std::sqrt(decoded[0] * decoded[0] + decoded[1] * decoded[1] + decoded[2] * decoded[2]);
+                            for (auto& component : decoded)
+                                component /= length;
+                        }
                         std::array<float, 3> normal{};
                         for (std::size_t index = 0; index < normal.size(); ++index)
                         {
-                            const float sampled = texture->values[index] * 2.0f - 1.0f;
+                            const float sampled = decoded[index];
                             normal[index] = flat[index] * (1.0f - node.strength) + sampled * node.strength;
                         }
                         const float length = std::sqrt(

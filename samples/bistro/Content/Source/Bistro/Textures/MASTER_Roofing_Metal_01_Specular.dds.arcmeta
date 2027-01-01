@@ -3,8 +3,15 @@
   "formatVersion": 1,
   "guid": "45d1e1e1-bebb-5fdd-af36-b0fe30ed1ffd",
   "importer": "a7ca55e7-0000-0002-0000-000000000005",
-  "settings": {},
-  "settingsVersion": 1,
+  "settings": {
+    "preset": "data",
+    "semantic": "metallic_roughness",
+    "colorSpace": "linear",
+    "mipPolicy": "preserve_source",
+    "compression": "automatic",
+    "anisotropy": 8
+  },
+  "settingsVersion": 8,
   "subassets": [],
   "type": "a7ca55e7-0000-0001-0000-000000000005"
 }

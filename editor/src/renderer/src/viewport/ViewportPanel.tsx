@@ -298,6 +298,8 @@ export function ViewportPanel({
   const consumedMovementKeysRef = useRef(new Set<string>());
   const movementLastTickRef = useRef<number | null>(null);
   const lastAttachAttemptRef = useRef(0);
+  const attachInFlightRef = useRef(false);
+  const attachmentGenerationRef = useRef(0);
   const viewportAttachedRef = useRef(false);
   const lastViewportBoundsRef = useRef('');
   const pendingViewportBoundsRef = useRef<ViewportBounds | null>(null);
@@ -403,18 +405,22 @@ export function ViewportPanel({
   }, [sendGridColor]);
 
   const attachViewport = useCallback(async () => {
-    if (!viewportAvailable || (streamedAvailable && sharedFailureRef.current)) {
+    if (!viewportAvailable || attachInFlightRef.current || (streamedAvailable && sharedFailureRef.current)) {
       return;
     }
     const bounds = viewportBounds();
     if (!bounds || bounds.width < 2 || bounds.height < 2) {
       return;
     }
+    attachInFlightRef.current = true;
+    const generation = attachmentGenerationRef.current;
     try {
       lastAttachAttemptRef.current = Date.now();
       const response = (await (streamedAvailable
         ? window.arc.viewport.create(bounds)
         : window.arc.viewport.attach(bounds))) as ViewportCommandResponse | undefined;
+      // Cleanup may have detached this surface while its creation was pending.
+      if (generation !== attachmentGenerationRef.current) return;
       if (response?.succeeded === false) {
         if (streamedAvailable) {
           recordSharedFailure(response.error || 'Unknown shared-texture error');
@@ -434,12 +440,15 @@ export function ViewportPanel({
       }
       setViewportError('');
     } catch (error) {
+      if (generation !== attachmentGenerationRef.current) return;
       const reason = error instanceof Error ? error.message : String(error);
       if (streamedAvailable) {
         recordSharedFailure(reason);
         return;
       }
       setViewportError(reason);
+    } finally {
+      attachInFlightRef.current = false;
     }
   }, [recordSharedFailure, sendGridColor, streamedAvailable, viewportAvailable, viewportBounds, viewportId]);
 
@@ -505,6 +514,7 @@ export function ViewportPanel({
   useEffect(() => {
     void attachViewport();
     return () => {
+      attachmentGenerationRef.current += 1;
       viewportAttachedRef.current = false;
       pendingViewportBoundsRef.current = null;
       lastViewportBoundsRef.current = '';
@@ -562,7 +572,9 @@ export function ViewportPanel({
             setLocalGridVisible(response.payload.renderOptions.grid);
           if (!streamedAvailable || !sharedFailureRef.current) setViewportError('');
           if (
-            (!response.payload.submitted || response.payload.frameIndex === 0) &&
+            // Frame zero is a valid first frame. Slow pipeline preparation must
+            // not recreate an accepted surface while its producer is working.
+            (!viewportAttachedRef.current || (!streamedAvailable && !response.payload.submitted)) &&
             (!streamedAvailable || !sharedFailureRef.current) &&
             Date.now() - lastAttachAttemptRef.current >= 1000
           )

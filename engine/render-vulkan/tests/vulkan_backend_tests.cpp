@@ -118,7 +118,7 @@ TEST_CASE("Vulkan sky settings clamp invalid values and build camera constants")
     REQUIRE(constants.cumulus[1] == 0.0f);
     REQUIRE(constants.cirrus[0] == 0.0f);
     environment.source = sky_source_mode::physical_atmosphere;
-    REQUIRE(build_sky_push_constants(environment, camera, 1920, 1080, false).atmosphere[3] == 6.0f);
+    REQUIRE(build_sky_push_constants(environment, camera, 1920, 1080, false).atmosphere[3] == 36000.0f);
 }
 
 TEST_CASE("Vulkan loader availability can be queried")

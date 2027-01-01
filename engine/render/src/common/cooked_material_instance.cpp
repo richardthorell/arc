@@ -195,6 +195,29 @@ decode_cooked_material_instance_values(std::span<const std::byte> bytes)
         const auto found = std::find_if(parameters.begin(), parameters.end(),
                                         [&](const auto& parameter) { return parameter.id == *id; });
         if (found == parameters.end()) return result::failure("Material Instance parameter absent from its parent");
+        if (found->type == shader_parameter_type::texture_2d)
+        {
+            const auto& value = item["value"];
+            assets::asset_guid asset;
+            if (value.is_string() && value.get_ref<const std::string&>().empty())
+            {
+                // An authored clear selects the renderer's semantic fallback.
+            }
+            else if (value.is_object() && value.contains("guid") && value["guid"].is_string())
+            {
+                const auto guid = assets::parse_asset_guid(value["guid"].get<std::string>());
+                if (!guid || !guid->valid()) return result::failure("Invalid Material Instance texture GUID");
+                asset = *guid;
+                if (value.contains("expectedType") &&
+                    value["expectedType"] != assets::to_string(assets::asset_types::texture_2d))
+                    return result::failure("Material Instance texture override has incompatible asset type");
+            }
+            else
+                return result::failure(
+                    "Cooked Material Instance texture override requires a GUID-backed reference or an empty clear");
+            instance.texture_overrides.push_back({.parameter = *id, .asset = asset});
+            continue;
+        }
         auto parsed = typed_value(item["value"], found->type);
         if (!parsed) return result::failure(parsed.error());
         if (found->has_range && found->type == shader_parameter_type::float32)
@@ -217,6 +240,27 @@ apply_cooked_material_instance_values(material_descriptor parent, const cooked_m
         return result::failure("Material Instance parent runtime program identity mismatch");
     parent.name = instance.name;
     parent.parameters = instance.overrides;
+    return result::success(std::move(parent));
+}
+
+core::result<cooked_material_texture_manifest, std::string>
+apply_cooked_material_instance_textures(cooked_material_texture_manifest parent,
+                                        const cooked_material_instance_values& instance)
+{
+    using result = core::result<cooked_material_texture_manifest, std::string>;
+    if (parent.material != instance.parent_material.compiled.package)
+        return result::failure("Material Instance texture manifest parent mismatch");
+    std::set<std::uint64_t> seen;
+    for (const auto& override_value : instance.texture_overrides)
+    {
+        if (!override_value.parameter.valid() || !seen.insert(override_value.parameter.representation()).second)
+            return result::failure("Duplicate or invalid Material Instance texture parameter");
+        auto found = std::find_if(parent.textures.begin(), parent.textures.end(), [&](const auto& entry)
+                                  { return entry.binding.parameter_id == override_value.parameter; });
+        if (found == parent.textures.end() || found->binding.type != shader_parameter_type::texture_2d)
+            return result::failure("Material Instance texture parameter is absent from the parent binding layout");
+        found->asset = override_value.asset;
+    }
     return result::success(std::move(parent));
 }
 } // namespace arc::render

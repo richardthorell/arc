@@ -416,6 +416,7 @@ public:
 
 private:
     void configure_backend();
+    lighting_geometry_handle ensure_lighting_geometry(mesh_handle handle, render_event_buffer& uploads);
 
     struct temporal_view_state
     {

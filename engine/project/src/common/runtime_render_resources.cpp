@@ -107,6 +107,13 @@ decoded_scene_render_result decode_scene_render_resources(runtime_catalog_sessio
                 return decoded_scene_render_result::failure(
                     "Cooked material texture manifest has a different program identity");
             resource.material_textures = std::move(manifest).value();
+            if (resource.instance)
+            {
+                auto overridden = render::apply_cooked_material_instance_textures(
+                    std::move(*resource.material_textures), *resource.instance);
+                if (!overridden) return decoded_scene_render_result::failure(overridden.error());
+                resource.material_textures = std::move(overridden).value();
+            }
 
             const auto record = catalog.catalog().database().query(shader_guid, assets::asset_types::material);
             if (!record)

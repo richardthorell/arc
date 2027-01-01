@@ -10,6 +10,7 @@
 #include <arc/render/virtual_shadow.h>
 #include <arc/water/ocean_simulation.h>
 
+#include "atomic_snapshot.h"
 #include "vulkan_swapchain.h"
 
 #include <volk.h>
@@ -799,10 +800,29 @@ private:
     VkPipelineLayout ui_pipeline_layout_{};
     VkPipeline ui_pipeline_{};
 
+    struct gpu_material_pipeline
+    {
+        VkDevice device{};
+        VkPipeline pipeline{};
+        VkPipelineLayout layout{};
+        std::shared_ptr<const material_runtime_program> program;
+        std::uint64_t generation{};
+        material_pass pass{};
+        material_alpha_mode alpha_mode{};
+        VkFormat color_format{};
+        VkFormat depth_format{};
+        bool double_sided{};
+        bool virtual_shadows{};
+        ~gpu_material_pipeline();
+    };
+    std::vector<std::weak_ptr<gpu_material_pipeline>> shared_material_pipelines_;
+
     struct gpu_material_runtime
     {
+        std::shared_ptr<gpu_material_pipeline> shared_pipeline;
         VkPipeline gbuffer_pipeline{};
         VkPipeline forward_pipeline{};
+        VkPipeline shadow_pipeline{};
         VkPipeline water_forward_pipeline{};
         VkPipelineLayout pipeline_layout{};
         VkPipelineLayout water_pipeline_layout{};
@@ -814,6 +834,7 @@ private:
         material_pass descriptor_pass{material_pass::gbuffer};
         std::uint64_t generation{};
         bool failed{};
+        bool buffers_updated{};
     };
 
     struct gpu_material
@@ -822,6 +843,7 @@ private:
         std::vector<gpu_buffer> parameter_buffers;
         std::vector<VkDescriptorSet> descriptor_sets;
         gpu_material_runtime runtime;
+        gpu_material_runtime shadow_runtime;
     };
 
     struct folded_light_constants
@@ -988,6 +1010,10 @@ private:
     void collect_object_pick_result();
 
     void collect_frame_capture_result();
+
+    void publish_frame_profile();
+
+    void publish_frame_capture(render_frame_capture_result result);
 
     clustered_light_grid_profile make_clustered_light_profile() const noexcept;
 
@@ -1290,8 +1316,10 @@ private:
     VkShaderModule create_shader_module(const std::vector<std::uint8_t>& bytecode);
 
     void destroy_material_runtime(gpu_material_runtime& runtime) noexcept;
+    bool reuse_runtime_material_pipeline(gpu_material& material, material_pass pass);
+    void retain_runtime_material_pipeline(gpu_material& material, material_pass pass);
 
-    bool reject_runtime_material(gpu_material& material, std::string reason);
+    bool reject_runtime_material(gpu_material& material, std::string reason, gpu_material_runtime* state = nullptr);
 
     const material_runtime_pass* runtime_material_pass(const gpu_material& material,
                                                        material_pass requested) const noexcept;
@@ -1303,7 +1331,7 @@ private:
 
     bool update_runtime_frame_buffer(gpu_buffer& buffer);
 
-    bool update_runtime_material_buffers(gpu_material& material);
+    bool update_runtime_material_buffers(gpu_material& material, material_pass pass = material_pass::gbuffer);
 
     texture_handle runtime_texture_handle(const gpu_material& material, std::uint32_t slot) const noexcept;
 
@@ -1319,6 +1347,10 @@ private:
     bool create_runtime_forward_pipeline(gpu_material& material, const material_runtime_pass& pass);
 
     bool ensure_runtime_gbuffer_pipeline(gpu_material& material);
+    bool ensure_runtime_shadow_pipeline(gpu_material& material);
+    bool create_runtime_shadow_pipeline(gpu_material& material, const material_runtime_pass& pass);
+    void bind_shadow_material(VkCommandBuffer command_buffer, const draw_mesh_event& draw,
+                              const mesh_push_constants& constants);
 
     bool ensure_runtime_forward_pipeline(gpu_material& material);
 
@@ -1575,8 +1607,11 @@ private:
     render_object_pick_result last_pick_result_{};
     gpu_buffer pick_readback_buffer_;
     object_pick_readback in_flight_pick_;
-    std::optional<render_frame_capture_request> pending_capture_request_;
-    render_frame_capture_result last_capture_result_{};
+    // Queries may run on the editor thread while presentation completes a frame.
+    // Publish immutable snapshots so readers retain the storage they are copying.
+    backend_detail::atomic_snapshot<render_backend_frame_profile> published_profile_;
+    backend_detail::atomic_snapshot<render_frame_capture_request> pending_capture_request_;
+    backend_detail::atomic_snapshot<render_frame_capture_result> published_capture_;
     gpu_buffer capture_readback_buffer_;
     VkDeviceSize capture_readback_capacity_{};
     frame_capture_readback in_flight_capture_;
