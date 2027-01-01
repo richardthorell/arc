@@ -72,12 +72,13 @@ public:
 
 struct asset_fixture
 {
-    asset_fixture(temporary_project& project, std::size_t workers = 2)
+    asset_fixture(temporary_project& project, std::size_t workers = 2, bool monitor = false)
         : jobs({.worker_count = workers, .io_worker_count = 1, .enable_render_thread = false, .memory = &memory}),
           files(jobs), manager({.project_root = project.root,
                                 .asset_root = project.assets,
                                 .cache_root = project.root / ".arc" / "cache",
-                                .enable_source_monitor = false},
+                                .enable_source_monitor = monitor,
+                                .source_poll_interval = std::chrono::milliseconds{0}},
                                jobs, files, memory),
           context(services)
     {
@@ -233,6 +234,53 @@ TEST_CASE("Material and nested Material Function dependencies are reverse indexe
     REQUIRE(material_loaded.succeeded());
     REQUIRE(fixture.manager.dependencies(material->guid) == std::vector<asset_guid>{checker->guid});
     REQUIRE(fixture.manager.reverse_dependencies(checker->guid) == std::vector<asset_guid>{material->guid});
+}
+
+TEST_CASE("source monitoring invalidates cached sidecars after edits replacement and corruption")
+{
+    using namespace arc::assets;
+    temporary_project project;
+    project.write("material.arcmat", R"({"version":1})");
+    const auto path = metadata_path_for(project.assets / "material.arcmat");
+    asset_source_metadata metadata{.guid = generate_asset_guid(),
+                                   .type = asset_types::material,
+                                   .importer = importer_ids::material,
+                                   .title = "before"};
+    REQUIRE(save_asset_metadata(path, metadata));
+    asset_fixture fixture(project, 2, true);
+    fixture.manager.poll();
+    REQUIRE(fixture.manager.find(metadata.guid)->title == "before");
+
+    const auto initial_time = std::filesystem::last_write_time(path);
+    const auto initial_size = std::filesystem::file_size(path);
+    metadata.title = "after!";
+    REQUIRE(save_asset_metadata(path, metadata));
+    REQUIRE(std::filesystem::file_size(path) == initial_size);
+    std::filesystem::last_write_time(path, initial_time + std::chrono::seconds{1});
+    fixture.manager.poll();
+    REQUIRE(fixture.manager.find(metadata.guid)->title == "after!");
+
+    // Size invalidation also matters on filesystems with coarse timestamps.
+    const auto edited_time = std::filesystem::last_write_time(path);
+    metadata.description = "Changed without a distinct filesystem timestamp";
+    REQUIRE(save_asset_metadata(path, metadata));
+    std::filesystem::last_write_time(path, edited_time);
+    fixture.manager.poll();
+    REQUIRE(fixture.manager.find(metadata.guid)->description == metadata.description);
+
+    metadata.guid = generate_asset_guid();
+    REQUIRE(save_asset_metadata(path, metadata));
+    std::filesystem::last_write_time(path, edited_time + std::chrono::seconds{1});
+    fixture.manager.poll();
+    REQUIRE(fixture.manager.find("assets/material.arcmat")->guid == metadata.guid);
+
+    project.write("material.arcmat.arcmeta", "invalid sidecar");
+    const auto corrupt = fixture.manager.scan();
+    REQUIRE_FALSE(corrupt.diagnostics.empty());
+    REQUIRE(corrupt.diagnostics.front().category == "metadata");
+    REQUIRE(save_asset_metadata(path, metadata));
+    fixture.manager.poll();
+    REQUIRE(fixture.manager.find("assets/material.arcmat")->guid == metadata.guid);
 }
 
 TEST_CASE("asset metadata round trips stable subasset identities")

@@ -191,14 +191,14 @@ void asset_manager::poll()
     if (!implementation_->config.enable_source_monitor) return;
     const auto now = std::chrono::steady_clock::now();
     {
-        std::shared_lock lock(implementation_->mutex);
-        if (!implementation_->started || now < implementation_->next_poll) return;
-    }
-    {
         std::unique_lock lock(implementation_->mutex);
+        if (!implementation_->started || now < implementation_->next_poll) return;
         implementation_->next_poll = now + implementation_->config.source_poll_interval;
     }
     (void)scan();
+    // A scan longer than the interval must still leave time for viewport work.
+    std::unique_lock lock(implementation_->mutex);
+    implementation_->next_poll = std::chrono::steady_clock::now() + implementation_->config.source_poll_interval;
 }
 
 std::optional<asset_snapshot> asset_manager::find(asset_guid guid) const
