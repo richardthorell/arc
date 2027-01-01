@@ -1100,7 +1100,7 @@ export function ViewportPanel({
           : 'Viewport unavailable';
 
   return (
-    <section className="arc-viewport-shell">
+    <section className={playSessionActive ? 'arc-viewport-shell play-session-active' : 'arc-viewport-shell'}>
       <header className="arc-viewport-header">
         <div className="arc-viewport-title">
           <Camera size={14} />
