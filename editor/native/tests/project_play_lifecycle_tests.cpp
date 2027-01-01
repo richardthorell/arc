@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
+#include <algorithm>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -40,6 +41,56 @@ TEST_CASE("project module loader rejects incomplete play lifecycle registrations
     const auto loaded = loader.load(ARC_TEST_GAME_MODULE_INVALID_LIFECYCLE, "0.1.0", project_guid, "fixture.editor");
     CHECK_FALSE(loaded.succeeded);
     CHECK(loaded.message.find("invalid play lifecycle descriptor") != std::string::npos);
+}
+
+TEST_CASE("editor Play runs project presentation before rendering even without a fixed tick")
+{
+    const auto root =
+        std::filesystem::temp_directory_path() /
+        ("arc-play-presentation-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto module_path = stage_module(root, ARC_TEST_GAME_MODULE_LIFECYCLE);
+    arc::editor::arc_host_manager manager;
+    auto host = manager.acquire(std::make_unique<arc::render::renderer>());
+    arc::editor::editor_asset_state assets;
+    assets.root = root / "Content";
+    REQUIRE(host->open_project({.name = "Play Presentation",
+                                .root = root,
+                                .project_guid = project_guid,
+                                .engine_version = "0.1.0",
+                                .editor_module_id = "fixture.editor",
+                                .editor_module_path = module_path},
+                               assets)
+                .succeeded);
+
+    for (int session = 0; session < 2; ++session)
+    {
+        REQUIRE(host->execute(arc::editor::host_runtime_resume_command{}).succeeded);
+        REQUIRE(host->execute(arc::editor::host_runtime_pause_command{}).succeeded);
+        const auto snapshot = host->runtime_scene_snapshot();
+        const auto found = std::ranges::find(snapshot.entities, "M3.5 Lifecycle Entity",
+                                             &arc::editor::host_scene_entity_snapshot::name);
+        REQUIRE(found != snapshot.entities.end());
+        const auto entity = found->entity;
+        const auto tick = host->runtime_snapshot().tick_id;
+        const auto initial = host->runtime_entity_snapshot(entity);
+        REQUIRE(initial.transform);
+        CHECK(initial.transform->position.x == 4.0f);
+
+        for (std::uint64_t frame = 0; frame < 2; ++frame)
+        {
+            (void)host->request_viewport(
+                {.viewport_id = "viewport-1", .frame_index = frame, .width = 640, .height = 360});
+            CHECK(host->runtime_snapshot().tick_id == tick);
+            const auto presented = host->runtime_entity_snapshot(entity);
+            REQUIRE(presented.transform);
+            CHECK(presented.transform->position.x == 5.0f + static_cast<float>(frame));
+        }
+        REQUIRE(host->execute(arc::editor::host_runtime_stop_command{}).succeeded);
+        CHECK(host->runtime_snapshot().world_count == 1);
+    }
+    REQUIRE(host->execute(arc::editor::host_close_project_command{}).succeeded);
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(root, cleanup_error);
 }
 
 TEST_CASE("play sessions pair BeginPlay and EndPlay across stop restart and module reload")
