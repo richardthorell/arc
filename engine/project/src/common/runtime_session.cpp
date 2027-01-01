@@ -1,4 +1,5 @@
 #include <arc/project/runtime_session.h>
+#include <arc/project/runtime_physics_service.h>
 #include "runtime_content_iteration.h"
 #include <arc/assets/remote_content_discovery.h>
 
@@ -170,6 +171,17 @@ scene_transition_outcome packaged_runtime_session::load_scene(framework::runtime
             rollback();
             return scene_transition_outcome::failure(std::move(materialized).error());
         }
+        if (!world.entities().view<scene::static_collider_component>().entities().empty() ||
+            !world.entities().view<scene::character_controller_component>().entities().empty())
+        {
+            const auto attached = application_->physics_->attach(world, *catalog_);
+            if (!attached)
+            {
+                rollback();
+                return scene_transition_outcome::failure(
+                    failure(project_error_code::invalid_scene, "physics", attached.error()));
+            }
+        }
         world.start();
         if (application_->registrations_.activate_scene)
         {
@@ -251,6 +263,8 @@ project_status packaged_runtime_session::check_active() const
 
 void packaged_runtime_session::update_pause_state()
 {
+    if (host_paused_ || surface_unavailable_)
+        if (application_->physics_) application_->physics_->clear_inputs();
     if (host_paused_ || surface_unavailable_)
         runtime_->pause();
     else

@@ -13,6 +13,7 @@ target_link_libraries(arc-cook
         arc-render
         arc-render-tools
         arc-scene
+        arc-physics
         arc-third-party-json
 )
 
@@ -29,6 +30,10 @@ set_target_properties(arc-scene-inspect PROPERTIES FOLDER "Tools")
 install(TARGETS arc-scene-inspect RUNTIME DESTINATION bin COMPONENT tools)
 
 if(BUILD_TESTING)
+    add_test(NAME arc-collision-cook
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/collision_cook.py"
+            $<TARGET_FILE:arc-cook> "${CMAKE_CURRENT_BINARY_DIR}/collision")
+    set_tests_properties(arc-collision-cook PROPERTIES LABELS "integration;assets;physics;cook" TIMEOUT 900)
     if(ARC_THIRD_PARTY_UFBX_AVAILABLE)
         add_test(NAME arc-conventional-mesh-cook
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/conventional_mesh_cook.py"

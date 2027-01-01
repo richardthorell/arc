@@ -114,6 +114,8 @@ json build_dependency_manifest(const editor_scene_state& state, assets::asset_ma
         };
         if (const auto* light = state.scene.try_get<scene::directional_light_component>(entity))
             append(light->cookie_asset, ecs::component_metadata<scene::directional_light_component>().id, 1u);
+        if (const auto* collider = state.scene.try_get<scene::static_collider_component>(entity))
+            append(collider->shape, ecs::component_metadata<scene::static_collider_component>().id, 1u);
         if (const auto* light = state.scene.try_get<scene::point_light_component>(entity))
             append(light->ies_profile, ecs::component_metadata<scene::point_light_component>().id, 2u);
         if (const auto* light = state.scene.try_get<scene::spot_light_component>(entity))
@@ -1351,6 +1353,20 @@ json serialize_entity(const editor_scene_state& state, ecs::entity value, const 
                                {"color", vector4(component->color)},
                                {"opacity", component->opacity}};
 
+    if (const auto* component = state.scene.try_get<scene::static_collider_component>(value))
+        components["StaticCollider"] = {{"version", 1},
+                                        {"shape", serialize_asset_reference(component->shape, project_root)},
+                                        {"enabled", component->enabled}};
+    if (const auto* component = state.scene.try_get<scene::character_controller_component>(value))
+        components["CharacterController"] = {{"version", 1},
+                                             {"height", component->height},
+                                             {"radius", component->radius},
+                                             {"max_slope_degrees", component->max_slope_degrees},
+                                             {"step_height", component->step_height},
+                                             {"ground_snap_distance", component->ground_snap_distance},
+                                             {"jump_speed", component->jump_speed},
+                                             {"enabled", component->enabled}};
+
     for (const auto& preserved : state.preserved_component_records)
     {
         if (preserved.entity != guid || !components.contains(preserved.component_name)) continue;
@@ -2236,7 +2252,29 @@ static scene_document_result load_scene_document_payload(editor_scene_state& sta
                 value.opacity = source.value("opacity", value.opacity);
             }
 
+            if (components.contains("StaticCollider"))
+            {
+                auto& value = loaded.scene.emplace<scene::static_collider_component>(entity);
+                const auto& source = components["StaticCollider"];
+                value.shape = read_asset_reference(source.at("shape"), assets::asset_types::collision, project_root,
+                                                   asset_registry);
+                value.enabled = source.value("enabled", true);
+            }
+            if (components.contains("CharacterController"))
+            {
+                auto& value = loaded.scene.emplace<scene::character_controller_component>(entity);
+                const auto& source = components["CharacterController"];
+                value.height = source.value("height", value.height);
+                value.radius = source.value("radius", value.radius);
+                value.max_slope_degrees = source.value("max_slope_degrees", value.max_slope_degrees);
+                value.step_height = source.value("step_height", value.step_height);
+                value.ground_snap_distance = source.value("ground_snap_distance", value.ground_snap_distance);
+                value.jump_speed = source.value("jump_speed", value.jump_speed);
+                value.enabled = source.value("enabled", true);
+            }
             static const std::unordered_set<std::string> known{"Name",
+                                                               "StaticCollider",
+                                                               "CharacterController",
                                                                "Tag",
                                                                "Active",
                                                                "RenderLayer",

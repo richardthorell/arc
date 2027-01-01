@@ -112,6 +112,11 @@ void runtime_world::on_stop(std::function<void()> cleanup)
     stop_callbacks_.push_back(std::move(cleanup));
 }
 
+void runtime_world::on_pause(std::function<void()> callback)
+{
+    pause_callbacks_.push_back(std::move(callback));
+}
+
 void runtime_world::start()
 {
     if (state_ == runtime_world_state::running || state_ == runtime_world_state::paused) return;
@@ -139,12 +144,16 @@ void runtime_world::stop() noexcept
     for (auto callback = stop_callbacks_.rbegin(); callback != stop_callbacks_.rend(); ++callback)
         if (*callback) (*callback)();
     stop_callbacks_.clear();
+    pause_callbacks_.clear();
     state_ = runtime_world_state::stopped;
 }
 
 void runtime_world::pause() noexcept
 {
-    if (state_ == runtime_world_state::running) state_ = runtime_world_state::paused;
+    if (state_ != runtime_world_state::running) return;
+    state_ = runtime_world_state::paused;
+    for (const auto& callback : pause_callbacks_)
+        if (callback) callback();
 }
 
 void runtime_world::resume() noexcept
@@ -158,6 +167,8 @@ void runtime_world::clear_fault() noexcept
     {
         fault_message_.clear();
         state_ = runtime_world_state::paused;
+        for (const auto& callback : pause_callbacks_)
+            if (callback) callback();
     }
 }
 

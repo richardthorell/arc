@@ -20,10 +20,9 @@ local transforms to physics world space and respecting its hierarchy constraints
 
 ## Scope and limitations
 
-ARC currently has a physics foundation and private Jolt dependency, but no
-production physics world/body creation, ECS-to-body binding, or simulation
-adapter. This change is the real runtime integration seam and contract, tested
-with an in-memory adapter; it does not claim production Jolt simulation.
-A follow-up must implement that adapter and verify contacts, motion restoration,
-velocity clearing and hierarchy behavior against real bodies. Issue #1199 stays
-open until that and end-to-end Windows latency acceptance are complete.
+The [static collision and character service](physics-static-character.md) now
+implements this contract for Jolt capsule characters, with solver fixtures for
+holds, rejected teleports, velocity clearing, hierarchy and world shutdown.
+Static collision remains immutable while attached. Dynamic rigid bodies and
+their transform synchronization are still outstanding. Issue #1199 stays open
+until end-to-end Windows latency acceptance is complete.
