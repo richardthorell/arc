@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ViewportPanel } from './ViewportPanel';
@@ -48,6 +49,74 @@ afterEach(() => {
 });
 
 describe('ViewportPanel', () => {
+  it.each(['success', 'failure', 'rejection'] as const)(
+    'retries after a detached attachment completes with %s during StrictMode initialization',
+    async (completion) => {
+      let finishCreate!: (value: { succeeded: boolean; error?: string }) => void;
+      let rejectCreate!: (reason: Error) => void;
+      const create = vi
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve, reject) => {
+              finishCreate = resolve;
+              rejectCreate = reject;
+            }),
+        )
+        .mockResolvedValue({ succeeded: true });
+      const detach = vi.fn();
+      let poll!: () => Promise<void>;
+      vi.spyOn(window, 'setInterval').mockImplementation((callback, delay) => {
+        if (delay === 500) poll = callback as () => Promise<void>;
+        return 1 as unknown as ReturnType<typeof window.setInterval>;
+      });
+      const now = vi.spyOn(Date, 'now').mockReturnValue(10_000);
+      Object.defineProperty(window, 'arc', {
+        configurable: true,
+        value: {
+          host: {
+            command: vi.fn().mockResolvedValue({ succeeded: true }),
+            query: vi.fn().mockResolvedValue({ succeeded: true, payload: { submitted: true, frameIndex: 0 } }),
+          },
+          viewport: {
+            create,
+            resize: vi.fn().mockResolvedValue({ succeeded: true }),
+            detach,
+            registerSurface: vi.fn(),
+            unregisterSurface: vi.fn(),
+            setVisibility: vi.fn(),
+          },
+        },
+      });
+      render(
+        <StrictMode>
+          <ViewportPanel
+            project={null}
+            startupState={{ appVersion: '0.1.0', engineHostConnected: true, viewportMode: 'streamed' }}
+            onCommand={vi.fn()}
+            onReconnect={vi.fn().mockResolvedValue(undefined)}
+          />
+        </StrictMode>,
+      );
+      await waitFor(() => expect(detach).toHaveBeenCalledTimes(1));
+      expect(create).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        if (completion === 'rejection') rejectCreate(new Error('Detached surface'));
+        else finishCreate({ succeeded: completion === 'success', error: 'Detached surface' });
+      });
+      now.mockReturnValue(15_000);
+      await act(async () => {
+        await poll();
+      });
+      expect(create).toHaveBeenCalledTimes(2);
+      now.mockReturnValue(20_000);
+      await act(async () => {
+        await poll();
+      });
+      expect(create).toHaveBeenCalledTimes(2);
+    },
+  );
+
   it('does not recreate an initializing or attached surface while its first frame is zero', async () => {
     let finishCreate!: (value: { succeeded: boolean }) => void;
     const create = vi.fn().mockImplementation(

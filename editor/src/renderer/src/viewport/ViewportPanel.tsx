@@ -299,6 +299,7 @@ export function ViewportPanel({
   const movementLastTickRef = useRef<number | null>(null);
   const lastAttachAttemptRef = useRef(0);
   const attachInFlightRef = useRef(false);
+  const attachmentGenerationRef = useRef(0);
   const viewportAttachedRef = useRef(false);
   const lastViewportBoundsRef = useRef('');
   const pendingViewportBoundsRef = useRef<ViewportBounds | null>(null);
@@ -412,11 +413,14 @@ export function ViewportPanel({
       return;
     }
     attachInFlightRef.current = true;
+    const generation = attachmentGenerationRef.current;
     try {
       lastAttachAttemptRef.current = Date.now();
       const response = (await (streamedAvailable
         ? window.arc.viewport.create(bounds)
         : window.arc.viewport.attach(bounds))) as ViewportCommandResponse | undefined;
+      // Cleanup may have detached this surface while its creation was pending.
+      if (generation !== attachmentGenerationRef.current) return;
       if (response?.succeeded === false) {
         if (streamedAvailable) {
           recordSharedFailure(response.error || 'Unknown shared-texture error');
@@ -436,6 +440,7 @@ export function ViewportPanel({
       }
       setViewportError('');
     } catch (error) {
+      if (generation !== attachmentGenerationRef.current) return;
       const reason = error instanceof Error ? error.message : String(error);
       if (streamedAvailable) {
         recordSharedFailure(reason);
@@ -509,6 +514,7 @@ export function ViewportPanel({
   useEffect(() => {
     void attachViewport();
     return () => {
+      attachmentGenerationRef.current += 1;
       viewportAttachedRef.current = false;
       pendingViewportBoundsRef.current = null;
       lastViewportBoundsRef.current = '';
