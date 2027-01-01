@@ -605,6 +605,7 @@ public:
     void bind_axis2d(std::string_view context, std::string_view axis, input_binding binding,
                      math::vector2f contribution);
 
+    /** Edges are retained until begin_frame(); a complete tap reports both edges. */
     [[nodiscard]] bool pressed(std::string_view action) const;
     [[nodiscard]] bool released(std::string_view action) const;
     [[nodiscard]] bool down(std::string_view action) const;
@@ -640,10 +641,18 @@ private:
         math::vector2f contribution{};
     };
 
+    struct action_state
+    {
+        std::vector<input_binding> bindings;
+        bool down_before_event{};
+        bool pressed{};
+        bool released{};
+    };
+
     struct context_state
     {
         input_context context;
-        std::unordered_map<std::string, std::vector<input_binding>> actions;
+        std::unordered_map<std::string, action_state> actions;
         std::unordered_map<std::string, std::vector<axis_contribution>> axes;
         std::unordered_map<std::string, std::vector<axis2d_contribution>> axes2d;
     };
@@ -655,6 +664,9 @@ private:
     [[nodiscard]] const context_state* active_axis_context(std::string_view name) const noexcept;
     [[nodiscard]] const context_state* active_axis2d_context(std::string_view name) const noexcept;
     [[nodiscard]] bool evaluate_action(std::string_view name, bool previous) const;
+    [[nodiscard]] bool evaluate_action(const action_state& action, bool previous) const;
+    void update_action_edges(bool before_event);
+    void clear_action_edges() noexcept;
 
     player_id id_{};
     input_system* system_{};
@@ -757,6 +769,7 @@ public:
 private:
     friend class input_player;
 
+    void update_action_edges(input_device_id device, bool before_event);
     [[nodiscard]] float binding_value(player_id player, const input_binding& binding, bool previous) const;
     [[nodiscard]] static float apply_processors(float value, const input_binding& binding) noexcept;
     [[nodiscard]] static float normalize_output(float value) noexcept;
