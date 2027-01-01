@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { startRuntimeInspectionPolling } from './runtimeInspectionPolling';
 import type { ReactNode } from 'react';
 import {
   Box,
@@ -1259,10 +1260,8 @@ export function Workbench({ onProjectClosed }: { onProjectClosed?: () => void } 
       return;
     }
 
+    if (runtimeState.state === 'running') return startRuntimeInspectionPolling(refreshRuntimeInspection);
     void refreshRuntimeInspection();
-    if (runtimeState.state !== 'running') return;
-    const timer = window.setInterval(() => void refreshRuntimeInspection(), 250);
-    return () => window.clearInterval(timer);
     // Runtime transitions are authoritative. The authoring refresh intentionally runs only when a session stops.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshRuntimeInspection, runtimeState.state]);
