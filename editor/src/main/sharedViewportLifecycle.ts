@@ -32,3 +32,24 @@ export function forgetWindowViewportEntries(
     for (const collection of collections) collection.delete(viewportId);
   }
 }
+/** Deliver one imported texture while keeping producer ownership tied to Chromium's references. */
+export async function deliverSharedViewportTexture<Texture extends { release(): void }>(
+  importTexture: (allReferencesReleased: () => void) => Texture,
+  deliver: (texture: Texture) => Promise<void>,
+  releaseProducer: () => void,
+): Promise<void> {
+  let texture: Texture;
+  try {
+    texture = importTexture(releaseProducer);
+  } catch (error) {
+    releaseProducer();
+    throw error;
+  }
+  try {
+    await deliver(texture);
+  } finally {
+    // Delivery failure does not imply that Chromium has released its references.
+    // Only the import callback may return the native producer's slot after import.
+    texture.release();
+  }
+}
