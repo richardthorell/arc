@@ -1,0 +1,369 @@
+{
+  "schemaVersion": 1,
+  "date": "2027-01-01",
+  "beforeSourceCommit": "32aac3b0",
+  "afterSourceCommit": "e2350f09",
+  "nativeAfterSourceCommit": "e2350f09",
+  "configuration": "RelWithDebInfo editor, Vulkan validation, diagnostic captures; not performance timing",
+  "fixture": "4715 entities, one floor mesh, 16 mounted hierarchy rows",
+  "fault": "Block the Chromium UI thread for 3000 ms through normal browser test instrumentation, without scene edits or native IPC",
+  "before": {
+    "stallCount": 1,
+    "lateTextureReleaseErrors": 2
+  },
+  "after": {
+    "stallCount": 2,
+    "lateTextureReleaseErrors": 0,
+    "uiReloadRecovered": true,
+    "normalClose": true
+  },
+  "captures": [
+    {
+      "label": "jan1-texture-stall-before",
+      "sceneEntities": 4715,
+      "dirty": false,
+      "capture": {
+        "frameIndex": 1695,
+        "shaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+        "validationEnabled": true,
+        "validationErrors": 0,
+        "renderPath": "deferred",
+        "camera": {
+          "position": [
+            4.717484,
+            6.576446,
+            14.23547
+          ],
+          "forward": [
+            -0.294843,
+            -0.348528,
+            -0.889717
+          ],
+          "up": [
+            -0.109635,
+            0.937298,
+            -0.330835
+          ],
+          "projectionType": "perspective",
+          "nearPlane": 0.25,
+          "farPlane": 500,
+          "renderExtent": [
+            1226,
+            878
+          ],
+          "outputExtent": [
+            1226,
+            878
+          ],
+          "viewProjection": [
+            1.17765,
+            -0.190155,
+            -0.29499,
+            -0.294843,
+            0.000249,
+            1.62314,
+            -0.348702,
+            -0.348528,
+            -0.389556,
+            -0.573811,
+            -0.890162,
+            -0.889717,
+            -0.011667,
+            -1.608967,
+            16.106579,
+            16.348528
+          ],
+          "inverseViewProjection": [
+            0.76526,
+            0,
+            -0.253599,
+            0,
+            -0.063298,
+            0.541149,
+            -0.191008,
+            0,
+            -18.860361,
+            -26.292431,
+            -56.912979,
+            -3.99797,
+            18.575554,
+            25.956573,
+            56.05172,
+            3.999969
+          ],
+          "projection": [
+            1.240408,
+            0,
+            0,
+            0,
+            0,
+            1.732051,
+            0,
+            0,
+            0.000714,
+            -0.000886,
+            -1.0005,
+            -1,
+            0,
+            0,
+            -0.250125,
+            0
+          ],
+          "telemetry": {
+            "yawDegrees": -18.334661777619974,
+            "pitchDegrees": -20.397302080891716,
+            "rollDegrees": -1.4931855541392135e-05,
+            "forwardLength": 1.0000002507609687,
+            "upLength": 0.999999585626914,
+            "orthogonality": 3.865600634034294e-08
+          }
+        },
+        "compiledGbufferDraws": 1,
+        "compiledForwardDraws": 0
+      },
+      "channels": [
+        "color",
+        "depth",
+        "objectId",
+        "normals",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "anomalies": []
+    },
+    {
+      "label": "jan1-texture-stall-after",
+      "sceneEntities": 4715,
+      "dirty": false,
+      "capture": {
+        "frameIndex": 554,
+        "shaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+        "validationEnabled": true,
+        "validationErrors": 0,
+        "renderPath": "deferred",
+        "camera": {
+          "position": [
+            4.717484,
+            6.576446,
+            14.23547
+          ],
+          "forward": [
+            -0.294843,
+            -0.348528,
+            -0.889717
+          ],
+          "up": [
+            -0.109635,
+            0.937298,
+            -0.330835
+          ],
+          "projectionType": "perspective",
+          "nearPlane": 0.25,
+          "farPlane": 500,
+          "renderExtent": [
+            1226,
+            878
+          ],
+          "outputExtent": [
+            1226,
+            878
+          ],
+          "viewProjection": [
+            1.177319,
+            -0.189633,
+            -0.29499,
+            -0.294843,
+            -0.000142,
+            1.623757,
+            -0.348702,
+            -0.348528,
+            -0.390554,
+            -0.572235,
+            -0.890162,
+            -0.889717,
+            0.006669,
+            -1.637932,
+            16.106579,
+            16.348528
+          ],
+          "inverseViewProjection": [
+            0.765261,
+            1e-06,
+            -0.253598,
+            0,
+            -0.063297,
+            0.54115,
+            -0.191006,
+            0,
+            -18.860142,
+            -26.292128,
+            -56.912331,
+            -3.997923,
+            18.574368,
+            25.957233,
+            56.051022,
+            3.999924
+          ],
+          "projection": [
+            1.240408,
+            0,
+            0,
+            0,
+            0,
+            1.732051,
+            0,
+            0,
+            -0.000408,
+            0.000886,
+            -1.0005,
+            -1,
+            0,
+            0,
+            -0.250125,
+            0
+          ],
+          "telemetry": {
+            "yawDegrees": -18.334661777619974,
+            "pitchDegrees": -20.397302080891716,
+            "rollDegrees": -1.4931855541392135e-05,
+            "forwardLength": 1.0000002507609687,
+            "upLength": 0.999999585626914,
+            "orthogonality": 3.865600634034294e-08
+          }
+        },
+        "compiledGbufferDraws": 1,
+        "compiledForwardDraws": 0
+      },
+      "channels": [
+        "color",
+        "depth",
+        "objectId",
+        "normals",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "anomalies": []
+    },
+    {
+      "label": "jan1-texture-reload-after",
+      "sceneEntities": 4715,
+      "dirty": false,
+      "capture": {
+        "frameIndex": 1784,
+        "shaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+        "validationEnabled": true,
+        "validationErrors": 0,
+        "renderPath": "deferred",
+        "camera": {
+          "position": [
+            4.717484,
+            6.576446,
+            14.23547
+          ],
+          "forward": [
+            -0.294843,
+            -0.348528,
+            -0.889717
+          ],
+          "up": [
+            -0.109635,
+            0.937298,
+            -0.330835
+          ],
+          "projectionType": "perspective",
+          "nearPlane": 0.25,
+          "farPlane": 500,
+          "renderExtent": [
+            1226,
+            878
+          ],
+          "outputExtent": [
+            1226,
+            878
+          ],
+          "viewProjection": [
+            1.177439,
+            -0.189782,
+            -0.29499,
+            -0.294843,
+            0,
+            1.623581,
+            -0.348702,
+            -0.348528,
+            -0.390191,
+            -0.572685,
+            -0.890162,
+            -0.889717,
+            1e-06,
+            -1.629656,
+            16.106579,
+            16.348528
+          ],
+          "inverseViewProjection": [
+            0.76526,
+            0,
+            -0.253599,
+            0,
+            -0.063298,
+            0.541149,
+            -0.191008,
+            0,
+            -18.860287,
+            -26.292328,
+            -56.912758,
+            -3.997954,
+            18.574856,
+            25.957159,
+            56.051441,
+            3.999954
+          ],
+          "projection": [
+            1.240408,
+            0,
+            0,
+            0,
+            0,
+            1.732051,
+            0,
+            0,
+            0,
+            0.00038,
+            -1.0005,
+            -1,
+            0,
+            0,
+            -0.250125,
+            0
+          ],
+          "telemetry": {
+            "yawDegrees": -18.334661777619974,
+            "pitchDegrees": -20.397302080891716,
+            "rollDegrees": -1.4931855541392135e-05,
+            "forwardLength": 1.0000002507609687,
+            "upLength": 0.999999585626914,
+            "orthogonality": 3.865600634034294e-08
+          }
+        },
+        "compiledGbufferDraws": 1,
+        "compiledForwardDraws": 0
+      },
+      "channels": [
+        "color",
+        "depth",
+        "objectId",
+        "normals",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "anomalies": []
+    }
+  ],
+  "tests": {
+    "textureProtocolAndLifecycle": 15,
+    "vulkanCases": 49,
+    "vulkanAssertions": 16924516,
+    "assetCases": 158,
+    "assetAssertions": 1668
+  },
+  "goldenReference": false
+}

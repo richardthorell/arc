@@ -288,6 +288,39 @@ subsequent captures recovered. The input fix does not establish the broader
 graphics regression gate. These captures remain inspected diagnostics, not
 frozen goldens, complete manual traversal/motion review or performance results.
 
+### Shared-texture stall recovery and cutout shadows (2027-01-01)
+
+The [controlled stall record](shared-texture-stall-2027-01-01.json) supersedes
+the unresolved texture-release diagnosis above for the tested cases. Blocking
+the Chromium UI thread for three seconds reproduced two late release errors
+in the 4,715-entity, one-mesh fixture. The corrected transfer protocol retains
+the producer slot until the renderer's GPU release callback or frame destruction,
+without a timeout that revokes ownership. Two identical stalls, UI reload and
+normal Close now complete with no texture-release errors. Six-channel captures
+after both recovery paths report zero Vulkan validation errors and no anomalies.
+Fifteen transfer/lifecycle tests also cover delayed and stale acknowledgements,
+wrong-frame messages, destroyed frames and import/presentation failures.
+
+![Viewport recovered after the controlled stall](shared-texture-stall-2027-01-01.png)
+
+Compiled masked materials now evaluate graph opacity in conventional directional,
+spot and point shadow passes. A rendered cutout fixture fails one lit-hole check
+for each light type on the old implementation and passes all 225 assertions with
+the fix, including pipeline-cache reuse. The full Vulkan suite passes 49 cases
+and 16,924,516 assertions. This does not add compiled virtual-shadow-map shaders;
+unsupported casters retain the conventional fallback.
+
+Asset monitoring also reuses unchanged parsed source sidecars and schedules its
+next poll after a scan completes. The full asset suite passes 158 cases and
+1,668 assertions, including changed timestamps, changed sizes, GUID replacement,
+corrupt metadata and repair. These are correctness and editor diagnostics, not
+new Shipping performance measurements.
+
+Integrated gameplay, packaging and soak evidence is maintained in the dependent
+benchmark PR's [evidence directory](https://github.com/richardthorell/arc/tree/feat/bistro-benchmark/samples/bistro/Evidence).
+Glass/refraction fidelity, reviewed frozen references, cold pipeline preparation
+and the Shipping performance target remain follow-up work.
+
 Environment artwork: Amazon Lumberyard Bistro, distributed by NVIDIA ORCA under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Original attribution and
 notices are preserved in `Content/Source/Bistro` and described in the sample's
