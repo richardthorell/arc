@@ -262,6 +262,32 @@ shadows, glass fidelity, frozen references, the dedicated workflow and the
 Shipping performance target remain open. Cold load and pipeline preparation
 also remain slow.
 
+### Completed reset and lifecycle retest
+
+The [final input record](editor-input-reset-2027-01-01.json) preserves both
+reproductions and the passing integrated run. After the core input fix, a tap
+immediately following focus regain still failed because Bistro cleared the new
+commands while unpausing. Its scheduled regression fails before the sample fix
+and passes afterward at 30/60/120 Hz. The integrated benchmark also still
+completes three physical laps and 36 waypoints at each presentation rate.
+
+In the final live run, real keyboard input moves the camera 1.92 m. Right-click
+recapture followed immediately by a complete R tap returns it within 3 mm of
+spawn. Pause/Resume, Stop, a second Play and normal Close succeed. All four
+six-channel captures pass with zero Vulkan validation errors and no capture
+anomalies. The [UI image](editor-input-hud-2027-01-01.png) shows the toolbar above
+the rendered area and an unobscured HUD. Authoring remains clean.
+
+![Reset restores the gameplay spawn](editor-input-reset-2027-01-01.png)
+
+One late shared-texture release error nevertheless occurred during this final
+lifecycle run. Rendering and captures continued, but the lifetime/recovery issue
+remains open; Vulkan validation does not cover Electron's texture bookkeeping.
+The preceding run also had one capture exceed its ten-second deadline before
+subsequent captures recovered. The input fix does not establish the broader
+graphics regression gate. These captures remain inspected diagnostics, not
+frozen goldens, complete manual traversal/motion review or performance results.
+
 Environment artwork: Amazon Lumberyard Bistro, distributed by NVIDIA ORCA under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Original attribution and
 notices are preserved in `Content/Source/Bistro` and described in the sample's
