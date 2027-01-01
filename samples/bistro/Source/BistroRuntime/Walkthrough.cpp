@@ -267,12 +267,14 @@ void step_walkthrough(arc::ecs::system_context& context)
         const auto& player = state.input.player(0);
         if (player.pressed("Help")) state.help = !state.help;
         if (player.pressed("Statistics")) state.statistics = !state.statistics;
-        if (player.pressed("Pause")) state.paused = !state.paused;
-        if (state.paused != was_paused)
+        if (player.pressed("Pause"))
         {
+            state.paused = !state.paused;
             state.clear_input();
-            (void)service.suspend(owner, state.paused || state.flying);
         }
+        // Focus events already clear older input while sampling. Keep commands
+        // arriving after focus regain in the same snapshot (for example R).
+        if (state.paused != was_paused) (void)service.suspend(owner, state.paused || state.flying);
         if (player.pressed("Reset") || (!state.flying && character->position[1] < data::recoveryHeight))
         {
             (void)reset(state, service, owner);
