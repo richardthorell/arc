@@ -1936,7 +1936,9 @@ public:
         config.title = "ARC Editor Preview Runtime";
         config.visible = false;
         config.simulation.snapshot_budget_bytes = 64u * 1024u * 1024u;
-        config.simulation.presentation_enabled = false;
+        // Play cameras, HUDs and other presentation systems run before viewport
+        // extraction. The separate authoring world still opts out below.
+        config.simulation.presentation_enabled = true;
         return config;
     }
 
@@ -2297,7 +2299,7 @@ struct arc_host::state
             auto& created = simulation.worlds().create({.name = "Editor Play World",
                                                         .role = framework::runtime_world_role::editor_preview,
                                                         .seed = 0x4152435f504c4159ull,
-                                                        .presentation_enabled = false});
+                                                        .presentation_enabled = true});
             play_runtime_world_id = created.id();
             runtime_world = &created;
         }
