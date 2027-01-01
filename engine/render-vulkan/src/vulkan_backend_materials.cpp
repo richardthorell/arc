@@ -322,6 +322,37 @@ VkDescriptorSet vulkan_render_backend::material_attribute_descriptor_set_for(tex
     return descriptor->second;
 }
 
+void vulkan_render_backend::bind_shadow_material(VkCommandBuffer command_buffer, const draw_mesh_event& draw,
+                                                 const mesh_push_constants& constants)
+{
+    auto layout = shadow_pipeline_layout_;
+    auto pipeline = shadow_pipeline_;
+    VkDescriptorSet descriptor_set{};
+    const auto found = materials_.find(resource_key(draw.material));
+    if (found != materials_.end() && found->second.data.runtime_program &&
+        found->second.data.alpha_mode == material_alpha_mode::masked &&
+        found->second.shadow_runtime.shadow_pipeline != VK_NULL_HANDLE)
+    {
+        auto& material = found->second;
+        if (update_runtime_material_buffers(material, material_pass::shadow))
+        {
+            const auto& runtime = material.shadow_runtime;
+            layout = runtime.pipeline_layout;
+            pipeline = runtime.shadow_pipeline;
+            const auto slot = current_frame_slot();
+            if (slot < runtime.descriptor_sets.size()) descriptor_set = runtime.descriptor_sets[slot];
+        }
+    }
+    if (pipeline == shadow_pipeline_) descriptor_set = material_descriptor_set_for(draw);
+    // A compiled cutout and a conventional caster can alternate in any order.
+    vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+    if (descriptor_set != VK_NULL_HANDLE)
+        vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &descriptor_set, 0,
+                                nullptr);
+    vkCmdPushConstants(command_buffer, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                       sizeof(constants), &constants);
+}
+
 bool vulkan_render_backend::draw_runtime_material_gbuffer(VkCommandBuffer command_buffer, const draw_mesh_event& draw)
 {
     const auto found = materials_.find(resource_key(draw.material));

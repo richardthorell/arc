@@ -16,6 +16,8 @@ import {
   shell,
 } from 'electron';
 import type { WebFrameMain } from 'electron';
+import { SharedViewportTransfers } from './sharedViewportTransfer';
+import { sharedViewportTransferAckChannel } from '../common/sharedViewportTransfer';
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
@@ -305,6 +307,7 @@ const sharedViewportEnabled = process.platform === 'win32' && process.env.ARC_NA
 const connectedViewportMode = (): 'streamed' | 'native' => (sharedViewportEnabled ? 'streamed' : 'native');
 const sharedViewportTargets = new Map<string, number>();
 const sharedViewportPresented = new Set<string>();
+const sharedViewportTransfers = new SharedViewportTransfers();
 const sharedViewportFailures = new Map<string, string>();
 const sharedViewportPresentationTails = new Map<string, Promise<void>>();
 const sharedViewportOutstandingReleases = new Map<string, Set<Promise<void>>>();
@@ -455,16 +458,13 @@ const presentSharedViewportFrame = async (event: HostEvent): Promise<void> => {
         // display/power transition may dispose it after the earlier guard.
         const rendererFrame = rendererFrameForWindow(target);
         if (!rendererFrame) return;
-        await sharedTexture.sendSharedTexture(
-          { frame: rendererFrame, importedSharedTexture: imported },
-          {
-            viewportId: frame.viewportId,
-            frameId: frame.frameId,
-            generation: frame.generation,
-            width: frame.width,
-            height: frame.height,
-          },
-        );
+        await sharedViewportTransfers.deliver(rendererFrame, imported, {
+          viewportId: frame.viewportId,
+          frameId: frame.frameId,
+          generation: frame.generation,
+          width: frame.width,
+          height: frame.height,
+        });
         if (!sharedViewportPresented.has(frame.viewportId)) {
           sharedViewportPresented.add(frame.viewportId);
           sendHostLog({
@@ -1149,7 +1149,10 @@ const createMainWindow = (): void => {
   rendererWindow.on('show', () => {
     if (!rendererWindow.isMinimized()) setWindowSharedViewportsVisible(rendererWindow, true);
   });
-  rendererWindow.on('closed', () => forgetSharedViewportsForWindow(rendererWebContentsId));
+  rendererWindow.on('closed', () => {
+    sharedViewportTransfers.releaseDestroyedFrames();
+    forgetSharedViewportsForWindow(rendererWebContentsId);
+  });
 
   mainWindow.on('maximize', () => sendToActiveRenderer('nativeWindow:maximizedChanged', true));
   mainWindow.on('unmaximize', () => sendToActiveRenderer('nativeWindow:maximizedChanged', false));
@@ -1390,6 +1393,9 @@ void app.whenReady().then(async () => {
     }
   }
 
+  ipcMain.on(sharedViewportTransferAckChannel, (event, acknowledgement: unknown) => {
+    sharedViewportTransfers.acknowledge(event.senderFrame, acknowledgement);
+  });
   ipcMain.handle('app:getVersion', () => app.getVersion());
   ipcMain.handle('editor:getStartupState', () => ({
     appVersion: app.getVersion(),

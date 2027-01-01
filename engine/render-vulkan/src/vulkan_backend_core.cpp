@@ -1924,6 +1924,7 @@ void vulkan_render_backend::destroy_meshes() noexcept
         for (auto& parameters : material.parameter_buffers)
             destroy_buffer(parameters);
         destroy_material_runtime(material.runtime);
+        destroy_material_runtime(material.shadow_runtime);
     }
     materials_.clear();
     environments_.clear();
