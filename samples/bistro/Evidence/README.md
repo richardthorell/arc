@@ -321,6 +321,43 @@ benchmark PR's [evidence directory](https://github.com/richardthorell/arc/tree/f
 Glass/refraction fidelity, reviewed frozen references, cold pipeline preparation
 and the Shipping performance target remain follow-up work.
 
+### Completed editor input traversal and recovery
+
+The [final integration record](editor-traversal-recovery-2027-01-01.json)
+supersedes the pending input-traversal and texture-recovery items above for the
+tested scenarios. Normal editor mouse/keyboard input reaches all twelve authored
+street/interior/return waypoints through the real controller, without moving the
+camera or player through debug writes. The harness uses calibrated Windows
+relative input restricted to the owned foreground editor. It pauses once inside
+to lengthen key holds for the slow diagnostic cadence, then resumes without a
+reset or teleport. The record retains 95 captured poses, with eye heights between
+1.90 m and 2.28 m, and the 0.65 m waypoint tolerance.
+
+Actual screen recordings were inspected across both segments and more closely
+at the entrance. The [30-second entry clip](editor-walk-in-2027-01-01.mp4) and
+[35-second exit clip](editor-walk-out-2027-01-01.mp4) preserve wall-clock cadence
+without interpolating frames. Floors, doorway and interior remain visible; no
+floor fall, doorway clipping or abrupt exposure flash was observed in the
+inspected frames. The UI remains visibly slow during diagnostic recording and
+readbacks, and glass/metal reflections remain approximate. This is not a smooth
+60 Hz demonstration or a performance result.
+
+![Interior reached through normal input](editor-traversal-interior-2027-01-01.png)
+
+The full Bistro scene then survives a three-second UI-thread stall, Pause/Resume,
+Stop, a second Play and normal Close. The native host exits normally, authoring
+remains clean, and no texture-release errors occur. Three six-channel lifecycle
+captures report zero Vulkan validation errors and no anomalies; all 95 traversal
+captures also report zero validation errors. The second Play restores the spawn.
+
+![Second Play restores the gameplay spawn](editor-traversal-restart-2027-01-01.png)
+
+This run uses native/editor code at `e2350f09` and the compatible gameplay module
+at `723a9844`. The later snapshot-wrapper change only adds the Android libc++
+fallback; its native build and CI validation are reported in the PR. Final
+reviewed references, glass fidelity, cold loading/pipeline preparation, the
+dedicated full-asset workflow and the Shipping frame-time target remain open.
+
 Environment artwork: Amazon Lumberyard Bistro, distributed by NVIDIA ORCA under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Original attribution and
 notices are preserved in `Content/Source/Bistro` and described in the sample's
