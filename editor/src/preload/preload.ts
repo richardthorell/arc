@@ -1,4 +1,10 @@
 import { contextBridge, ipcRenderer, sharedTexture, webUtils } from 'electron';
+import { receiveSharedViewportTexture } from './sharedViewportTransfer';
+import {
+  sharedViewportTransferChannel,
+  sharedViewportTransferAckChannel,
+  type SharedViewportMetadata,
+} from '../common/sharedViewportTransfer';
 import type {
   ProjectSettingsSnapshot,
   ProjectSettingsApplyRequest,
@@ -67,41 +73,40 @@ export type NativeViewportBounds = {
   devicePixelRatio: number;
 };
 
-type SharedViewportMetadata = {
-  viewportId: string;
-  frameId: number;
-  generation: number;
-  width: number;
-  height: number;
-};
-
 const sharedViewportSurfaces = new Map<string, string>();
 const sharedViewportLastFrames = new Map<string, { generation: number; frameId: number }>();
-sharedTexture.setSharedTextureReceiver(async ({ importedSharedTexture }, metadata: SharedViewportMetadata) => {
-  try {
-    const elementId = sharedViewportSurfaces.get(metadata.viewportId);
-    const canvas = elementId ? document.getElementById(elementId) : null;
-    if (!(canvas instanceof HTMLCanvasElement)) return;
-    if (canvas.width !== metadata.width) canvas.width = metadata.width;
-    if (canvas.height !== metadata.height) canvas.height = metadata.height;
-    const context = canvas.getContext('2d', { alpha: false });
-    if (!context) return;
-    const previous = sharedViewportLastFrames.get(metadata.viewportId);
-    if (previous?.generation === metadata.generation && metadata.frameId <= previous.frameId) return;
-    sharedViewportLastFrames.set(metadata.viewportId, {
-      generation: metadata.generation,
-      frameId: metadata.frameId,
-    });
-    const frame = importedSharedTexture.getVideoFrame();
-    try {
-      context.drawImage(frame, 0, 0, canvas.width, canvas.height);
-    } finally {
-      frame.close();
-    }
-  } finally {
-    importedSharedTexture.release();
-  }
-});
+ipcRenderer.on(
+  sharedViewportTransferChannel,
+  (_event, id: string, transfer: Electron.SharedTextureTransfer, metadata: SharedViewportMetadata) => {
+    receiveSharedViewportTexture(
+      id,
+      transfer,
+      sharedTexture.subtle,
+      (ack) => ipcRenderer.send(sharedViewportTransferAckChannel, ack),
+      (importedSharedTexture) => {
+        const elementId = sharedViewportSurfaces.get(metadata.viewportId);
+        const canvas = elementId ? document.getElementById(elementId) : null;
+        if (!(canvas instanceof HTMLCanvasElement)) return;
+        if (canvas.width !== metadata.width) canvas.width = metadata.width;
+        if (canvas.height !== metadata.height) canvas.height = metadata.height;
+        const context = canvas.getContext('2d', { alpha: false });
+        if (!context) return;
+        const previous = sharedViewportLastFrames.get(metadata.viewportId);
+        if (previous?.generation === metadata.generation && metadata.frameId <= previous.frameId) return;
+        sharedViewportLastFrames.set(metadata.viewportId, {
+          generation: metadata.generation,
+          frameId: metadata.frameId,
+        });
+        const frame = importedSharedTexture.getVideoFrame();
+        try {
+          context.drawImage(frame, 0, 0, canvas.width, canvas.height);
+        } finally {
+          frame.close();
+        }
+      },
+    );
+  },
+);
 
 export type ViewportCameraInput = {
   viewportId?: string;

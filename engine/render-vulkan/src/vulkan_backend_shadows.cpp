@@ -1845,7 +1845,10 @@ void vulkan_render_backend::execute_compiled_graph(VkCommandBuffer command_buffe
 void vulkan_render_backend::prepare_frame_gpu_resources()
 {
     for (auto& [_, material] : materials_)
+    {
         material.runtime.buffers_updated = false;
+        material.shadow_runtime.buffers_updated = false;
+    }
     if (!prepare_ui_buffer())
     {
         last_profile_.ui.failed = true;
@@ -1897,7 +1900,14 @@ void vulkan_render_backend::prepare_frame_gpu_resources()
 
     if (ensure_mesh_pipeline()) update_current_material_descriptor_sets();
 
-    if ((light && !frame_shadow_draws_.empty()) || !active_local_shadows_.empty()) ensure_shadow_pipeline();
+    if ((light && (!frame_shadow_draws_.empty() || !frame_virtual_shadow_draws_.empty())) ||
+        !active_local_shadows_.empty())
+    {
+        ensure_shadow_pipeline();
+        for (auto& [_, material] : materials_)
+            if (material.data.runtime_program && material.data.alpha_mode == material_alpha_mode::masked)
+                ensure_runtime_shadow_pipeline(material);
+    }
     const auto clear_overlay_counts = [&]
     {
         const auto slot = current_frame_slot();
@@ -2349,17 +2359,14 @@ void vulkan_render_backend::render_shadow_maps(VkCommandBuffer command_buffer)
                     const math::matrix4f mvp = math::matmul(cascade_matrix, draw.model);
                     mesh_push_constants constants = build_mesh_constants(draw);
                     std::copy(mvp.data(), mvp.data() + 16, constants.model_view_projection);
-                    VkDescriptorSet descriptor_set = material_descriptor_set_for(draw);
-                    vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow_pipeline_layout_, 0,
-                                            1, &descriptor_set, 0, nullptr);
-                    vkCmdPushConstants(command_buffer, shadow_pipeline_layout_,
-                                       VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants),
-                                       &constants);
+                    bind_shadow_material(command_buffer, draw, constants);
 
                     const VkDeviceSize offset = 0;
                     const VkBuffer vertex_buffer = mesh_vertex_buffer(found->second, draw.gpu_scene_instance);
                     if (vertex_buffer == VK_NULL_HANDLE) continue;
-                    vkCmdBindVertexBuffers(command_buffer, 0, 1, &vertex_buffer, &offset);
+                    const std::array vertices{vertex_buffer, vertex_buffer};
+                    const std::array offsets{offset, offset};
+                    vkCmdBindVertexBuffers(command_buffer, 0, 2, vertices.data(), offsets.data());
                     vkCmdBindIndexBuffer(command_buffer, found->second.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
                     vkCmdDrawIndexed(command_buffer, found->second.index_count, 1, 0, 0, 0);
                 }
@@ -2376,14 +2383,11 @@ void vulkan_render_backend::render_shadow_maps(VkCommandBuffer command_buffer)
                     const math::matrix4f mvp = math::matmul(cascade_matrix, draw.draw.model);
                     mesh_push_constants constants = build_mesh_constants(draw.draw);
                     std::copy(mvp.data(), mvp.data() + 16, constants.model_view_projection);
-                    VkDescriptorSet descriptor_set = material_descriptor_set_for(draw.draw);
-                    vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow_pipeline_layout_, 0,
-                                            1, &descriptor_set, 0, nullptr);
-                    vkCmdPushConstants(command_buffer, shadow_pipeline_layout_,
-                                       VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants),
-                                       &constants);
+                    bind_shadow_material(command_buffer, draw.draw, constants);
                     const VkDeviceSize offset = 0;
-                    vkCmdBindVertexBuffers(command_buffer, 0, 1, &found->second.vertices.buffer, &offset);
+                    const std::array vertices{found->second.vertices.buffer, found->second.vertices.buffer};
+                    const std::array offsets{offset, offset};
+                    vkCmdBindVertexBuffers(command_buffer, 0, 2, vertices.data(), offsets.data());
                     vkCmdBindIndexBuffer(command_buffer, found->second.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
                     vkCmdDrawIndexed(command_buffer, cluster.index_count, 1, cluster.first_index, 0, 0);
                 }
@@ -2482,16 +2486,13 @@ void vulkan_render_backend::render_local_shadow_maps(VkCommandBuffer command_buf
                 mesh_push_constants constants = build_mesh_constants(draw);
                 const auto mvp = math::matmul(packed.light_view_projection, draw.model);
                 std::copy(mvp.data(), mvp.data() + 16, constants.model_view_projection);
-                VkDescriptorSet descriptor_set = material_descriptor_set_for(draw);
-                vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow_pipeline_layout_, 0, 1,
-                                        &descriptor_set, 0, nullptr);
-                vkCmdPushConstants(command_buffer, shadow_pipeline_layout_,
-                                   VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants),
-                                   &constants);
+                bind_shadow_material(command_buffer, draw, constants);
                 const VkDeviceSize offset{};
                 const auto vertex_buffer = mesh_vertex_buffer(mesh, draw.gpu_scene_instance);
                 if (vertex_buffer == VK_NULL_HANDLE) return;
-                vkCmdBindVertexBuffers(command_buffer, 0, 1, &vertex_buffer, &offset);
+                const std::array vertices{vertex_buffer, vertex_buffer};
+                const std::array offsets{offset, offset};
+                vkCmdBindVertexBuffers(command_buffer, 0, 2, vertices.data(), offsets.data());
                 vkCmdBindIndexBuffer(command_buffer, mesh.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
                 vkCmdDrawIndexed(command_buffer, mesh.index_count, 1, 0, 0, 0);
             };
@@ -2512,14 +2513,11 @@ void vulkan_render_backend::render_local_shadow_maps(VkCommandBuffer command_buf
                 mesh_push_constants constants = build_mesh_constants(draw.draw);
                 const auto mvp = math::matmul(packed.light_view_projection, draw.draw.model);
                 std::copy(mvp.data(), mvp.data() + 16, constants.model_view_projection);
-                VkDescriptorSet descriptor_set = material_descriptor_set_for(draw.draw);
-                vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow_pipeline_layout_, 0, 1,
-                                        &descriptor_set, 0, nullptr);
-                vkCmdPushConstants(command_buffer, shadow_pipeline_layout_,
-                                   VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants),
-                                   &constants);
+                bind_shadow_material(command_buffer, draw.draw, constants);
                 const VkDeviceSize offset{};
-                vkCmdBindVertexBuffers(command_buffer, 0, 1, &found->second.vertices.buffer, &offset);
+                const std::array vertices{found->second.vertices.buffer, found->second.vertices.buffer};
+                const std::array offsets{offset, offset};
+                vkCmdBindVertexBuffers(command_buffer, 0, 2, vertices.data(), offsets.data());
                 vkCmdBindIndexBuffer(command_buffer, found->second.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
                 vkCmdDrawIndexed(command_buffer, cluster.index_count, 1, cluster.first_index, 0, 0);
             }

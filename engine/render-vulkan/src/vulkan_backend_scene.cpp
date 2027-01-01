@@ -126,6 +126,7 @@ render_submit_result vulkan_render_backend::submit(const render_frame_packet& pa
                                          [this, retired = std::move(retired)]() mutable
                                          {
                                              destroy_material_runtime(retired.runtime);
+                                             destroy_material_runtime(retired.shadow_runtime);
                                              for (auto& buffer : retired.parameter_buffers)
                                                  destroy_buffer(buffer);
                                              // The shared pool may already have been destroyed during shutdown.

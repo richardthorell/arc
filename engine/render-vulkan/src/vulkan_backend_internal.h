@@ -821,6 +821,7 @@ private:
         std::shared_ptr<gpu_material_pipeline> shared_pipeline;
         VkPipeline gbuffer_pipeline{};
         VkPipeline forward_pipeline{};
+        VkPipeline shadow_pipeline{};
         VkPipeline water_forward_pipeline{};
         VkPipelineLayout pipeline_layout{};
         VkPipelineLayout water_pipeline_layout{};
@@ -841,6 +842,7 @@ private:
         std::vector<gpu_buffer> parameter_buffers;
         std::vector<VkDescriptorSet> descriptor_sets;
         gpu_material_runtime runtime;
+        gpu_material_runtime shadow_runtime;
     };
 
     struct folded_light_constants
@@ -1316,7 +1318,7 @@ private:
     bool reuse_runtime_material_pipeline(gpu_material& material, material_pass pass);
     void retain_runtime_material_pipeline(gpu_material& material, material_pass pass);
 
-    bool reject_runtime_material(gpu_material& material, std::string reason);
+    bool reject_runtime_material(gpu_material& material, std::string reason, gpu_material_runtime* state = nullptr);
 
     const material_runtime_pass* runtime_material_pass(const gpu_material& material,
                                                        material_pass requested) const noexcept;
@@ -1328,7 +1330,7 @@ private:
 
     bool update_runtime_frame_buffer(gpu_buffer& buffer);
 
-    bool update_runtime_material_buffers(gpu_material& material);
+    bool update_runtime_material_buffers(gpu_material& material, material_pass pass = material_pass::gbuffer);
 
     texture_handle runtime_texture_handle(const gpu_material& material, std::uint32_t slot) const noexcept;
 
@@ -1344,6 +1346,10 @@ private:
     bool create_runtime_forward_pipeline(gpu_material& material, const material_runtime_pass& pass);
 
     bool ensure_runtime_gbuffer_pipeline(gpu_material& material);
+    bool ensure_runtime_shadow_pipeline(gpu_material& material);
+    bool create_runtime_shadow_pipeline(gpu_material& material, const material_runtime_pass& pass);
+    void bind_shadow_material(VkCommandBuffer command_buffer, const draw_mesh_event& draw,
+                              const mesh_push_constants& constants);
 
     bool ensure_runtime_forward_pipeline(gpu_material& material);
 

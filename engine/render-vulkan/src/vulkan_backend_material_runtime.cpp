@@ -339,12 +339,13 @@ vulkan_render_backend::gpu_material_pipeline::~gpu_material_pipeline()
 
 bool vulkan_render_backend::reuse_runtime_material_pipeline(gpu_material& material, material_pass pass)
 {
+    auto& runtime = pass == material_pass::shadow ? material.shadow_runtime : material.runtime;
     std::erase_if(shared_material_pipelines_, [](const auto& pipeline) { return pipeline.expired(); });
     for (const auto& cached : shared_material_pipelines_)
     {
         auto pipeline = cached.lock();
         if (!pipeline || !pipeline->program || !material.data.runtime_program ||
-            pipeline->generation != material.runtime.generation || pipeline->pass != pass ||
+            pipeline->generation != runtime.generation || pipeline->pass != pass ||
             pipeline->alpha_mode != material.data.alpha_mode || pipeline->double_sided != material.data.double_sided ||
             pipeline->color_format != scene_color_format_ || pipeline->depth_format != depth_format_ ||
             pipeline->virtual_shadows != capabilities_.virtual_shadow_sampling)
@@ -369,12 +370,14 @@ bool vulkan_render_backend::reuse_runtime_material_pipeline(gpu_material& materi
         }
         // Parameter/texture values live in per-material descriptors. Instances
         // with the same executable and reflection have compatible layouts.
-        material.runtime.pipeline_layout = pipeline->layout;
+        runtime.pipeline_layout = pipeline->layout;
         if (pass == material_pass::gbuffer)
-            material.runtime.gbuffer_pipeline = pipeline->pipeline;
+            runtime.gbuffer_pipeline = pipeline->pipeline;
+        else if (pass == material_pass::shadow)
+            runtime.shadow_pipeline = pipeline->pipeline;
         else
-            material.runtime.forward_pipeline = pipeline->pipeline;
-        material.runtime.shared_pipeline = std::move(pipeline);
+            runtime.forward_pipeline = pipeline->pipeline;
+        runtime.shared_pipeline = std::move(pipeline);
         ++last_profile_.compiled_material_pipeline_cache_hits;
         return true;
     }
@@ -383,20 +386,22 @@ bool vulkan_render_backend::reuse_runtime_material_pipeline(gpu_material& materi
 
 void vulkan_render_backend::retain_runtime_material_pipeline(gpu_material& material, material_pass pass)
 {
+    auto& runtime = pass == material_pass::shadow ? material.shadow_runtime : material.runtime;
     auto pipeline = std::make_shared<gpu_material_pipeline>();
     pipeline->device = device_;
-    pipeline->pipeline =
-        pass == material_pass::gbuffer ? material.runtime.gbuffer_pipeline : material.runtime.forward_pipeline;
-    pipeline->layout = material.runtime.pipeline_layout;
+    pipeline->pipeline = pass == material_pass::shadow
+                             ? runtime.shadow_pipeline
+                             : (pass == material_pass::gbuffer ? runtime.gbuffer_pipeline : runtime.forward_pipeline);
+    pipeline->layout = runtime.pipeline_layout;
     pipeline->program = material.data.runtime_program;
-    pipeline->generation = material.runtime.generation;
+    pipeline->generation = runtime.generation;
     pipeline->pass = pass;
     pipeline->alpha_mode = material.data.alpha_mode;
     pipeline->double_sided = material.data.double_sided;
     pipeline->color_format = scene_color_format_;
     pipeline->depth_format = depth_format_;
     pipeline->virtual_shadows = capabilities_.virtual_shadow_sampling;
-    material.runtime.shared_pipeline = pipeline;
+    runtime.shared_pipeline = pipeline;
     shared_material_pipelines_.push_back(pipeline);
     ++last_profile_.compiled_material_pipeline_creations;
 }
@@ -406,6 +411,7 @@ void vulkan_render_backend::destroy_material_runtime(gpu_material_runtime& runti
     if (!runtime.shared_pipeline)
     {
         if (runtime.gbuffer_pipeline != VK_NULL_HANDLE) vkDestroyPipeline(device_, runtime.gbuffer_pipeline, nullptr);
+        if (runtime.shadow_pipeline != VK_NULL_HANDLE) vkDestroyPipeline(device_, runtime.shadow_pipeline, nullptr);
         if (runtime.forward_pipeline != VK_NULL_HANDLE) vkDestroyPipeline(device_, runtime.forward_pipeline, nullptr);
         if (runtime.pipeline_layout != VK_NULL_HANDLE)
             vkDestroyPipelineLayout(device_, runtime.pipeline_layout, nullptr);
@@ -425,12 +431,14 @@ void vulkan_render_backend::destroy_material_runtime(gpu_material_runtime& runti
     runtime = {};
 }
 
-bool vulkan_render_backend::reject_runtime_material(gpu_material& material, std::string reason)
+bool vulkan_render_backend::reject_runtime_material(gpu_material& material, std::string reason,
+                                                    gpu_material_runtime* state)
 {
+    auto& runtime = state ? *state : material.runtime;
     const auto generation = material.data.runtime_program ? material.data.runtime_program->generation : 0u;
-    destroy_material_runtime(material.runtime);
-    material.runtime.generation = generation;
-    material.runtime.failed = true;
+    destroy_material_runtime(runtime);
+    runtime.generation = generation;
+    runtime.failed = true;
     arc::diagnostics::warn("render.vulkan",
                            "Compiled Material ABI fallback for '" + material.data.name + "': " + std::move(reason));
     return false;
@@ -533,32 +541,32 @@ bool vulkan_render_backend::update_runtime_frame_buffer(gpu_buffer& buffer)
     return true;
 }
 
-bool vulkan_render_backend::update_runtime_material_buffers(gpu_material& material)
+bool vulkan_render_backend::update_runtime_material_buffers(gpu_material& material, material_pass pass)
 {
+    auto& runtime = pass == material_pass::shadow ? material.shadow_runtime : material.runtime;
     if (!material.data.runtime_program) return false;
     // Once a draw binds this set, rewriting it invalidates commands already
     // recorded with it. All draws sharing a material use the same frame data.
-    if (material.runtime.buffers_updated) return true;
+    if (runtime.buffers_updated) return true;
     const auto slot = current_frame_slot();
-    if (!material.runtime.parameter_buffers.empty())
+    if (!runtime.parameter_buffers.empty())
     {
-        if (slot >= material.runtime.parameter_buffers.size() ||
-            !update_runtime_parameter_buffer(material.runtime.parameter_buffers[slot], material.data,
+        if (slot >= runtime.parameter_buffers.size() ||
+            !update_runtime_parameter_buffer(runtime.parameter_buffers[slot], material.data,
                                              *material.data.runtime_program))
             return false;
     }
-    if (!material.runtime.frame_buffers.empty())
+    if (!runtime.frame_buffers.empty())
     {
-        if (slot >= material.runtime.frame_buffers.size() ||
-            !update_runtime_frame_buffer(material.runtime.frame_buffers[slot]))
+        if (slot >= runtime.frame_buffers.size() || !update_runtime_frame_buffer(runtime.frame_buffers[slot]))
             return false;
     }
     if (material.data.runtime_program->uses_texture_sampling)
     {
-        const auto* pass = runtime_material_pass(material, material.runtime.descriptor_pass);
-        if (pass == nullptr || !update_runtime_texture_descriptors(material, slot, *pass)) return false;
+        const auto* active_pass = runtime_material_pass(material, runtime.descriptor_pass);
+        if (active_pass == nullptr || !update_runtime_texture_descriptors(material, slot, *active_pass)) return false;
     }
-    material.runtime.buffers_updated = true;
+    runtime.buffers_updated = true;
     return true;
 }
 
@@ -598,7 +606,8 @@ VkDescriptorType vulkan_render_backend::runtime_descriptor_type(shader_resource_
 bool vulkan_render_backend::update_runtime_texture_descriptors(gpu_material& material, std::uint32_t frame_slot,
                                                                const material_runtime_pass& pass)
 {
-    if (!material.data.runtime_program || frame_slot >= material.runtime.descriptor_sets.size()) return false;
+    auto& runtime = pass.pass == material_pass::shadow ? material.shadow_runtime : material.runtime;
+    if (!material.data.runtime_program || frame_slot >= runtime.descriptor_sets.size()) return false;
 
     const auto& resources = pass.compiled.reflection.resources;
     std::vector<std::vector<VkDescriptorImageInfo>> image_infos(resources.size());
@@ -635,8 +644,8 @@ bool vulkan_render_backend::update_runtime_texture_descriptors(gpu_material& mat
         {
             const auto expected_type = material_texture_resource_type(resource.name);
             if (!expected_type)
-                return reject_runtime_material(material, "unsupported reflected Material ABI texture resource '" +
-                                                             resource.name + "'");
+                return reject_runtime_material(
+                    material, "unsupported reflected Material ABI texture resource '" + resource.name + "'", &runtime);
             for (std::uint32_t dimension_slot = 0; dimension_slot < resource.count; ++dimension_slot)
             {
                 const auto binding = std::ranges::find_if(
@@ -644,8 +653,8 @@ bool vulkan_render_backend::update_runtime_texture_descriptors(gpu_material& mat
                     [expected_type, dimension_slot](const material_runtime_texture_binding& value)
                     { return value.type == *expected_type && value.dimension_slot == dimension_slot; });
                 if (binding == material.data.runtime_program->texture_bindings.end())
-                    return reject_runtime_material(material,
-                                                   "compiled Material ABI texture binding table is incomplete");
+                    return reject_runtime_material(
+                        material, "compiled Material ABI texture binding table is incomplete", &runtime);
 
                 VkImageView view = binding->semantic == texture_semantic::normal ? neutral_normal_view_ : white_view_;
                 const auto handle = runtime_texture_handle(material, binding->slot);
@@ -664,8 +673,10 @@ bool vulkan_render_backend::update_runtime_texture_descriptors(gpu_material& mat
                     {
                         if (found->second.data.dimension != material_texture_dimension(*expected_type))
                             return reject_runtime_material(
-                                material, std::string(material_texture_type_name(*expected_type)) +
-                                              " material binding received a texture with incompatible dimensionality");
+                                material,
+                                std::string(material_texture_type_name(*expected_type)) +
+                                    " material binding received a texture with incompatible dimensionality",
+                                &runtime);
                         if (binding->semantic != texture_semantic::generic_color &&
                             !valid_texture_color_space(binding->semantic, found->second.data.color_space))
                         {
@@ -689,7 +700,7 @@ bool vulkan_render_backend::update_runtime_texture_descriptors(gpu_material& mat
             infos[0] = {graph_sampler, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED};
 
         VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        write.dstSet = material.runtime.descriptor_sets[frame_slot];
+        write.dstSet = runtime.descriptor_sets[frame_slot];
         write.dstBinding = resource.binding;
         write.descriptorCount = static_cast<std::uint32_t>(infos.size());
         write.descriptorType = runtime_descriptor_type(resource.kind);
@@ -704,7 +715,8 @@ bool vulkan_render_backend::update_runtime_texture_descriptors(gpu_material& mat
 bool vulkan_render_backend::create_runtime_material_descriptors(gpu_material& material,
                                                                 const material_runtime_pass& pass)
 {
-    material.runtime.descriptor_pass = pass.pass;
+    auto& runtime = pass.pass == material_pass::shadow ? material.shadow_runtime : material.runtime;
+    runtime.descriptor_pass = pass.pass;
     const auto& reflection = pass.compiled.reflection;
     std::vector<const shader_resource_descriptor*> resources;
     resources.reserve(reflection.resources.size());
@@ -712,12 +724,12 @@ bool vulkan_render_backend::create_runtime_material_descriptors(gpu_material& ma
     {
         if (is_forward_scene_resource(resource)) continue;
         if (resource.set != 0u)
-            return reject_runtime_material(material,
-                                           "compiled Material ABI contains an unsupported engine resource set");
+            return reject_runtime_material(
+                material, "compiled Material ABI contains an unsupported engine resource set", &runtime);
         const auto descriptor_type = runtime_descriptor_type(resource.kind);
         if (descriptor_type == VK_DESCRIPTOR_TYPE_MAX_ENUM)
-            return reject_runtime_material(material,
-                                           "unsupported reflected Material ABI resource '" + resource.name + "'");
+            return reject_runtime_material(
+                material, "unsupported reflected Material ABI resource '" + resource.name + "'", &runtime);
         const bool supported_name =
             (resource.kind == shader_resource_kind::constant_buffer &&
              (resource.name == "arcMaterialParameters" || resource.name == "arcFrame")) ||
@@ -725,8 +737,8 @@ bool vulkan_render_backend::create_runtime_material_descriptors(gpu_material& ma
              material_texture_resource_type(resource.name).has_value()) ||
             (resource.kind == shader_resource_kind::sampler && resource.name == "arcMaterialSampler");
         if (!supported_name)
-            return reject_runtime_material(material,
-                                           "unsupported reflected Material ABI resource '" + resource.name + "'");
+            return reject_runtime_material(
+                material, "unsupported reflected Material ABI resource '" + resource.name + "'", &runtime);
         resources.push_back(&resource);
     }
     if (resources.empty()) return true;
@@ -734,8 +746,8 @@ bool vulkan_render_backend::create_runtime_material_descriptors(gpu_material& ma
     std::ranges::sort(resources, {}, [](const shader_resource_descriptor* resource) { return resource->binding; });
     for (std::size_t index = 1; index < resources.size(); ++index)
         if (resources[index - 1]->binding == resources[index]->binding)
-            return reject_runtime_material(material,
-                                           "compiled Material ABI reflection contains duplicate descriptor bindings");
+            return reject_runtime_material(
+                material, "compiled Material ABI reflection contains duplicate descriptor bindings", &runtime);
 
     std::vector<VkDescriptorSetLayoutBinding> bindings;
     bindings.reserve(resources.size());
@@ -745,8 +757,8 @@ bool vulkan_render_backend::create_runtime_material_descriptors(gpu_material& ma
     VkDescriptorSetLayoutCreateInfo layout{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     layout.bindingCount = static_cast<std::uint32_t>(bindings.size());
     layout.pBindings = bindings.data();
-    if (vkCreateDescriptorSetLayout(device_, &layout, nullptr, &material.runtime.descriptor_set_layout) != VK_SUCCESS)
-        return reject_runtime_material(material, "failed to create reflected Material ABI descriptor layout");
+    if (vkCreateDescriptorSetLayout(device_, &layout, nullptr, &runtime.descriptor_set_layout) != VK_SUCCESS)
+        return reject_runtime_material(material, "failed to create reflected Material ABI descriptor layout", &runtime);
 
     const auto frame_count = frame_resource_count();
     std::array<std::uint32_t, 3> descriptor_counts{};
@@ -776,32 +788,32 @@ bool vulkan_render_backend::create_runtime_material_descriptors(gpu_material& ma
     pool.maxSets = frame_count;
     pool.poolSizeCount = static_cast<std::uint32_t>(pool_sizes.size());
     pool.pPoolSizes = pool_sizes.data();
-    if (vkCreateDescriptorPool(device_, &pool, nullptr, &material.runtime.descriptor_pool) != VK_SUCCESS)
-        return reject_runtime_material(material, "failed to create reflected Material ABI descriptor pool");
+    if (vkCreateDescriptorPool(device_, &pool, nullptr, &runtime.descriptor_pool) != VK_SUCCESS)
+        return reject_runtime_material(material, "failed to create reflected Material ABI descriptor pool", &runtime);
 
-    material.runtime.descriptor_sets.resize(frame_count);
-    std::vector<VkDescriptorSetLayout> layouts(frame_count, material.runtime.descriptor_set_layout);
+    runtime.descriptor_sets.resize(frame_count);
+    std::vector<VkDescriptorSetLayout> layouts(frame_count, runtime.descriptor_set_layout);
     VkDescriptorSetAllocateInfo allocate{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
-    allocate.descriptorPool = material.runtime.descriptor_pool;
+    allocate.descriptorPool = runtime.descriptor_pool;
     allocate.descriptorSetCount = frame_count;
     allocate.pSetLayouts = layouts.data();
-    if (vkAllocateDescriptorSets(device_, &allocate, material.runtime.descriptor_sets.data()) != VK_SUCCESS)
-        return reject_runtime_material(material, "failed to allocate reflected Material ABI descriptor sets");
+    if (vkAllocateDescriptorSets(device_, &allocate, runtime.descriptor_sets.data()) != VK_SUCCESS)
+        return reject_runtime_material(material, "failed to allocate reflected Material ABI descriptor sets", &runtime);
 
     const bool needs_parameters =
         std::ranges::any_of(resources, [](const auto* resource) { return resource->name == "arcMaterialParameters"; });
     const bool needs_frame =
         std::ranges::any_of(resources, [](const auto* resource) { return resource->name == "arcFrame"; });
-    if (needs_parameters) material.runtime.parameter_buffers.resize(frame_count);
-    if (needs_frame) material.runtime.frame_buffers.resize(frame_count);
+    if (needs_parameters) runtime.parameter_buffers.resize(frame_count);
+    if (needs_frame) runtime.frame_buffers.resize(frame_count);
 
     for (std::uint32_t slot = 0; slot < frame_count; ++slot)
     {
-        if (needs_parameters && !update_runtime_parameter_buffer(material.runtime.parameter_buffers[slot],
-                                                                 material.data, *material.data.runtime_program))
-            return reject_runtime_material(material, "failed to allocate Material ABI parameter buffer");
-        if (needs_frame && !update_runtime_frame_buffer(material.runtime.frame_buffers[slot]))
-            return reject_runtime_material(material, "failed to allocate Material ABI frame buffer");
+        if (needs_parameters && !update_runtime_parameter_buffer(runtime.parameter_buffers[slot], material.data,
+                                                                 *material.data.runtime_program))
+            return reject_runtime_material(material, "failed to allocate Material ABI parameter buffer", &runtime);
+        if (needs_frame && !update_runtime_frame_buffer(runtime.frame_buffers[slot]))
+            return reject_runtime_material(material, "failed to allocate Material ABI frame buffer", &runtime);
 
         std::vector<VkDescriptorBufferInfo> infos;
         std::vector<VkWriteDescriptorSet> writes;
@@ -811,14 +823,13 @@ bool vulkan_render_backend::create_runtime_material_descriptors(gpu_material& ma
         {
             if (resource->kind != shader_resource_kind::constant_buffer) continue;
             const bool parameters = resource->name == "arcMaterialParameters";
-            const auto& buffer =
-                parameters ? material.runtime.parameter_buffers[slot] : material.runtime.frame_buffers[slot];
+            const auto& buffer = parameters ? runtime.parameter_buffers[slot] : runtime.frame_buffers[slot];
             const auto range = parameters ? static_cast<VkDeviceSize>(std::max<std::size_t>(
                                                 material.data.runtime_program->parameter_block_size, 16u))
                                           : static_cast<VkDeviceSize>(sizeof(float) * 4u);
             infos.push_back({buffer.buffer, 0u, range});
             VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-            write.dstSet = material.runtime.descriptor_sets[slot];
+            write.dstSet = runtime.descriptor_sets[slot];
             write.dstBinding = resource->binding;
             write.descriptorCount = 1u;
             write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
@@ -828,7 +839,7 @@ bool vulkan_render_backend::create_runtime_material_descriptors(gpu_material& ma
         if (!writes.empty())
             vkUpdateDescriptorSets(device_, static_cast<std::uint32_t>(writes.size()), writes.data(), 0u, nullptr);
         if (!update_runtime_texture_descriptors(material, slot, pass))
-            return reject_runtime_material(material, "failed to update Material ABI texture descriptors");
+            return reject_runtime_material(material, "failed to update Material ABI texture descriptors", &runtime);
     }
     return true;
 }
@@ -946,6 +957,109 @@ bool vulkan_render_backend::create_runtime_gbuffer_pipeline(gpu_material& materi
         return reject_runtime_material(material, "failed to create compiled Material ABI G-buffer pipeline: " +
                                                      describe_vk_result(result));
     retain_runtime_material_pipeline(material, material_pass::gbuffer);
+    return true;
+}
+
+bool vulkan_render_backend::create_runtime_shadow_pipeline(gpu_material& material, const material_runtime_pass& pass)
+{
+    auto& runtime = material.shadow_runtime;
+    if (reuse_runtime_material_pipeline(material, material_pass::shadow)) return true;
+    VkShaderModule vert = create_shader_module(builtin::gbuffer_vert_spv, std::size(builtin::gbuffer_vert_spv));
+    VkShaderModule frag = create_shader_module(pass.compiled.bytecode);
+    if (vert == VK_NULL_HANDLE || frag == VK_NULL_HANDLE)
+    {
+        if (vert != VK_NULL_HANDLE) vkDestroyShaderModule(device_, vert, nullptr);
+        if (frag != VK_NULL_HANDLE) vkDestroyShaderModule(device_, frag, nullptr);
+        return reject_runtime_material(material, "failed to create compiled Material ABI shader module", &runtime);
+    }
+
+    VkPushConstantRange push{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0u,
+                             sizeof(mesh_push_constants)};
+    VkPipelineLayoutCreateInfo layout{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    if (runtime.descriptor_set_layout != VK_NULL_HANDLE)
+    {
+        layout.setLayoutCount = 1u;
+        layout.pSetLayouts = &runtime.descriptor_set_layout;
+    }
+    layout.pushConstantRangeCount = 1u;
+    layout.pPushConstantRanges = &push;
+    if (vkCreatePipelineLayout(device_, &layout, nullptr, &runtime.pipeline_layout) != VK_SUCCESS)
+    {
+        vkDestroyShaderModule(device_, vert, nullptr);
+        vkDestroyShaderModule(device_, frag, nullptr);
+        return reject_runtime_material(material, "failed to create compiled Material ABI pipeline layout", &runtime);
+    }
+
+    std::array<VkPipelineShaderStageCreateInfo, 2> stages{};
+    stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
+    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    stages[0].module = vert;
+    stages[0].pName = "main";
+    stages[1] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
+    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stages[1].module = frag;
+    stages[1].pName = "main";
+
+    const std::array bindings{VkVertexInputBindingDescription{0u, sizeof(mesh_vertex), VK_VERTEX_INPUT_RATE_VERTEX},
+                              VkVertexInputBindingDescription{1u, sizeof(mesh_vertex), VK_VERTEX_INPUT_RATE_VERTEX}};
+    const std::array<VkVertexInputAttributeDescription, 6> attributes{
+        VkVertexInputAttributeDescription{0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(mesh_vertex, position)},
+        VkVertexInputAttributeDescription{1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(mesh_vertex, normal)},
+        VkVertexInputAttributeDescription{2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(mesh_vertex, texcoord)},
+        VkVertexInputAttributeDescription{3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(mesh_vertex, color)},
+        VkVertexInputAttributeDescription{4, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(mesh_vertex, tangent)},
+        VkVertexInputAttributeDescription{5, 1, VK_FORMAT_R32G32B32_SFLOAT, offsetof(mesh_vertex, position)}};
+    VkPipelineVertexInputStateCreateInfo vertex_input{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    vertex_input.vertexBindingDescriptionCount = static_cast<std::uint32_t>(bindings.size());
+    vertex_input.pVertexBindingDescriptions = bindings.data();
+    vertex_input.vertexAttributeDescriptionCount = static_cast<std::uint32_t>(attributes.size());
+    vertex_input.pVertexAttributeDescriptions = attributes.data();
+    VkPipelineInputAssemblyStateCreateInfo input_assembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+    input_assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    VkPipelineViewportStateCreateInfo viewport{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+    viewport.viewportCount = 1u;
+    viewport.scissorCount = 1u;
+    VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+    raster.polygonMode = VK_POLYGON_MODE_FILL;
+    raster.cullMode = VK_CULL_MODE_NONE;
+    raster.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    raster.lineWidth = 1.0f;
+    raster.depthBiasEnable = VK_TRUE;
+    raster.depthBiasConstantFactor = 1.25f;
+    raster.depthBiasSlopeFactor = 1.75f;
+    VkPipelineMultisampleStateCreateInfo multisample{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    VkPipelineDepthStencilStateCreateInfo depth{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+    depth.depthTestEnable = VK_TRUE;
+    depth.depthWriteEnable = VK_TRUE;
+    depth.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+    const std::array<VkDynamicState, 2> dynamic_states{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+    VkPipelineDynamicStateCreateInfo dynamic{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+    dynamic.dynamicStateCount = static_cast<std::uint32_t>(dynamic_states.size());
+    dynamic.pDynamicStates = dynamic_states.data();
+    VkPipelineRenderingCreateInfo rendering{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
+    rendering.depthAttachmentFormat = depth_format_;
+    VkGraphicsPipelineCreateInfo pipeline{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+    pipeline.pNext = &rendering;
+    pipeline.stageCount = static_cast<std::uint32_t>(stages.size());
+    pipeline.pStages = stages.data();
+    pipeline.pVertexInputState = &vertex_input;
+    pipeline.pInputAssemblyState = &input_assembly;
+    pipeline.pViewportState = &viewport;
+    pipeline.pRasterizationState = &raster;
+    pipeline.pMultisampleState = &multisample;
+    pipeline.pDepthStencilState = &depth;
+    pipeline.pDynamicState = &dynamic;
+    pipeline.layout = runtime.pipeline_layout;
+    const auto result =
+        vkCreateGraphicsPipelines(device_, vk_pipeline_cache_, 1u, &pipeline, nullptr, &runtime.shadow_pipeline);
+    vkDestroyShaderModule(device_, vert, nullptr);
+    vkDestroyShaderModule(device_, frag, nullptr);
+    if (result != VK_SUCCESS)
+        return reject_runtime_material(
+            material, "failed to create compiled Material ABI shadow pipeline: " + describe_vk_result(result),
+            &runtime);
+    retain_runtime_material_pipeline(material, material_pass::shadow);
     return true;
 }
 
@@ -1281,6 +1395,49 @@ bool vulkan_render_backend::ensure_runtime_gbuffer_pipeline(gpu_material& materi
     if (!create_runtime_gbuffer_pipeline(material, *pass)) return false;
     arc::diagnostics::debug("render.vulkan",
                             "Using compiled Material ABI G-buffer pass for '" + material.data.name + "'");
+    return true;
+}
+
+bool vulkan_render_backend::ensure_runtime_shadow_pipeline(gpu_material& material)
+{
+    auto& runtime = material.shadow_runtime;
+    const auto* program = material.data.runtime_program.get();
+    if (program == nullptr) return false;
+    if (runtime.failed && runtime.generation == program->generation) return false;
+    if (runtime.shadow_pipeline != VK_NULL_HANDLE && runtime.generation == program->generation &&
+        runtime.descriptor_pass == material_pass::shadow &&
+        (runtime.descriptor_set_layout == VK_NULL_HANDLE || runtime.descriptor_sets.size() == frame_resource_count()))
+        return true;
+
+    if (runtime.shadow_pipeline != VK_NULL_HANDLE || runtime.forward_pipeline != VK_NULL_HANDLE ||
+        runtime.water_forward_pipeline != VK_NULL_HANDLE || runtime.pipeline_layout != VK_NULL_HANDLE ||
+        runtime.water_pipeline_layout != VK_NULL_HANDLE || runtime.descriptor_pool != VK_NULL_HANDLE ||
+        runtime.descriptor_set_layout != VK_NULL_HANDLE || !runtime.parameter_buffers.empty() ||
+        !runtime.frame_buffers.empty())
+    {
+        wait_for_in_flight_frames();
+        destroy_material_runtime(runtime);
+    }
+    runtime.generation = program->generation;
+
+    if (!material_runtime_program_compatible(*program))
+        return reject_runtime_material(material,
+                                       "unsupported compiled Material ABI contract version (got pass " +
+                                           std::to_string(program->contract_version) + " / ABI " +
+                                           std::to_string(program->material_abi) + ", expected pass " +
+                                           std::to_string(material_pass_contract_version) + " / ABI " +
+                                           std::to_string(material_abi_version) + ')',
+                                       &runtime);
+    if (material.data.alpha_mode == material_alpha_mode::blend)
+        return reject_runtime_material(material, "blended compiled materials require the forward pass", &runtime);
+    const auto* pass = runtime_material_pass(material, material_pass::shadow);
+    if (pass == nullptr || pass->compiled.bytecode.empty())
+        return reject_runtime_material(material, "compiled material does not provide an executable shadow pass",
+                                       &runtime);
+    if (!create_runtime_material_descriptors(material, *pass)) return false;
+    if (!create_runtime_shadow_pipeline(material, *pass)) return false;
+    arc::diagnostics::debug("render.vulkan",
+                            "Using compiled Material ABI shadow pass for '" + material.data.name + "'");
     return true;
 }
 
