@@ -10,6 +10,7 @@
 #include <arc/render/virtual_shadow.h>
 #include <arc/water/ocean_simulation.h>
 
+#include "atomic_snapshot.h"
 #include "vulkan_swapchain.h"
 
 #include <volk.h>
@@ -1608,9 +1609,9 @@ private:
     object_pick_readback in_flight_pick_;
     // Queries may run on the editor thread while presentation completes a frame.
     // Publish immutable snapshots so readers retain the storage they are copying.
-    std::atomic<std::shared_ptr<const render_backend_frame_profile>> published_profile_;
-    std::atomic<std::shared_ptr<const render_frame_capture_request>> pending_capture_request_;
-    std::atomic<std::shared_ptr<const render_frame_capture_result>> published_capture_;
+    backend_detail::atomic_snapshot<render_backend_frame_profile> published_profile_;
+    backend_detail::atomic_snapshot<render_frame_capture_request> pending_capture_request_;
+    backend_detail::atomic_snapshot<render_frame_capture_result> published_capture_;
     gpu_buffer capture_readback_buffer_;
     VkDeviceSize capture_readback_capacity_{};
     frame_capture_readback in_flight_capture_;
