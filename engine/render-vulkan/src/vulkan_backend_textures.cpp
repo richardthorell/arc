@@ -889,18 +889,18 @@ void vulkan_render_backend::upload_material(const material_upload_event& event)
     if (!event.material) return;
 
     auto& material = materials_[resource_key(event.handle)];
-    if (material.runtime.gbuffer_pipeline != VK_NULL_HANDLE || material.runtime.pipeline_layout != VK_NULL_HANDLE ||
-        material.runtime.descriptor_pool != VK_NULL_HANDLE ||
-        material.runtime.descriptor_set_layout != VK_NULL_HANDLE || !material.runtime.parameter_buffers.empty() ||
-        !material.runtime.frame_buffers.empty())
-    {
-        auto retired = std::move(material.runtime);
-        material.runtime = {};
-        deferred_releases_.defer(last_profile_.frame_index + frame_resource_count(),
-                                 [this, retired = std::move(retired)]() mutable { destroy_material_runtime(retired); });
-    }
-    else
-        material.runtime = {};
+    // Retire both pass states together; shadow descriptors may still be bound by
+    // an in-flight frame when a material or texture binding is reimported.
+    auto retired = std::move(material.runtime);
+    auto retired_shadow = std::move(material.shadow_runtime);
+    material.runtime = {};
+    material.shadow_runtime = {};
+    deferred_releases_.defer(last_profile_.frame_index + frame_resource_count(),
+                             [this, retired = std::move(retired), retired_shadow = std::move(retired_shadow)]() mutable
+                             {
+                                 destroy_material_runtime(retired);
+                                 destroy_material_runtime(retired_shadow);
+                             });
     material.data = *event.material;
 }
 

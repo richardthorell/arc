@@ -485,6 +485,87 @@ TEST_CASE("Vulkan skinned motion includes deformation with stationary camera and
 }
 
 #if defined(ARC_CAPTURE_MATERIAL_COMPILER)
+TEST_CASE("Vulkan compiled cutouts retain graph opacity in shadow passes", "[gpu][capture][materials][shadows]")
+{
+    material_descriptor cutout;
+    cutout.alpha_mode = material_alpha_mode::masked;
+    const std::string evaluator = "ArcSurfaceData arc_evaluate_material(ArcSurfaceInput input) { "
+                                  "ArcSurfaceData s = arcDefaultSurface(input.normalWS); "
+                                  "s.opacity = input.positionWS.x > 0 ? 1 : 0; s.alphaCutoff = 0.5; return s; }";
+    cutout = compile_capture_material(cutout, evaluator);
+    const auto shadow = compile_capture_material(cutout, evaluator, material_pass::shadow);
+    auto program = std::make_shared<material_runtime_program>(*cutout.runtime_program);
+    program->passes.push_back(shadow.runtime_program->passes.front());
+    cutout.runtime_program = program;
+
+    for (const auto kind : {shadow_light_kind::directional, shadow_light_kind::spot, shadow_light_kind::point})
+    {
+        CAPTURE(kind);
+        capture_fixture fixture(false, anti_aliasing_method::disabled);
+        area_receiver(fixture);
+        fixture.world.area_lights.clear();
+        fixture.world.shadows_enabled = true;
+        const shadow_settings settings{.enabled = true,
+                                       .resolution = 1024,
+                                       .bias = 0.0f,
+                                       .normal_bias = 0.0f,
+                                       .strength = 1.0f,
+                                       .filter = shadow_filter::none,
+                                       .contact_shadows = false,
+                                       .cache_mode = shadow_cache_mode::always_update,
+                                       .map_method = shadow_map_method::conventional};
+        if (kind == shadow_light_kind::directional)
+            fixture.world.directional_lights = {
+                {.direction = {0, 0, -1}, .intensity = 10, .casts_shadows = true, .shadow = settings}};
+        else if (kind == shadow_light_kind::spot)
+            fixture.world.spot_lights = {{.object_id = make_render_object_id(70, 1),
+                                          .position = {0, 0, 3},
+                                          .direction = {0, 0, -1},
+                                          .intensity = 100,
+                                          .range = 10,
+                                          .inner_angle = 0.8f,
+                                          .outer_angle = 1.0f,
+                                          .casts_shadows = true,
+                                          .intensity_unit = light_intensity_unit::candela,
+                                          .shadow = settings}};
+        else
+            fixture.world.point_lights = {{.object_id = make_render_object_id(70, 1),
+                                           .position = {0, 0, 3},
+                                           .intensity = 100,
+                                           .range = 10,
+                                           .casts_shadows = true,
+                                           .intensity_unit = light_intensity_unit::candela,
+                                           .shadow = settings}};
+
+        fixture.world.items[0].casts_shadows = false;
+        auto caster = fixture.world.items[0];
+        caster.object_id = make_render_object_id(42, 1);
+        caster.material = fixture.service.create_material(cutout);
+        // Behind the receiver in the identity camera, but between it and the light.
+        caster.model(2, 3) = 0.3f;
+        caster.world_bounds = {{-1, -1, 0.8f}, {1, 1, 0.8f}};
+        fixture.world.items.push_back(caster);
+        const auto unshadowed = fixture.capture(0, true);
+        fixture.world.items[1].casts_shadows = true;
+        const auto shadowed = fixture.capture(0, true);
+        for (const auto x : {24u, 40u})
+        {
+            const auto pixel = 32u * 64u + x;
+            const auto lit = hdr_pixel(unshadowed, pixel)[0];
+            const auto actual = hdr_pixel(shadowed, pixel)[0];
+            CAPTURE(x, lit, actual);
+            REQUIRE(lit > 0.01f);
+            if (x < 32u)
+                CHECK(actual == Catch::Approx(lit).epsilon(0.03f));
+            else
+                CHECK(actual < lit * 0.2f);
+        }
+        // Both pipelines remain cached across frames rather than invalidating one another.
+        const auto warm = fixture.capture(0, true);
+        CHECK(warm.profile.compiled_material_pipeline_creations == 0);
+    }
+}
+
 TEST_CASE("Vulkan compiled cutouts preserve color and depth through holes", "[gpu][capture][materials]")
 {
     for (const bool foreground_first : {false, true})
