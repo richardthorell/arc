@@ -85,6 +85,7 @@ inline constexpr artifact_schema_id material_function{0xa7ca55e700000004ull, 0x0
 inline constexpr artifact_schema_id material_textures{0xa7ca55e700000004ull, 0x000000000000000eull};
 inline constexpr artifact_schema_id data_asset{0xa7ca55e700000004ull, 0x000000000000000full};
 inline constexpr artifact_schema_id photometric_profile{0xa7ca55e700000004ull, 0x0000000000000013ull};
+inline constexpr artifact_schema_id collision{0xa7ca55e700000004ull, 0x0000000000000014ull};
 } // namespace artifact_schemas
 
 enum class cook_platform : std::uint8_t

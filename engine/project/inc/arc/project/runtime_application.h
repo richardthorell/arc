@@ -18,6 +18,7 @@
 
 namespace arc::project
 {
+class runtime_physics_service;
 
 /** A verified, bounded cooked scene payload, held until world registration. */
 struct packaged_scene_payload
@@ -103,6 +104,7 @@ private:
     packaged_game_registrations registrations_;
     std::vector<packaged_scene_payload> scenes_;
     runtime_catalog_session* catalog_{};
+    runtime_physics_service* physics_{};
 };
 
 using packaged_application_result = core::result<std::unique_ptr<packaged_runtime_application>, project_error>;

@@ -118,6 +118,8 @@ bool populate_component(ecs::world& destination, ecs::entity entity,
     ARC_DECODE_SCENE_COMPONENT(water_component);
     ARC_DECODE_SCENE_COMPONENT(vegetation_component);
     ARC_DECODE_SCENE_COMPONENT(decal_component);
+    ARC_DECODE_SCENE_COMPONENT(static_collider_component);
+    ARC_DECODE_SCENE_COMPONENT(character_controller_component);
     ARC_DECODE_SCENE_COMPONENT(ecs::prefab_instance_component);
     ARC_DECODE_SCENE_COMPONENT(ecs::world_region_component);
 #undef ARC_DECODE_SCENE_COMPONENT

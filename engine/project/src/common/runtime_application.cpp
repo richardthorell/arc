@@ -3,6 +3,7 @@
 #include <arc/project/runtime_content_service.h>
 #include <arc/project/runtime_render_control.h>
 #include <arc/project/runtime_animation_service.h>
+#include <arc/project/runtime_physics_service.h>
 
 #include <arc/assets/assets.h>
 #include <arc/assets/package_artifact_reader.h>
@@ -116,6 +117,7 @@ void packaged_runtime_application::register_services(framework::runtime_service_
     services.emplace<runtime_content_service>(*catalog_);
     services.emplace<runtime_render_control>();
     services.emplace<runtime_animation_service>();
+    physics_ = &services.emplace<runtime_physics_service>();
     if (registrations_.services) registrations_.services(services);
 }
 
@@ -179,6 +181,14 @@ void packaged_runtime_application::register_worlds(framework::runtime_world_mana
                     if (error.field.empty()) error.field = "startupScenes";
                     if (error.message.empty()) error.message = "Cooked scene materialization failed";
                     throw packaged_runtime_startup_error(std::move(error));
+                }
+                if (!world.entities().view<scene::static_collider_component>().entities().empty() ||
+                    !world.entities().view<scene::character_controller_component>().entities().empty())
+                {
+                    const auto attached = physics_->attach(world, *catalog_);
+                    if (!attached)
+                        throw packaged_runtime_startup_error(
+                            failure(project_error_code::invalid_scene, "physics", attached.error()));
                 }
             }
         }
