@@ -96,6 +96,7 @@ int main()
     require(!player.pressed("reset"), "A newly enabled context must not replay suppressed taps");
     button(key::r, true);
     input.release_all();
+    require(!player.pressed("reset") && !player.down("reset"), "Focus loss cancels a pending press immediately");
     input.begin_frame();
     require(!player.down("reset") && !player.pressed("reset") && !player.released("reset"),
             "Focus-loss release followed by a new frame clears pending actions");

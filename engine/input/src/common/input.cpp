@@ -422,7 +422,11 @@ bool input_system::submit_axis(input_device_id id, input_control control, float 
 void input_system::release_all()
 {
     for (auto& [_, player] : players_)
+    {
+        // Focus loss cancels pending presses as well as held controls.
+        player->clear_action_edges();
         player->update_action_edges(true);
+    }
     const std::uint32_t position_x = control_key(make_mouse_axis_control(mouse_axis::position_x));
     const std::uint32_t position_y = control_key(make_mouse_axis_control(mouse_axis::position_y));
 
