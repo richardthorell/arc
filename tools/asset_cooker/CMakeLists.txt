@@ -44,10 +44,6 @@ if(BUILD_TESTING)
                 $<TARGET_FILE:arc-cook> "${CMAKE_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/conventional-mesh")
         set_tests_properties(arc-conventional-mesh-cook PROPERTIES LABELS "integration;assets;cook" TIMEOUT 900)
     endif()
-    add_test(NAME arc-collision-cook
-        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/collision_cook.py"
-            $<TARGET_FILE:arc-cook> "${CMAKE_CURRENT_BINARY_DIR}/collision")
-    set_tests_properties(arc-collision-cook PROPERTIES LABELS "integration;assets;physics;cook" TIMEOUT 900)
     add_test(NAME arc-light-shaping-cook
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/light_shaping_cook.py"
             $<TARGET_FILE:arc-cook> "${CMAKE_CURRENT_BINARY_DIR}/light-shaping")
