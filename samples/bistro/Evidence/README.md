@@ -231,6 +231,37 @@ stalls. Full Bistro acceptance is repeated separately.
 
 ![Large hierarchy with bounded mounted rows and a functioning viewport](editor-hierarchy-2027-01-01.png)
 
+### Full-scene Play after presentation and hierarchy fixes
+
+The [full-scene record](editor-windowed-play-2027-01-01.json) supersedes the
+camera/HUD and texture-delivery failures above for the tested run. Bistro's
+4,715 entities now render from the gameplay spawn with a readable HUD. Actual
+right-click capture and keyboard movement change the camera. Pause/Resume,
+Stop, a second Play and normal Close succeed without forced termination or
+saved authoring edits. Six-channel captures report zero Vulkan validation
+errors and no anomalies. No pointer-capture exception or shared-texture release
+error occurs in this run; arbitrary Chromium stall recovery is not established.
+
+![Bistro gameplay camera and HUD in the editor](editor-windowed-play-2027-01-01.png)
+
+The [editor UI image](editor-windowed-play-ui-2027-01-01.png) also shows the
+bounded hierarchy beside the active Play viewport. These are inspected
+diagnostics, not frozen reference images or timing measurements.
+
+Two quick reset taps failed: a press and release arriving before the next
+simulation tick were both discarded by the input action edge calculation.
+The new core regression fails before the fix and passes afterward. ARC now
+retains complete action transitions until the next frame, including chords,
+alternative bindings, analog thresholds and device disconnects. All thirteen
+input test executables pass. The scheduled Bistro fixture now sends both reset
+events within one fixed step; live retesting against the matching rebuilt SDK
+is tracked separately.
+
+Full manual exterior/interior/return traversal, motion review, compiled cutout
+shadows, glass fidelity, frozen references, the dedicated workflow and the
+Shipping performance target remain open. Cold load and pipeline preparation
+also remain slow.
+
 Environment artwork: Amazon Lumberyard Bistro, distributed by NVIDIA ORCA under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Original attribution and
 notices are preserved in `Content/Source/Bistro` and described in the sample's

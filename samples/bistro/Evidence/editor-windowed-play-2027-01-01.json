@@ -1,0 +1,730 @@
+{
+  "schemaVersion": 1,
+  "date": "2027-01-01",
+  "sourceCommit": "b7bd94625f09e08c56b9eadb3d6c55daadff14e1",
+  "nativeSourceCommit": "f19fa00f",
+  "configuration": "RelWithDebInfo editor; Vulkan validation and capture enabled",
+  "checks": [
+    {
+      "step": "play",
+      "scene": {
+        "sceneGuid": "df48af42-eb3c-4b07-8df5-b0b899a23554",
+        "sceneName": "Bistro",
+        "sceneRevision": 2,
+        "worldEpoch": 2,
+        "totalEntityCount": 4715,
+        "dirty": false
+      },
+      "capture": {
+        "succeeded": true,
+        "frameIndex": 93,
+        "shaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+        "validationEnabled": true,
+        "validationErrors": 0,
+        "renderPath": "deferred",
+        "camera": {
+          "position": [
+            -12.00281,
+            1.936645,
+            6.001405
+          ],
+          "forward": [
+            0.783327,
+            0,
+            -0.62161
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "projectionType": "perspective",
+          "nearPlane": 0.05,
+          "farPlane": 500,
+          "renderExtent": [
+            1226,
+            878
+          ],
+          "outputExtent": [
+            1226,
+            878
+          ],
+          "viewProjection": [
+            0.77089,
+            -0.000496,
+            0.783405,
+            0.783327,
+            0,
+            1.732051,
+            0,
+            0,
+            0.971772,
+            0.000393,
+            -0.621672,
+            -0.62161,
+            3.420855,
+            -3.362677,
+            13.083966,
+            13.132658
+          ],
+          "inverseViewProjection": [
+            0.501133,
+            0,
+            0.631507,
+            0,
+            0,
+            0.57735,
+            0,
+            0,
+            240.035858,
+            -38.729614,
+            -120.017929,
+            -19.998304,
+            -239.276443,
+            38.733852,
+            119.408455,
+            20.000305
+          ],
+          "projection": [
+            1.240408,
+            0,
+            0,
+            0,
+            0,
+            1.732051,
+            0,
+            0,
+            0.000204,
+            0.000633,
+            -1.0001,
+            -1,
+            0,
+            0,
+            -0.050005,
+            0
+          ],
+          "telemetry": {
+            "yawDegrees": 51.56620335639318,
+            "pitchDegrees": 0,
+            "rollDegrees": 0,
+            "forwardLength": 1.000000090514496,
+            "upLength": 1,
+            "orthogonality": 0
+          }
+        }
+      },
+      "channelsCaptured": [
+        "color",
+        "depth",
+        "objectId",
+        "normals",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "anomalies": []
+    },
+    {
+      "step": "moved",
+      "scene": {
+        "sceneGuid": "df48af42-eb3c-4b07-8df5-b0b899a23554",
+        "sceneName": "Bistro",
+        "sceneRevision": 2,
+        "worldEpoch": 2,
+        "totalEntityCount": 4715,
+        "dirty": false
+      },
+      "capture": {
+        "succeeded": true,
+        "frameIndex": 127,
+        "shaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+        "validationEnabled": true,
+        "validationErrors": 0,
+        "renderPath": "deferred",
+        "camera": {
+          "position": [
+            -11.88363,
+            1.942236,
+            5.900424
+          ],
+          "forward": [
+            0.783327,
+            0,
+            -0.62161
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "projectionType": "perspective",
+          "nearPlane": 0.05,
+          "farPlane": 500,
+          "renderExtent": [
+            1226,
+            878
+          ],
+          "outputExtent": [
+            1226,
+            878
+          ],
+          "viewProjection": [
+            0.770491,
+            0.000694,
+            0.783405,
+            0.783327,
+            0,
+            1.732051,
+            0,
+            0,
+            0.972089,
+            -0.000551,
+            -0.621672,
+            -0.62161,
+            3.420495,
+            -3.352556,
+            12.927823,
+            12.97653
+          ],
+          "inverseViewProjection": [
+            0.501133,
+            0,
+            0.631507,
+            0,
+            0,
+            0.57735,
+            0,
+            0,
+            237.647919,
+            -38.840687,
+            -117.996223,
+            -19.997923,
+            -236.888016,
+            38.844059,
+            117.386879,
+            19.999924
+          ],
+          "projection": [
+            1.240408,
+            0,
+            0,
+            0,
+            0,
+            1.732051,
+            0,
+            0,
+            0.000714,
+            -0.000886,
+            -1.0001,
+            -1,
+            0,
+            0,
+            -0.050005,
+            0
+          ],
+          "telemetry": {
+            "yawDegrees": 51.56620335639318,
+            "pitchDegrees": 0,
+            "rollDegrees": 0,
+            "forwardLength": 1.000000090514496,
+            "upLength": 1,
+            "orthogonality": 0
+          }
+        }
+      },
+      "channelsCaptured": [
+        "color",
+        "depth",
+        "objectId",
+        "normals",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "anomalies": []
+    },
+    {
+      "step": "paused",
+      "scene": {
+        "sceneGuid": "df48af42-eb3c-4b07-8df5-b0b899a23554",
+        "sceneName": "Bistro",
+        "sceneRevision": 2,
+        "worldEpoch": 2,
+        "totalEntityCount": 4715,
+        "dirty": false
+      },
+      "capture": {
+        "succeeded": true,
+        "frameIndex": 178,
+        "shaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+        "validationEnabled": true,
+        "validationErrors": 0,
+        "renderPath": "deferred",
+        "camera": {
+          "position": [
+            -11.88363,
+            1.942236,
+            5.900424
+          ],
+          "forward": [
+            0.783327,
+            0,
+            -0.62161
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "projectionType": "perspective",
+          "nearPlane": 0.05,
+          "farPlane": 500,
+          "renderExtent": [
+            1226,
+            878
+          ],
+          "outputExtent": [
+            1226,
+            878
+          ],
+          "viewProjection": [
+            0.77137,
+            -0.000694,
+            0.783405,
+            0.783327,
+            0,
+            1.732051,
+            0,
+            0,
+            0.971392,
+            0.000551,
+            -0.621672,
+            -0.62161,
+            3.435049,
+            -3.375547,
+            12.927823,
+            12.97653
+          ],
+          "inverseViewProjection": [
+            0.501133,
+            0,
+            0.631507,
+            0,
+            0,
+            0.57735,
+            0,
+            0,
+            237.647949,
+            -38.840687,
+            -117.996231,
+            -19.997923,
+            -236.888596,
+            38.845085,
+            117.386169,
+            19.999924
+          ],
+          "projection": [
+            1.240408,
+            0,
+            0,
+            0,
+            0,
+            1.732051,
+            0,
+            0,
+            -0.000408,
+            0.000886,
+            -1.0001,
+            -1,
+            0,
+            0,
+            -0.050005,
+            0
+          ],
+          "telemetry": {
+            "yawDegrees": 51.56620335639318,
+            "pitchDegrees": 0,
+            "rollDegrees": 0,
+            "forwardLength": 1.000000090514496,
+            "upLength": 1,
+            "orthogonality": 0
+          }
+        }
+      },
+      "channelsCaptured": [
+        "color",
+        "depth",
+        "objectId",
+        "normals",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "anomalies": []
+    },
+    {
+      "step": "restarted",
+      "scene": {
+        "sceneGuid": "df48af42-eb3c-4b07-8df5-b0b899a23554",
+        "sceneName": "Bistro",
+        "sceneRevision": 2,
+        "worldEpoch": 2,
+        "totalEntityCount": 4715,
+        "dirty": false
+      },
+      "capture": {
+        "succeeded": true,
+        "frameIndex": 204,
+        "shaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+        "validationEnabled": true,
+        "validationErrors": 0,
+        "renderPath": "deferred",
+        "camera": {
+          "position": [
+            -12.00281,
+            1.936645,
+            6.001405
+          ],
+          "forward": [
+            0.783327,
+            0,
+            -0.62161
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "projectionType": "perspective",
+          "nearPlane": 0.05,
+          "farPlane": 500,
+          "renderExtent": [
+            1226,
+            878
+          ],
+          "outputExtent": [
+            1226,
+            878
+          ],
+          "viewProjection": [
+            0.77121,
+            0.000496,
+            0.783405,
+            0.783327,
+            0,
+            1.732051,
+            0,
+            0,
+            0.971518,
+            -0.000393,
+            -0.621672,
+            -0.62161,
+            3.42621,
+            -3.346058,
+            13.083966,
+            13.132658
+          ],
+          "inverseViewProjection": [
+            0.501133,
+            0,
+            0.631507,
+            0,
+            0,
+            0.57735,
+            0,
+            0,
+            240.035858,
+            -38.729618,
+            -120.017929,
+            -19.998304,
+            -239.276642,
+            38.733128,
+            119.408195,
+            20.000305
+          ],
+          "projection": [
+            1.240408,
+            0,
+            0,
+            0,
+            0,
+            1.732051,
+            0,
+            0,
+            -0.000204,
+            -0.000633,
+            -1.0001,
+            -1,
+            0,
+            0,
+            -0.050005,
+            0
+          ],
+          "telemetry": {
+            "yawDegrees": 51.56620335639318,
+            "pitchDegrees": 0,
+            "rollDegrees": 0,
+            "forwardLength": 1.000000090514496,
+            "upLength": 1,
+            "orthogonality": 0
+          }
+        }
+      },
+      "channelsCaptured": [
+        "color",
+        "depth",
+        "objectId",
+        "normals",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "anomalies": []
+    },
+    {
+      "step": "second-move",
+      "scene": {
+        "sceneGuid": "df48af42-eb3c-4b07-8df5-b0b899a23554",
+        "sceneName": "Bistro",
+        "sceneRevision": 2,
+        "worldEpoch": 2,
+        "totalEntityCount": 4715,
+        "dirty": false
+      },
+      "capture": {
+        "succeeded": true,
+        "frameIndex": 261,
+        "shaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+        "validationEnabled": true,
+        "validationErrors": 0,
+        "renderPath": "deferred",
+        "camera": {
+          "position": [
+            -10.521576,
+            1.985156,
+            4.815094
+          ],
+          "forward": [
+            0.783327,
+            0,
+            -0.62161
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "projectionType": "perspective",
+          "nearPlane": 0.05,
+          "farPlane": 500,
+          "renderExtent": [
+            1226,
+            878
+          ],
+          "outputExtent": [
+            1226,
+            878
+          ],
+          "viewProjection": [
+            0.77089,
+            -0.000496,
+            0.783405,
+            0.783327,
+            0,
+            1.732051,
+            0,
+            0,
+            0.971772,
+            0.000393,
+            -0.621672,
+            -0.62161,
+            3.431809,
+            -3.445501,
+            11.186062,
+            11.234943
+          ],
+          "inverseViewProjection": [
+            0.501133,
+            0,
+            0.631507,
+            0,
+            0,
+            0.57735,
+            0,
+            0,
+            210.409653,
+            -39.699005,
+            -96.291862,
+            -19.997923,
+            -209.647278,
+            39.703342,
+            95.680016,
+            19.999924
+          ],
+          "projection": [
+            1.240408,
+            0,
+            0,
+            0,
+            0,
+            1.732051,
+            0,
+            0,
+            0.000204,
+            0.000633,
+            -1.0001,
+            -1,
+            0,
+            0,
+            -0.050005,
+            0
+          ],
+          "telemetry": {
+            "yawDegrees": 51.56620335639318,
+            "pitchDegrees": 0,
+            "rollDegrees": 0,
+            "forwardLength": 1.000000090514496,
+            "upLength": 1,
+            "orthogonality": 0
+          }
+        }
+      },
+      "channelsCaptured": [
+        "color",
+        "depth",
+        "objectId",
+        "normals",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "anomalies": []
+    },
+    {
+      "step": "settled-reset",
+      "scene": {
+        "sceneGuid": "df48af42-eb3c-4b07-8df5-b0b899a23554",
+        "sceneName": "Bistro",
+        "sceneRevision": 2,
+        "worldEpoch": 2,
+        "totalEntityCount": 4715,
+        "dirty": false
+      },
+      "capture": {
+        "succeeded": true,
+        "frameIndex": 277,
+        "shaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+        "validationEnabled": true,
+        "validationErrors": 0,
+        "renderPath": "deferred",
+        "camera": {
+          "position": [
+            -10.522705,
+            1.985138,
+            4.815673
+          ],
+          "forward": [
+            0.783327,
+            0,
+            -0.62161
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "projectionType": "perspective",
+          "nearPlane": 0.05,
+          "farPlane": 500,
+          "renderExtent": [
+            1226,
+            878
+          ],
+          "outputExtent": [
+            1226,
+            878
+          ],
+          "viewProjection": [
+            0.77089,
+            -0.000496,
+            0.783405,
+            0.783327,
+            0,
+            1.732051,
+            0,
+            0,
+            0.971772,
+            0.000393,
+            -0.621672,
+            -0.62161,
+            3.432117,
+            -3.445469,
+            11.187307,
+            11.236189
+          ],
+          "inverseViewProjection": [
+            0.501133,
+            0,
+            0.631507,
+            0,
+            0,
+            0.57735,
+            0,
+            0,
+            210.432236,
+            -39.698631,
+            -96.303467,
+            -19.997923,
+            -209.669861,
+            39.702969,
+            95.69162,
+            19.999924
+          ],
+          "projection": [
+            1.240408,
+            0,
+            0,
+            0,
+            0,
+            1.732051,
+            0,
+            0,
+            0.000204,
+            0.000633,
+            -1.0001,
+            -1,
+            0,
+            0,
+            -0.050005,
+            0
+          ],
+          "telemetry": {
+            "yawDegrees": 51.56620335639318,
+            "pitchDegrees": 0,
+            "rollDegrees": 0,
+            "forwardLength": 1.000000090514496,
+            "upLength": 1,
+            "orthogonality": 0
+          }
+        }
+      },
+      "channelsCaptured": [
+        "color",
+        "depth",
+        "objectId",
+        "normals",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "anomalies": []
+    }
+  ],
+  "lifecycle": "Play, Pause, Resume, Stop, second Play, Stop and normal Close completed. No forced termination or saved authoring edits.",
+  "review": "The full Bistro scene renders from the gameplay spawn with its HUD. Keyboard movement changes the camera; the second Play restores the spawn. No pointer InvalidStateError or shared-texture release errors occurred in this run.",
+  "inputDefect": "Two quick R reset taps failed; the settled-reset capture stayed at the moved position. A core input regression subsequently reproduced down/up being lost within one simulation tick. This run predates the fix.",
+  "reviewedImages": [
+    "editor-windowed-play-2027-01-01.png",
+    "editor-windowed-play-ui-2027-01-01.png"
+  ],
+  "limitations": [
+    "Not a frozen golden or performance run.",
+    "No complete manual exterior/interior/return traversal or visual-motion recording.",
+    "Cold scene and driver pipeline preparation remain slow.",
+    "Arbitrary Chromium stall recovery is not established."
+  ]
+}
