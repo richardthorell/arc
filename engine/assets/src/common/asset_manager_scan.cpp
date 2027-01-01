@@ -28,6 +28,9 @@ asset_scan_result asset_manager::scan()
         asset_source_metadata metadata;
         std::filesystem::file_time_type modified;
         std::uint64_t size{};
+        std::filesystem::file_time_type metadata_modified{};
+        std::uintmax_t metadata_size{};
+        bool metadata_observed{};
         asset_hash hash{};
         bool metadata_created{};
         bool hash_deferred{};
@@ -84,7 +87,33 @@ asset_scan_result asset_manager::scan()
             source.modified = iterator->last_write_time(error);
             source.size = iterator->file_size(error);
             const auto metadata_path = metadata_path_for(source.absolute);
-            auto loaded_metadata = load_asset_metadata(metadata_path);
+            std::error_code metadata_error;
+            source.metadata_modified = std::filesystem::last_write_time(metadata_path, metadata_error);
+            if (!metadata_error) source.metadata_size = std::filesystem::file_size(metadata_path, metadata_error);
+            source.metadata_observed = !metadata_error;
+            auto loaded_metadata = [&]() -> asset_metadata_result
+            {
+                // Monitoring unchanged FBX sidecars must not repeatedly parse
+                // thousands of subresource records on the viewport thread.
+                // Explicit scans with monitoring disabled still reload all data.
+                if (source.metadata_observed && implementation_->config.enable_source_monitor)
+                {
+                    std::shared_lock state_lock(implementation_->mutex);
+                    const auto path = implementation_->paths.find(path_key(relative));
+                    if (path != implementation_->paths.end())
+                    {
+                        const auto existing = implementation_->records.find(path->second);
+                        if (existing != implementation_->records.end())
+                        {
+                            const auto& record = existing->second;
+                            if (record.metadata_observed && record.metadata_modified == source.metadata_modified &&
+                                record.metadata_size == source.metadata_size)
+                                return asset_metadata_result::success(record.metadata);
+                        }
+                    }
+                }
+                return load_asset_metadata(metadata_path);
+            }();
             if (!loaded_metadata)
             {
                 if (std::filesystem::exists(metadata_path))
@@ -237,6 +266,9 @@ asset_scan_result asset_manager::scan()
             value.absolute_path = source.absolute;
             value.modified = source.modified;
             value.file_size = source.size;
+            value.metadata_modified = source.metadata_modified;
+            value.metadata_size = source.metadata_size;
+            value.metadata_observed = source.metadata_observed;
             value.snapshot.guid = source.metadata.guid;
             value.snapshot.type = source.metadata.type;
             value.snapshot.importer = source.metadata.importer;
@@ -314,6 +346,9 @@ asset_scan_result asset_manager::scan()
         value.snapshot.tags = source.metadata.tags;
         value.snapshot.categories = source.metadata.categories;
         value.metadata = source.metadata;
+        value.metadata_modified = source.metadata_modified;
+        value.metadata_size = source.metadata_size;
+        value.metadata_observed = source.metadata_observed;
         value.absolute_path = source.absolute;
         if (!observed_file_change || debounce_complete)
         {
