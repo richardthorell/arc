@@ -36,22 +36,28 @@ std::string hydrate_cooked_scene_meshes(ecs::world& scene, render::renderer& ren
             return "Cooked mesh upload cannot locate its MeshRenderer entity";
         const auto* component = scene.try_get<mesh_renderer_component>(found->second);
         if (component->mesh.valid()) return "Cooked MeshRenderer still references an older renderer generation";
-        if (upload.mesh.vertices.empty() || upload.mesh.indices.empty())
+        const auto& mesh = upload.shared_mesh ? *upload.shared_mesh : upload.mesh;
+        if (mesh.vertices.empty() || mesh.indices.empty())
             return "Cooked mesh upload contains no conventional geometry";
         destinations.push_back(found->second);
     }
 
     cooked_mesh_residencies staged;
     staged.reserve(uploads.size());
+    std::unordered_map<const render::mesh_data*, render::mesh_handle> shared_handles;
     for (std::size_t index = 0; index < uploads.size(); ++index)
     {
-        const auto handle = renderer.create_mesh(uploads[index].mesh);
+        const auto& upload = uploads[index];
+        const auto* data = upload.shared_mesh ? upload.shared_mesh.get() : &upload.mesh;
+        auto found = shared_handles.find(data);
+        const auto handle = found != shared_handles.end() ? found->second : renderer.create_mesh(*data);
         if (!handle.valid())
         {
             for (const auto& item : staged)
                 static_cast<void>(renderer.destroy_mesh(item.mesh));
             return "Renderer failed to allocate cooked conventional mesh";
         }
+        shared_handles.emplace(data, handle);
         staged.push_back({.entity = destinations[index], .mesh = handle});
     }
 

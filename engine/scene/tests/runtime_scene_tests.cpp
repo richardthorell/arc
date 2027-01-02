@@ -101,6 +101,64 @@ TEST_CASE("D1.7 cooked scene materializes persisted entity IDs, components and h
     CHECK(world.get<arc::ecs::hierarchy_component>(child).parent == root);
 }
 
+TEST_CASE("Cooked composite environments retain authored lighting atmosphere clouds and fog")
+{
+    using namespace arc::scene;
+    using namespace arc::persistence;
+    auto document = authored_scene(false);
+    archive_component_record environment;
+    environment.type = arc::ecs::component_metadata<world_environment_component>().id;
+    environment.name = "WorldEnvironment";
+    environment.schema_version = arc::ecs::component_metadata<world_environment_component>().schema_version;
+    const auto number = [&](const char* name, double value)
+    {
+        environment.fields.push_back(
+            {.name = name, .value = {.kind = archive_value_kind::floating_point, .floating_point = value}});
+    };
+    const auto boolean = [&](const char* name, bool value)
+    { environment.fields.push_back({.name = name, .value = {.kind = archive_value_kind::boolean, .boolean = value}}); };
+    number("exposure", 1.75);
+    number("rayleighStrength", 2.5);
+    number("localTimeHours", 13.25);
+    number("diffuseIntensity", 7.5);
+    number("specularIntensity", 0.25);
+    number("maximumTraceDistance", 45.0);
+    boolean("automaticSunLight", false);
+    boolean("cloudsEnabled", false);
+    boolean("fogEnabled", false);
+    boolean("indirectLightingEnabled", false);
+    environment.fields.push_back(
+        {.name = "lightingSource", .value = {.kind = archive_value_kind::string, .string = "constantColor"}});
+    environment.fields.push_back(
+        {.name = "cumulus",
+         .value = {.kind = archive_value_kind::object,
+                   .object = {{"coverage", {.kind = archive_value_kind::floating_point, .floating_point = 0.75}}}}});
+    for (std::size_t index = 0; index < environment.fields.size(); ++index)
+        environment.fields[index].id = index + 1;
+    document.entities.front().components.push_back(environment);
+    arc::ecs::world world;
+    REQUIRE(materialize_cooked_scene(world, cooked_bytes(document)).empty());
+    const auto entity = world.entities().front();
+    CHECK(world.get<sky_atmosphere_component>(entity).exposure == 1.75f);
+    CHECK(world.get<sky_atmosphere_component>(entity).rayleigh_strength == 2.5f);
+    CHECK(world.get<celestial_sky_component>(entity).local_time_hours == 13.25f);
+    CHECK_FALSE(world.get<celestial_sky_component>(entity).automatic_sun_light);
+    CHECK_FALSE(world.get<cloud_layers_component>(entity).enabled);
+    CHECK(world.get<cloud_layers_component>(entity).cumulus.coverage == 0.75f);
+    CHECK_FALSE(world.get<height_fog_component>(entity).enabled);
+    CHECK(world.get<environment_lighting_component>(entity).source == environment_lighting_source::constant_color);
+    CHECK(world.get<environment_lighting_component>(entity).diffuse_intensity == 7.5f);
+    CHECK(world.get<environment_lighting_component>(entity).specular_intensity == 0.25f);
+    CHECK_FALSE(world.get<indirect_lighting_component>(entity).enabled);
+    CHECK(world.get<indirect_lighting_component>(entity).maximum_trace_distance == 45.0f);
+
+    document.entities.front().components.back().fields.push_back(
+        {.id = 100, .name = "fogDensity", .value = {.kind = archive_value_kind::string, .string = "invalid"}});
+    arc::ecs::world rejected;
+    CHECK(materialize_cooked_scene(rejected, cooked_bytes(document)).find("fogDensity") != std::string::npos);
+    CHECK(rejected.live_count() == 0);
+}
+
 TEST_CASE("D1.7 cooked scene refuses damaged archive without creating ECS entities")
 {
     auto data = cooked_bytes(authored_scene(false));

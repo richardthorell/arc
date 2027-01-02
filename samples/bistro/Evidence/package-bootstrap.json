@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "kind": "relocated-package-bootstrap",
+  "configuration": "RelWithDebInfo",
+  "gameplayCommit": "9a150e5e",
+  "sdkCommit": "746657c9",
+  "inventoryFilesVerified": 21,
+  "cookedArtifacts": 841,
+  "arguments": ["--ci-smoke-step"],
+  "exitCode": 0,
+  "relocatedToTemporaryDirectory": true,
+  "unrelatedWorkingDirectory": true,
+  "rendered": false,
+  "fixedSteps": 1,
+  "limitations": [
+    "Development configuration; this is not Shipping acceptance.",
+    "No rendering, input traversal, Play/Stop or long-duration stability was exercised.",
+    "Source assets remained on the machine; the relocated package uses cooked content, but source directories were not made inaccessible."
+  ]
+}

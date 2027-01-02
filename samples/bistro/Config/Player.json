@@ -1,0 +1,17 @@
+{
+  "formatVersion": 1,
+  "height": 1.8,
+  "radius": 0.3,
+  "eyeHeight": 1.65,
+  "walkSpeed": 3.0,
+  "sprintSpeed": 6.0,
+  "acceleration": 18.0,
+  "braking": 24.0,
+  "slopeLimitDegrees": 45.0,
+  "stepHeight": 0.3,
+  "jumpSpeed": 5.0,
+  "mouseRadiansPerPixel": 0.0022,
+  "spawn": [-12.0, 0.7, 6.0],
+  "spawnYawRadians": -0.9,
+  "recoveryHeight": -4.0
+}

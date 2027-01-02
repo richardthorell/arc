@@ -9,8 +9,72 @@
         {
           "name": "Jump",
           "bindings": [
-            { "device": "keyboard", "control": "Space" },
-            { "device": "gamepad", "control": "South" }
+            {
+              "device": "keyboard",
+              "control": "Space"
+            },
+            {
+              "device": "gamepad",
+              "control": "South"
+            }
+          ]
+        },
+        {
+          "name": "Sprint",
+          "bindings": [
+            {
+              "device": "keyboard",
+              "control": "LeftShift"
+            },
+            {
+              "device": "keyboard",
+              "control": "RightShift"
+            }
+          ]
+        },
+        {
+          "name": "Pause",
+          "bindings": [
+            {
+              "device": "keyboard",
+              "control": "Escape"
+            }
+          ]
+        },
+        {
+          "name": "Help",
+          "bindings": [
+            {
+              "device": "keyboard",
+              "control": "F1"
+            }
+          ]
+        },
+        {
+          "name": "Statistics",
+          "bindings": [
+            {
+              "device": "keyboard",
+              "control": "F2"
+            }
+          ]
+        },
+        {
+          "name": "FreeFlight",
+          "bindings": [
+            {
+              "device": "keyboard",
+              "control": "F3"
+            }
+          ]
+        },
+        {
+          "name": "Reset",
+          "bindings": [
+            {
+              "device": "keyboard",
+              "control": "R"
+            }
           ]
         }
       ],
@@ -18,21 +82,91 @@
         {
           "name": "Move",
           "bindings": [
-            { "device": "keyboard", "control": "W", "contribution": [0.0, 1.0] },
-            { "device": "keyboard", "control": "S", "contribution": [0.0, -1.0] },
-            { "device": "keyboard", "control": "A", "contribution": [-1.0, 0.0] },
-            { "device": "keyboard", "control": "D", "contribution": [1.0, 0.0] },
-            { "device": "gamepad", "control": "LeftX", "contribution": [1.0, 0.0] },
-            { "device": "gamepad", "control": "LeftY", "contribution": [0.0, 1.0] }
+            {
+              "device": "keyboard",
+              "control": "W",
+              "contribution": [
+                0.0,
+                1.0
+              ]
+            },
+            {
+              "device": "keyboard",
+              "control": "S",
+              "contribution": [
+                0.0,
+                -1.0
+              ]
+            },
+            {
+              "device": "keyboard",
+              "control": "A",
+              "contribution": [
+                -1.0,
+                0.0
+              ]
+            },
+            {
+              "device": "keyboard",
+              "control": "D",
+              "contribution": [
+                1.0,
+                0.0
+              ]
+            },
+            {
+              "device": "gamepad",
+              "control": "LeftX",
+              "contribution": [
+                1.0,
+                0.0
+              ]
+            },
+            {
+              "device": "gamepad",
+              "control": "LeftY",
+              "contribution": [
+                0.0,
+                1.0
+              ]
+            }
           ]
         },
         {
           "name": "Look",
           "bindings": [
-            { "device": "mouse", "control": "DeltaX", "contribution": [1.0, 0.0] },
-            { "device": "mouse", "control": "DeltaY", "contribution": [0.0, 1.0] },
-            { "device": "gamepad", "control": "RightX", "contribution": [1.0, 0.0] },
-            { "device": "gamepad", "control": "RightY", "contribution": [0.0, 1.0] }
+            {
+              "device": "mouse",
+              "control": "DeltaX",
+              "contribution": [
+                1.0,
+                0.0
+              ]
+            },
+            {
+              "device": "mouse",
+              "control": "DeltaY",
+              "contribution": [
+                0.0,
+                1.0
+              ]
+            },
+            {
+              "device": "gamepad",
+              "control": "RightX",
+              "contribution": [
+                1.0,
+                0.0
+              ]
+            },
+            {
+              "device": "gamepad",
+              "control": "RightY",
+              "contribution": [
+                0.0,
+                1.0
+              ]
+            }
           ]
         }
       ]

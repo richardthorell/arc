@@ -84,7 +84,8 @@ enum class game_input_kind_v1 : std::uint8_t
     mouse_position,
     mouse_wheel,
     focus,
-    pointer_cancel ///< Clear held pointer state without releasing keyboard input.
+    pointer_cancel, ///< Clear held pointer state without releasing keyboard input.
+    mouse_delta     ///< Relative pointer movement in x/y, independent of screen edges.
 };
 
 /** @brief State transition carried by one sampled gameplay input command. */

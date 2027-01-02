@@ -21,7 +21,8 @@ enum class event_type : std::uint8_t
     mouse_wheel,
     focus_gained,
     focus_lost,
-    pointer_capture_lost
+    pointer_capture_lost,
+    mouse_relative ///< x/y are signed movement deltas, independent of cursor position.
 };
 
 /**

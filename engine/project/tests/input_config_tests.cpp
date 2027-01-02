@@ -83,6 +83,10 @@ TEST_CASE("project input config drives ARC semantic action contexts")
 
     const auto loaded = arc::project::load_input_config(path);
     REQUIRE(loaded.succeeded);
+    const auto embedded = arc::project::parse_input_config(temporary.read(path));
+    REQUIRE(embedded.succeeded);
+    CHECK(arc::project::input_action_names(embedded.config) == arc::project::input_action_names(loaded.config));
+    CHECK_FALSE(arc::project::parse_input_config("{invalid").succeeded);
     const std::vector<std::string> expected_actions{"Jump", "Fire"};
     CHECK(arc::project::input_action_names(loaded.config) == expected_actions);
 

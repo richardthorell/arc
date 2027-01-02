@@ -66,7 +66,8 @@ enum class simulation_input_kind : std::uint8_t
     mouse_position,
     mouse_wheel,
     focus,
-    pointer_cancel
+    pointer_cancel,
+    mouse_delta ///< x/y are signed relative movement, delivered once per sampled batch.
 };
 
 enum class simulation_input_action : std::uint8_t

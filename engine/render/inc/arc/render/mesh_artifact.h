@@ -14,6 +14,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace arc::render
 {
@@ -36,4 +37,10 @@ struct decoded_conventional_mesh
  */
 [[nodiscard]] core::result<decoded_conventional_mesh, std::string>
 decode_conventional_mesh_artifact(std::span<const std::byte> bytes, std::string_view subresource = {});
+
+/** Validate the artifact once and decode every mesh's LOD0. Identities and
+ * aliases remain on each mesh so scene instances can share one decoded payload.
+ * All LODs are validated; no partial result is published on malformed data. */
+[[nodiscard]] core::result<std::vector<decoded_conventional_mesh>, std::string>
+decode_conventional_mesh_artifact_all(std::span<const std::byte> bytes);
 } // namespace arc::render

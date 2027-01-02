@@ -349,6 +349,7 @@ private:
     void sample_input(const ecs::simulation_input_snapshot& snapshot)
     {
         input_.begin_frame();
+        float relative_x{}, relative_y{};
         for (const auto& command : snapshot.commands)
         {
             switch (command.kind)
@@ -383,8 +384,16 @@ private:
                     (void)input_.submit_axis(mouse_, input::make_mouse_axis_control(input::mouse_axis::wheel_y),
                                              command.value);
                     break;
+                case ecs::simulation_input_kind::mouse_delta:
+                    relative_x += static_cast<float>(command.x);
+                    relative_y += static_cast<float>(command.y);
+                    break;
                 case ecs::simulation_input_kind::focus:
-                    if (command.value <= 0.0f) input_.release_all();
+                    if (command.value <= 0.0f)
+                    {
+                        input_.release_all();
+                        relative_x = relative_y = 0;
+                    }
                     break;
                 case ecs::simulation_input_kind::pointer_cancel:
                     for (const auto button :
@@ -394,6 +403,8 @@ private:
                     break;
             }
         }
+        (void)input_.submit_axis(mouse_, input::make_mouse_axis_control(input::mouse_axis::delta_x), relative_x);
+        (void)input_.submit_axis(mouse_, input::make_mouse_axis_control(input::mouse_axis::delta_y), relative_y);
     }
 
     [[nodiscard]] bool matches_current_binding(const bound_flow_instance& instance) const noexcept

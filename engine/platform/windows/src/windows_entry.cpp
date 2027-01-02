@@ -52,6 +52,7 @@ struct window_state
     arc::platform::windows::windows_input_backend* input{};
     arc::platform::windows::windows_controller_manager* controllers{};
     std::uint32_t captured_buttons{};
+    bool relative_mouse{};
 #if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
     arc::project::packaged_runtime_session* session{};
     std::string failure;
@@ -99,6 +100,28 @@ arc::framework::mouse_button translate_mouse_button(UINT message, WPARAM wparam)
 window_state* state_from_window(HWND window)
 {
     return reinterpret_cast<window_state*>(GetWindowLongPtrW(window, GWLP_USERDATA));
+}
+
+void release_relative_mouse(window_state* state)
+{
+    if (!state || !state->relative_mouse) return;
+    state->relative_mouse = false;
+    ClipCursor(nullptr);
+    ShowCursor(TRUE);
+}
+
+bool capture_relative_mouse(HWND window, window_state& state)
+{
+    if (state.relative_mouse) return true;
+    RECT area{};
+    if (!GetClientRect(window, &area) || area.right <= 0 || area.bottom <= 0) return false;
+    POINT corners[2]{{area.left, area.top}, {area.right, area.bottom}};
+    if (!ClientToScreen(window, &corners[0]) || !ClientToScreen(window, &corners[1])) return false;
+    area = {corners[0].x, corners[0].y, corners[1].x, corners[1].y};
+    if (!ClipCursor(&area)) return false;
+    ShowCursor(FALSE);
+    state.relative_mouse = true;
+    return true;
 }
 
 #if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
@@ -170,10 +193,12 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             return 0;
 
         case WM_DESTROY:
+            release_relative_mouse(state);
             PostQuitMessage(0);
             return 0;
 
         case WM_SIZE:
+            release_relative_mouse(state);
             if (runtime)
             {
                 arc::framework::event event{};
@@ -202,12 +227,17 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             return 0;
         }
 
+        case WM_MOVE:
+            release_relative_mouse(state);
+            return DefWindowProcW(window, message, wparam, lparam);
+
         case WM_SETFOCUS:
         case WM_KILLFOCUS:
             if (runtime)
             {
                 if (message == WM_KILLFOCUS)
                 {
+                    release_relative_mouse(state);
                     state->captured_buttons = 0;
                     if (GetCapture() == window) ReleaseCapture();
                 }
@@ -230,6 +260,8 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         case WM_SYSKEYUP:
             if (runtime)
             {
+                if ((message == WM_KEYDOWN || message == WM_SYSKEYDOWN) && wparam == VK_ESCAPE)
+                    release_relative_mouse(state);
                 arc::framework::event event{};
                 event.type = (message == WM_KEYDOWN || message == WM_SYSKEYDOWN) ? arc::framework::event_type::key_down
                                                                                  : arc::framework::event_type::key_up;
@@ -240,7 +272,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             return 0;
 
         case WM_MOUSEMOVE:
-            if (runtime)
+            if (runtime && !state->relative_mouse)
             {
                 arc::framework::event event{};
                 event.type = arc::framework::event_type::mouse_moved;
@@ -250,7 +282,24 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             }
             return 0;
 
+        case WM_INPUT:
+            if (runtime && state->relative_mouse)
+            {
+                RAWINPUT raw{};
+                UINT size = sizeof(raw);
+                const auto bytes = GetRawInputData(reinterpret_cast<HRAWINPUT>(lparam), RID_INPUT, &raw, &size,
+                                                   sizeof(RAWINPUTHEADER));
+                if (bytes != static_cast<UINT>(-1) && bytes >= sizeof(RAWINPUTHEADER) + sizeof(RAWMOUSE) &&
+                    raw.header.dwType == RIM_TYPEMOUSE && !(raw.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE))
+                    forward_event(state, {.type = arc::framework::event_type::mouse_relative,
+                                          .x = raw.data.mouse.lLastX,
+                                          .y = raw.data.mouse.lLastY});
+            }
+            // DefWindowProc releases the foreground raw-input handle.
+            return DefWindowProcW(window, message, wparam, lparam);
+
         case WM_CANCELMODE:
+            release_relative_mouse(state);
 #if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
             if (runtime && state->qa_input.enabled() && state->captured_buttons != 0)
             {
@@ -292,6 +341,8 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
                 const auto button_mask = 1u << static_cast<unsigned>(event.button);
                 if (event.type == arc::framework::event_type::mouse_button_down)
                 {
+                    if (runtime->config().relative_mouse && capture_relative_mouse(window, *state))
+                        forward_event(state, {.type = arc::framework::event_type::focus_gained});
                     state->captured_buttons |= button_mask;
                     if (GetCapture() != window) SetCapture(window);
                 }

@@ -138,7 +138,7 @@ bool input_player::set_context_priority(std::string_view name, int priority)
 
 void input_player::bind_action(std::string_view context, std::string_view action, input_binding binding)
 {
-    ensure_context(context).actions[std::string(action)].push_back(std::move(binding));
+    ensure_context(context).actions[std::string(action)].bindings.push_back(std::move(binding));
 }
 
 void input_player::bind_axis(std::string_view context, std::string_view axis, input_binding binding, float contribution)
@@ -195,7 +195,12 @@ bool input_player::evaluate_action(std::string_view name, bool previous) const
     const auto found = state->actions.find(std::string(name));
     if (found == state->actions.end()) return false;
 
-    for (const input_binding& binding : found->second)
+    return evaluate_action(found->second, previous);
+}
+
+bool input_player::evaluate_action(const action_state& action, bool previous) const
+{
+    for (const input_binding& binding : action.bindings)
     {
         if (std::abs(system_->binding_value(id_, binding, previous)) >= action_threshold) return true;
     }
@@ -204,12 +209,53 @@ bool input_player::evaluate_action(std::string_view name, bool previous) const
 
 bool input_player::pressed(std::string_view action) const
 {
+    if (const auto* context = active_action_context(action))
+    {
+        if (context->actions.at(std::string(action)).pressed) return true;
+    }
     return evaluate_action(action, false) && !evaluate_action(action, true);
 }
 
 bool input_player::released(std::string_view action) const
 {
+    if (const auto* context = active_action_context(action))
+    {
+        if (context->actions.at(std::string(action)).released) return true;
+    }
     return !evaluate_action(action, false) && evaluate_action(action, true);
+}
+
+void input_player::update_action_edges(bool before_event)
+{
+    for (auto& context : contexts_)
+    {
+        for (auto& [name, action] : context.actions)
+        {
+            if (active_action_context(name) != &context) continue;
+            const bool down = evaluate_action(action, false);
+            if (before_event)
+                action.down_before_event = down;
+            else
+            {
+                // Evaluate the complete action at each event so chords cannot be
+                // synthesized from disjoint taps, and alternative bindings stay held.
+                action.pressed |= down && !action.down_before_event;
+                action.released |= !down && action.down_before_event;
+            }
+        }
+    }
+}
+
+void input_player::clear_action_edges() noexcept
+{
+    for (auto& context : contexts_)
+    {
+        for (auto& [_, action] : context.actions)
+        {
+            action.pressed = false;
+            action.released = false;
+        }
+    }
 }
 
 bool input_player::down(std::string_view action) const
@@ -270,6 +316,8 @@ input_system::input_system()
 void input_system::begin_frame()
 {
     device_events_.clear();
+    for (auto& [_, player] : players_)
+        player->clear_action_edges();
     for (auto& [_, device] : devices_)
     {
         device.previous_values_ = device.current_values_;
@@ -325,11 +373,24 @@ bool input_system::disconnect_device(input_device_id id)
     if (found == devices_.end() || !found->second.connected_) return false;
 
     stop_rumble(id);
+    update_action_edges(id, true);
     found->second.connected_ = false;
     for (auto& [_, value] : found->second.current_values_)
         value = 0.0f;
     device_events_.push_back({.type = input_device_event_type::disconnected, .device = id});
+    update_action_edges(id, false);
     return true;
+}
+
+void input_system::update_action_edges(input_device_id id, bool before_event)
+{
+    const auto assigned = device_players_.find(id.value);
+    if (assigned == device_players_.end()) return;
+    for (const auto player_id : assigned->second)
+    {
+        const auto player = players_.find(player_id);
+        if (player != players_.end()) player->second->update_action_edges(before_event);
+    }
 }
 
 bool input_system::submit_button(input_device_id id, input_control control, bool down)
@@ -337,7 +398,9 @@ bool input_system::submit_button(input_device_id id, input_control control, bool
     const auto found = devices_.find(id.value);
     if (found == devices_.end() || !found->second.connected_) return false;
 
+    update_action_edges(id, true);
     found->second.current_values_[control_key(control)] = down ? 1.0f : 0.0f;
+    update_action_edges(id, false);
     return true;
 }
 
@@ -346,16 +409,24 @@ bool input_system::submit_axis(input_device_id id, input_control control, float 
     const auto found = devices_.find(id.value);
     if (found == devices_.end() || !found->second.connected_) return false;
 
+    update_action_edges(id, true);
     const std::uint32_t key = control_key(control);
     if (transient_control(key))
         found->second.current_values_[key] += value;
     else
         found->second.current_values_[key] = value;
+    update_action_edges(id, false);
     return true;
 }
 
 void input_system::release_all()
 {
+    for (auto& [_, player] : players_)
+    {
+        // Focus loss cancels pending presses as well as held controls.
+        player->clear_action_edges();
+        player->update_action_edges(true);
+    }
     const std::uint32_t position_x = control_key(make_mouse_axis_control(mouse_axis::position_x));
     const std::uint32_t position_y = control_key(make_mouse_axis_control(mouse_axis::position_y));
 
@@ -366,6 +437,8 @@ void input_system::release_all()
             if (control != position_x && control != position_y) value = 0.0f;
         }
     }
+    for (auto& [_, player] : players_)
+        player->update_action_edges(false);
 }
 
 const input_device* input_system::device(input_device_id id) const noexcept

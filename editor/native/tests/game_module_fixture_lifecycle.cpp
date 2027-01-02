@@ -110,6 +110,16 @@ bool execute(void*, arc::project::game_system_context_v1* context)
            context->world->entity_alive(context->world->user_data, session_entity) && begin_count == end_count + 1;
 }
 
+bool present(void*, arc::project::game_system_context_v1* context)
+{
+    if (!execute(nullptr, context) || !context->presentation) return false;
+    const auto& world = *context->world;
+    arc::project::game_transform_v1 transform;
+    if (!world.read_transform(world.user_data, session_entity, &transform)) return false;
+    transform.position.x += 1.0f;
+    return world.set_transform(world.user_data, {.entity = session_entity}, &transform);
+}
+
 bool start(const arc::project::game_module_host_v1*)
 {
     session_active = false;
@@ -143,11 +153,24 @@ constexpr arc::project::game_play_lifecycle_descriptor_v1 play_lifecycle{
     .end_play = end_play,
 };
 
+constexpr arc::project::game_core_component_access_v1 presentation_accesses[]{
+    {arc::project::game_core_component_v1::transform, arc::project::game_core_component_access_mode_v1::write},
+};
+constexpr arc::project::game_system_descriptor_v1 presentation_system{
+    .phase = arc::project::game_system_phase_v1::presentation_extraction,
+    .unrestricted_native_world_access = false,
+    .execute = present,
+    .core_component_accesses = presentation_accesses,
+    .core_component_access_count = std::size(presentation_accesses),
+};
+
 constexpr arc::project::game_registration_descriptor_v1 registrations[]{
     {arc::project::game_registration_kind_v1::ecs_system, "fixture.runtime.lifecycle-probe", "Fixture Lifecycle Probe",
      &lifecycle_probe_system},
     {arc::project::game_registration_kind_v1::play_lifecycle, "fixture.runtime.play-lifecycle",
      "Fixture Play Lifecycle", &play_lifecycle},
+    {arc::project::game_registration_kind_v1::ecs_system, "fixture.runtime.presentation", "Fixture Presentation",
+     &presentation_system},
 };
 
 constexpr arc::project::game_module_descriptor_v1 descriptor{

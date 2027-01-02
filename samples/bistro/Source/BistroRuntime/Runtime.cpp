@@ -1,6 +1,7 @@
 #include <arc/project/runtime_application.h>
 #include <arc/scene/runtime_scene.h>
 #include "BistroRuntime.reflection.h"
+#include "Walkthrough.h"
 
 namespace Bistro
 {
@@ -23,6 +24,10 @@ void register_runtime(arc::project::packaged_game_registrations& registrations)
                 {.code = arc::project::project_error_code::invalid_scene,
                  .field = "startupScenes",
                  .message = "Startup scene " + arc::assets::to_string(scene.guid) + ": " + error});
+        if (!install_walkthrough(world))
+            return arc::project::project_status::failure({.code = arc::project::project_error_code::invalid_scene,
+                                                          .field = "systems",
+                                                          .message = "Cannot install Bistro walkthrough systems"});
         return arc::project::project_status::success();
     };
 }

@@ -1502,7 +1502,8 @@ enum class host_viewport_pointer_phase : std::uint8_t
     up,
     wheel,
     leave,
-    cancel
+    cancel,
+    relative_move
 };
 
 struct host_viewport_pointer_command

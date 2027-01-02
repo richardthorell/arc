@@ -573,7 +573,11 @@ describe('ViewportPanel', () => {
   });
 
   it('checks the active camera, projection, and visualization menu choices', async () => {
-    const command = vi.fn().mockResolvedValue({ succeeded: true });
+    let visualization = 'standard';
+    const command = vi.fn().mockImplementation((method: string, payload: { visualization?: string } = {}) => {
+      if (method === 'viewport.setRenderOptions' && payload.visualization) visualization = payload.visualization;
+      return Promise.resolve({ succeeded: true });
+    });
     Object.defineProperty(window, 'arc', {
       configurable: true,
       value: {
@@ -591,7 +595,9 @@ describe('ViewportPanel', () => {
               submitted: true,
               renderOptions: {
                 renderMode: 'shaded',
-                visualization: 'standard',
+                get visualization() {
+                  return visualization;
+                },
                 shadows: true,
                 grid: false,
               },
@@ -852,6 +858,19 @@ describe('ViewportPanel', () => {
 
 describe('ViewportPanel Play input', () => {
   it('captures gameplay keys on click and releases capture with Escape', async () => {
+    let locked: Element | null = null;
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => locked });
+    const requestLock = vi.fn(() => {
+      locked = surface;
+      document.dispatchEvent(new Event('pointerlockchange'));
+      return Promise.resolve();
+    });
+    const exitLock = vi.fn(() => {
+      locked = null;
+      document.dispatchEvent(new Event('pointerlockchange'));
+    });
+    Object.defineProperty(HTMLElement.prototype, 'requestPointerLock', { configurable: true, value: requestLock });
+    Object.defineProperty(document, 'exitPointerLock', { configurable: true, value: exitLock });
     const pointer = vi.fn().mockResolvedValue({ succeeded: true });
     const key = vi.fn().mockResolvedValue({ succeeded: true });
     Object.defineProperty(window, 'arc', {
@@ -906,5 +925,20 @@ describe('ViewportPanel Play input', () => {
     key.mockClear();
     fireEvent.keyDown(surface, { key: 'w', code: 'KeyW' });
     expect(key).not.toHaveBeenCalled();
+    expect(requestLock).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(surface, { pointerId: 2, button: 2 });
+    expect(requestLock).toHaveBeenCalledTimes(1);
+    // Pointer capture is invalid once Chromium has granted pointer lock.
+    expect(surface.setPointerCapture).toHaveBeenCalledTimes(1);
+    const move = new MouseEvent('pointermove', { bubbles: true });
+    Object.defineProperties(move, { movementX: { value: -8 }, movementY: { value: 5 } });
+    fireEvent(surface, move);
+    await waitFor(() =>
+      expect(pointer).toHaveBeenCalledWith(expect.objectContaining({ phase: 'relativeMove', x: -8, y: 5 })),
+    );
+    fireEvent.keyDown(surface, { key: 'Escape', code: 'Escape' });
+    expect(exitLock).toHaveBeenCalled();
+    expect(locked).toBeNull();
   });
 });

@@ -20,6 +20,8 @@ struct cooked_mesh_upload
 {
     ecs::entity_guid entity{};
     render::mesh_data mesh;
+    // Optional shared source payload. Multiple instances upload it once.
+    std::shared_ptr<const render::mesh_data> shared_mesh;
 };
 
 struct cooked_mesh_residency

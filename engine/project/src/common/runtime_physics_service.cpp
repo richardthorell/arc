@@ -115,6 +115,12 @@ struct runtime_physics_service::implementation
         framework::runtime_world* runtime{};
         physics::world_ptr solver;
         std::vector<binding> bindings;
+        std::uint64_t input_epoch{1};
+        void clear_inputs() noexcept
+        {
+            solver->clear_inputs();
+            ++input_epoch;
+        }
         binding* find(ecs::entity entity)
         {
             if (!runtime || !runtime->entities().alive(entity)) return nullptr;
@@ -162,7 +168,7 @@ struct runtime_physics_service::implementation
                           });
             if (runtime->state() == framework::runtime_world_state::paused)
             {
-                solver->clear_inputs();
+                clear_inputs();
                 return result::success({});
             }
             auto stepped = solver->advance(seconds);
@@ -313,7 +319,7 @@ physics::world_result<bool> runtime_physics_service::attach(framework::runtime_w
     runtime.on_pause(
         [weak]
         {
-            if (const auto world = weak.lock(); world && world->solver) world->solver->clear_inputs();
+            if (const auto world = weak.lock(); world && world->solver) world->clear_inputs();
         });
     runtime.on_stop(
         [weak_impl = std::weak_ptr<implementation>(impl_), id = runtime.id()]
@@ -379,7 +385,12 @@ bool runtime_physics_service::suspend(framework::runtime_entity entity, bool sus
 void runtime_physics_service::clear_inputs() noexcept
 {
     for (const auto& [_, world] : impl_->worlds)
-        world->solver->clear_inputs();
+        world->clear_inputs();
+}
+std::uint64_t runtime_physics_service::input_epoch(framework::runtime_world_id world) const noexcept
+{
+    const auto attachment = impl_->find(world);
+    return attachment ? attachment->input_epoch : 0;
 }
 std::size_t runtime_physics_service::world_count() const noexcept
 {

@@ -85,6 +85,36 @@ TEST_CASE("routed input survives zero ticks and is not replayed by catch-up or p
     CHECK(f.presented.back().empty());
 }
 
+TEST_CASE("relative mouse input is sampled once and cleared on focus loss", "[input-routing]")
+{
+    input_fixture f;
+    f.host.dispatch({.type = event_type::mouse_relative, .x = 14, .y = -8});
+    f.host.dispatch({.type = event_type::mouse_relative, .x = -3, .y = 2});
+    f.host.advance(0);
+    f.host.advance(2.0 / 60);
+    REQUIRE(f.fixed.size() == 2);
+    REQUIRE(f.fixed[0].size() == 2);
+    CHECK(f.fixed[0][0].kind == simulation_input_kind::mouse_delta);
+    CHECK(f.fixed[0][0].x == 14);
+    CHECK(f.fixed[0][0].y == -8);
+    CHECK(f.fixed[0][1].x == -3);
+    CHECK(f.fixed[1].empty());
+    f.host.dispatch({.type = event_type::mouse_relative, .x = 200});
+    f.host.dispatch({.type = event_type::focus_lost});
+    f.host.dispatch({.type = event_type::mouse_relative, .x = 500});
+    f.host.advance(1.0 / 60);
+    REQUIRE(f.fixed.back().size() == 1);
+    CHECK(f.fixed.back()[0].kind == simulation_input_kind::focus);
+    f.host.dispatch({.type = event_type::focus_gained});
+    const auto interceptor =
+        f.host.push_input_interceptor([](const event& e) { return e.type == event_type::mouse_relative; });
+    f.host.dispatch({.type = event_type::mouse_relative, .x = 700});
+    f.host.advance(1.0 / 60);
+    REQUIRE(f.fixed.back().size() == 1);
+    CHECK(f.fixed.back()[0].kind == simulation_input_kind::focus);
+    CHECK(f.host.remove_input_interceptor(interceptor));
+}
+
 TEST_CASE("UI consumption keeps press ownership through release and replacement", "[input-routing]")
 {
     input_fixture f;

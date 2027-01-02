@@ -28,6 +28,16 @@
   pointer-events: none;
 }
 
+.arc-viewport-shell.play-session-active {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.play-session-active > .arc-viewport-header {
+  position: relative;
+  padding: 6px;
+  background: #161c24;
+}
+
 .arc-viewport-title,
 .arc-viewport-view-options,
 .arc-viewport-note {

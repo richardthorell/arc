@@ -19,3 +19,7 @@ preserved from the ORCA archive; no replacement environment is downloaded.
 
 Neither the original creators nor NVIDIA endorse ARC. Include these notices and
 the original license with packaged distributions containing the environment.
+
+The HUD uses Noto Sans under the SIL Open Font License 1.1. Its pinned upstream
+source and checksum are recorded in `../Content/Fonts/Source.json`; the original
+OFL notice is preserved beside the font and included in runtime package notices.

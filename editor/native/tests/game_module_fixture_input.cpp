@@ -13,6 +13,8 @@ bool execute(void*, arc::project::game_system_context_v1* context)
     bool saw_key{};
     bool saw_pointer{};
     bool saw_focus_lost{};
+    unsigned function_keys{};
+    bool saw_shift{};
     for (std::size_t index = 0; index < context->input_command_count; ++index)
     {
         const auto& input = context->input_commands[index];
@@ -25,6 +27,14 @@ bool execute(void*, arc::project::game_system_context_v1* context)
         if (input.kind == arc::project::game_input_kind_v1::focus &&
             input.action == arc::project::game_input_action_v1::changed && input.value == 0.0f)
             saw_focus_lost = true;
+        if (input.kind == arc::project::game_input_kind_v1::key &&
+            input.action == arc::project::game_input_action_v1::pressed)
+        {
+            if (input.code == 112) function_keys |= 1;
+            if (input.code == 114) function_keys |= 2;
+            if (input.code == 123) function_keys |= 4;
+            if (input.code == 0x1010) saw_shift = true;
+        }
     }
     if (phase == 0)
     {
@@ -34,6 +44,11 @@ bool execute(void*, arc::project::game_system_context_v1* context)
     else if (phase == 1)
     {
         if (!saw_focus_lost) return false;
+        ++phase;
+    }
+    else if (phase == 2)
+    {
+        if (function_keys != 7 || !saw_shift) return false;
         ++phase;
     }
     return true;

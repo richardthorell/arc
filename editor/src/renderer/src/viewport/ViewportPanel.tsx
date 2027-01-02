@@ -347,8 +347,29 @@ export function ViewportPanel({
   }, [viewportId]);
 
   useEffect(() => {
-    if (!playSessionActive) setPlayInputCaptured(false);
+    if (!playSessionActive) {
+      setPlayInputCaptured(false);
+      if (document.pointerLockElement === bodyRef.current) document.exitPointerLock();
+    }
   }, [playSessionActive]);
+
+  useEffect(() => {
+    const body = bodyRef.current;
+    let wasLocked = false;
+    const changed = () => {
+      const locked = document.pointerLockElement === body;
+      if (wasLocked && !locked) {
+        setPlayInputCaptured(false);
+        if (streamedAvailable) void window.arc.viewport.pointer({ viewportId, phase: 'cancel', x: 0, y: 0, button: 0 });
+      }
+      wasLocked = locked;
+    };
+    document.addEventListener('pointerlockchange', changed);
+    return () => {
+      document.removeEventListener('pointerlockchange', changed);
+      if (document.pointerLockElement === body) document.exitPointerLock();
+    };
+  }, [streamedAvailable, viewportId]);
 
   useEffect(() => {
     const nextTransport = startupState?.viewportMode ?? 'unavailable';
@@ -703,6 +724,17 @@ export function ViewportPanel({
 
   const sendPointer = (event: PointerEvent<HTMLDivElement>, phase: 'down' | 'move' | 'up' | 'leave' | 'cancel') => {
     if (!streamedAvailable) return;
+    if (phase === 'move' && document.pointerLockElement === event.currentTarget) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      void window.arc.viewport.pointer({
+        viewportId,
+        phase: 'relativeMove',
+        button: 0,
+        x: Math.round(event.movementX * (stats.width / Math.max(1, rect.width))),
+        y: Math.round(event.movementY * (stats.height / Math.max(1, rect.height))),
+      });
+      return;
+    }
     const position = pointerCoordinates(event.clientX, event.clientY);
     void window.arc.viewport.pointer({
       viewportId,
@@ -726,7 +758,13 @@ export function ViewportPanel({
       event.preventDefault();
       event.stopPropagation();
       setPlayInputCaptured(true);
-      event.currentTarget.setPointerCapture?.(event.pointerId);
+      // Explicit right-click opts into relative look. Ordinary Play clicks
+      // retain absolute coordinates for UI-driven games.
+      if (event.button === 2 && streamedAvailable)
+        void Promise.resolve(event.currentTarget.requestPointerLock()).catch((error: unknown) =>
+          setViewportError(error instanceof Error ? error.message : String(error)),
+        );
+      else event.currentTarget.setPointerCapture?.(event.pointerId);
       if (streamedAvailable) sendPointer(event, 'down');
       return;
     }
@@ -812,6 +850,7 @@ export function ViewportPanel({
       event.preventDefault();
       event.stopPropagation();
       if (event.key === 'Escape') {
+        if (document.pointerLockElement === event.currentTarget) document.exitPointerLock();
         setPlayInputCaptured(false);
         if (streamedAvailable) void window.arc.viewport.pointer({ viewportId, phase: 'cancel', x: 0, y: 0, button: 0 });
         return;
@@ -1061,7 +1100,7 @@ export function ViewportPanel({
           : 'Viewport unavailable';
 
   return (
-    <section className="arc-viewport-shell">
+    <section className={playSessionActive ? 'arc-viewport-shell play-session-active' : 'arc-viewport-shell'}>
       <header className="arc-viewport-header">
         <div className="arc-viewport-title">
           <Camera size={14} />
@@ -1350,6 +1389,7 @@ export function ViewportPanel({
         className={viewportActive ? 'arc-viewport-body native-active' : 'arc-viewport-body'}
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            if (document.pointerLockElement === event.currentTarget) document.exitPointerLock();
             flyNavigationActiveRef.current = false;
             movementKeysRef.current.clear();
             consumedMovementKeysRef.current.clear();

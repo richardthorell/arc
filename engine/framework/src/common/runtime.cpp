@@ -308,6 +308,10 @@ void runtime::dispatch(const event& value)
             input.kind = simulation_input_kind::mouse_position;
             input.action = simulation_input_action::changed;
             break;
+        case event_type::mouse_relative:
+            input.kind = simulation_input_kind::mouse_delta;
+            input.action = simulation_input_action::changed;
+            break;
         case event_type::mouse_wheel:
             input.kind = simulation_input_kind::mouse_wheel;
             input.action = simulation_input_action::changed;

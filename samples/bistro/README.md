@@ -9,7 +9,7 @@ acceptance evidence are tracked in [#1275](https://github.com/richardthorell/arc
 Install Git LFS before checkout, then run from the repository root:
 
 ```powershell
-git lfs pull --include="samples/bistro/Content/Source/**"
+git lfs pull --include="samples/bistro/Content/**"
 py -3 samples/bistro/tools/assets.py
 ```
 
@@ -115,6 +115,91 @@ not ARC executable scene scripts.
 Use the committed source manifest to verify checkout integrity. Full rendering,
 walking, packaging and performance evidence will be recorded with the completed
 sample; successful source acquisition or compilation alone is not visual acceptance.
+
+## Collision and walkthrough development
+
+The installed-SDK package passed a relocated bootstrap and one scheduled gameplay
+step; see [the evidence record](Evidence/package-bootstrap.json). This exposed and
+fixed collider-reference serialization, sunlight-unit decoding and deferred ECS
+initialization defects. Rendered traversal and Shipping acceptance remain open.
+
+The sample's own headless `BistroWalkthroughCheck` target executes the real
+gameplay systems against a small synthetic floor: scheduled initialization, HUD,
+walking at 30/60/120 presentation Hz, focus clearing, pause, editor sprint, jump,
+reset, safe free-flight return and world cleanup. `BistroCameraCheck` checks
+20 yaw/pitch combinations against the renderer camera projection. Build these
+optional targets in the sample's SDK build tree and run the resulting executables.
+They do not replace actual keyboard/mouse traversal or editor Play/Stop review.
+
+After source preparation and assembly, generate the normal collision assets and
+the player entity with the inspector built from this branch:
+
+```powershell
+py -3 samples/bistro/tools/author_collision.py --inspector out/build/editor-vulkan/tools/asset_cooker/RelWithDebInfo/arc-scene-inspect.exe --initialize-selection
+```
+
+The first run writes stable node selections to `Authoring/CollisionSelection-*.json`.
+Review those selections and the resulting doorway, stairs and prop collision.
+Subsequent runs reuse the selections and replace only the tool's two collision
+entities and player entity. Original FBX files remain unchanged. Selected mesh
+positions are welded and simplified with locked boundaries and a 2 cm error
+limit. Triangle bounds outside the authored traversal region are excluded;
+crossing wall/floor faces remain intact. This is a collision proxy, not the
+render mesh.
+
+`Config/Player.json` controls capsule dimensions, speed, acceleration, braking, eye height, slope and
+step limits, spawn and recovery. `Config/Input.json` contains the ARC action
+bindings. Rebuild the project after editing either file; the gameplay module
+embeds the settings and the OFL-licensed font so a relocated package does not
+need the source project. Both editor Play and the packaged game use the same
+movement and HUD implementation.
+
+Use WASD, mouse look, Shift to sprint and Space to jump. Click in the standalone
+window to capture the mouse; right-click in the editor Play viewport for
+unbounded mouse look. Escape releases capture and pauses, F1 toggles help, F2
+shows presentation frame statistics, F3 switches free flight, and R resets to
+the validated spawn. Focus loss clears held input. Returning from free flight
+requires a non-overlapping capsule position and otherwise returns to the last
+walking position. These controls and collision still require the full traversal
+acceptance run; HUD frame statistics are not benchmark results.
+
+The authored proxies contain 157,541 exterior and 36,238 interior triangles
+(about 4.7% of the visible render geometry). Repeated generation produces
+byte-identical collision, metadata and scene files. The headless route completes
+three street/interior/return loops at each of 30, 60 and 120 Hz with every
+waypoint grounded. See [collision evidence](Evidence/collision-route.json).
+This validates the collision geometry and Jolt character, not the project input,
+camera, rendering or long-duration stability.
+
+Build the optional `BistroCollisionCheck` project target and repeat the check:
+
+```powershell
+py -3 samples/bistro/tools/check_collision.py --executable path/to/BistroCollisionCheck.exe --output samples/bistro/Saved/Collision/review.json
+```
+
+`Authoring/Walkthrough.json` stores the route, including the approach around
+the exterior scooter. The checker records source checksums and refuses to
+overwrite an existing report. Rebuild games and editor modules against this
+branch's SDK: decoded runtime meshes, shader arrays and textures now use shared
+immutable ownership, and the application configuration adds relative-pointer
+capture. Mixing old native objects or SDK libraries is unsupported.
+
+## Standalone packaging
+
+Build against an installed SDK of the same configuration. The recipe uses
+normal CMake runtime inventories, `arc-cook` and `arc-project package`, includes
+the source/font notices, and retains stage logs and elapsed build times. It
+refuses an existing output directory:
+
+```powershell
+py -3 samples/bistro/tools/package.py --sdk path/to/installed/Shipping-sdk --cooker path/to/Development/arc-cook.exe --output out/build/bistro-release-01
+# Development diagnostics use --configuration RelWithDebInfo and its matching SDK.
+```
+
+Launch `Distribution/bin/BistroGame.exe` from the resulting directory. Source
+FBX, textures, scene files and intermediate caches are not required by the
+distribution. Copy the entire `Distribution` directory when relocating it.
+This recipe does not by itself establish traversal or performance acceptance.
 
 ## Materials, lighting and capture
 

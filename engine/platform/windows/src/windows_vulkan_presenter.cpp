@@ -22,6 +22,8 @@
 #include <arc/scene/camera.h>
 
 #include <windows.h>
+#include <map>
+#include <set>
 
 #include <algorithm>
 #include <chrono>
@@ -134,28 +136,38 @@ std::string windows_vulkan_presenter::hydrate_scene(framework::runtime_world& wo
     std::vector<scene::cooked_mesh_upload> meshes;
     std::vector<scene::cooked_texture_upload> textures;
     std::vector<scene::cooked_material_upload> materials;
+    std::set<assets::asset_guid> uploaded_textures;
     for (auto& resource : decoded.value())
     {
-        meshes.push_back({.entity = resource.entity, .mesh = std::move(resource.mesh)});
+        meshes.push_back({.entity = resource.entity, .shared_mesh = resource.mesh});
         for (auto& [guid, texture] : resource.textures)
-            textures.push_back({.asset = guid, .texture = std::move(texture)});
+            if (uploaded_textures.insert(guid).second) textures.push_back({.asset = guid, .texture = *texture});
     }
     if (auto error = scene::hydrate_cooked_scene_textures(*renderer_, textures, resident.textures); !error.empty())
         return error;
 
+    std::map<assets::asset_guid, render::material_descriptor> descriptors;
+    std::vector<std::pair<assets::asset_guid, render::texture_handle>> resolved_textures;
+    resolved_textures.reserve(resident.textures.size());
+    for (const auto& texture : resident.textures)
+        resolved_textures.emplace_back(texture.asset, texture.handle);
     for (auto& resource : decoded.value())
     {
         if (!resource.material) continue;
-        auto program = render::realize_cooked_material_program(*resource.material, resource.material_shaders);
+        if (const auto cached = descriptors.find(resource.material_guid); cached != descriptors.end())
+        {
+            materials.push_back({.entity = resource.entity,
+                                 .material = resource.material_guid,
+                                 .program_asset = resource.shader_material_guid,
+                                 .descriptor = cached->second});
+            continue;
+        }
+        auto program = render::realize_cooked_material_program(*resource.material, *resource.material_shaders);
         if (!program) return program.error();
         auto descriptor = render::make_cooked_material_descriptor(
             *resource.material, std::make_shared<render::material_runtime_program>(std::move(program).value()));
         if (!descriptor) return descriptor.error();
         if (!resource.material_textures) return "Cooked material has no texture binding manifest";
-        std::vector<std::pair<assets::asset_guid, render::texture_handle>> resolved_textures;
-        resolved_textures.reserve(resident.textures.size());
-        for (const auto& texture : resident.textures)
-            resolved_textures.emplace_back(texture.asset, texture.handle);
         auto bound = render::bind_cooked_material_textures(std::move(descriptor).value(), *resource.material_textures,
                                                            resolved_textures);
         if (!bound) return bound.error();
@@ -167,6 +179,7 @@ std::string windows_vulkan_presenter::hydrate_scene(framework::runtime_world& wo
         }
         else
             bound.value().name = assets::to_string(resource.material_guid);
+        descriptors.emplace(resource.material_guid, bound.value());
         materials.push_back({.entity = resource.entity,
                              .material = resource.material_guid,
                              .program_asset = resource.shader_material_guid,
@@ -324,7 +337,7 @@ project::project_status windows_vulkan_presenter::refresh_materials()
         // Shader bytes and texture artifacts are unchanged by the generation
         // policy. Revalidate metadata and bind textures on a fresh program so
         // repeated generations cannot accumulate the prior texture bindings.
-        auto verified = render::realize_cooked_material_program(*resource.material, resource.material_shaders);
+        auto verified = render::realize_cooked_material_program(*resource.material, *resource.material_shaders);
         if (!verified) return fail(verified.error());
         const auto& program = verified.value();
         const auto& prior = *current->runtime_program;

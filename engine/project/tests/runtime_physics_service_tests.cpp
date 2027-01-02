@@ -199,7 +199,9 @@ TEST_CASE("Physics character reset pause and parent transforms preserve world-sp
     REQUIRE(service.teleport({world.id(), character}, {8, 1, 0}));
     CHECK(world.entities().get<scene::transform_component>(character).position[0] == 3);
     REQUIRE(service.input({world.id(), character}, {{3, 0, 0}, true}));
+    const auto input_epoch = service.input_epoch(world.id());
     world.pause();
+    CHECK(service.input_epoch(world.id()) != input_epoch);
     CHECK_FALSE(service.input({world.id(), character}, {{3, 0, 0}, true}));
     world.resume();
     REQUIRE(service.update(world.id(), 1.0 / 60.0));

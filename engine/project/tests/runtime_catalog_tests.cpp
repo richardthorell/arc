@@ -1,5 +1,6 @@
 #include <arc/project/runtime_catalog.h>
 #include <arc/project/runtime_light_resources.h>
+#include <arc/project/runtime_render_resources.h>
 #include <arc/scene/photometric_asset.h>
 #include <arc/scene/components.h>
 
@@ -68,6 +69,7 @@ struct cooked_distribution_fixture
     std::string cook_manifest_relative;
     fs::path chunk;
     std::vector<std::byte> photometry;
+    std::vector<std::byte> mesh_payload;
     arc::jobs::job_system jobs{
         {.worker_count = 1, .run_inline = false, .io_worker_count = 2, .enable_render_thread = false}};
     io::async_file_service native_files{jobs};
@@ -124,6 +126,20 @@ struct cooked_distribution_fixture
                                         .schema_version = 1,
                                         .hash = ies_hash,
                                         .size = photometry.size(),
+                                        .chunk = "startup"});
+        }
+        if (!mesh_payload.empty())
+        {
+            const auto mesh_hash = assets::hash_bytes(mesh_payload);
+            REQUIRE(cache.put_blob(mesh_hash, mesh_payload, error));
+            cooked.dependency_closure.push_back(other);
+            cooked.artifacts.push_back({.asset = other,
+                                        .type = assets::asset_types::static_mesh,
+                                        .name = "mesh",
+                                        .schema = assets::artifact_schemas::mesh,
+                                        .schema_version = 2,
+                                        .hash = mesh_hash,
+                                        .size = mesh_payload.size(),
                                         .chunk = "startup"});
         }
         const auto package = assets::build_asset_packages(std::move(cooked), cache, root / "Content");
@@ -215,6 +231,60 @@ void expect_failure(const project::runtime_catalog_request& request, project::pr
 }
 
 } // namespace
+
+TEST_CASE("Packaged scene decode shares geometry across instances and rejects missing subresources")
+{
+    cooked_distribution_fixture fixture;
+    const auto append = [&]<class T>(const T& value)
+    {
+        const auto raw = std::as_bytes(std::span(&value, 1));
+        fixture.mesh_payload.insert(fixture.mesh_payload.end(), raw.begin(), raw.end());
+    };
+    const auto string = [&](std::string_view value)
+    {
+        append(static_cast<std::uint64_t>(value.size()));
+        const auto raw = std::as_bytes(std::span(value.data(), value.size()));
+        fixture.mesh_payload.insert(fixture.mesh_payload.end(), raw.begin(), raw.end());
+    };
+    string("ARC_MESH_2");
+    append(std::uint32_t{2});
+    for (const auto name : {"First", "Second"})
+    {
+        string(name);
+        append(std::uint64_t{0});
+        append(std::uint32_t{1});
+        append(1.0f);
+        append(0.0f);
+        std::array<arc::render::mesh_vertex, 3> vertices{};
+        vertices[1].position[0] = 1;
+        vertices[2].position[1] = 1;
+        append(static_cast<std::uint64_t>(sizeof(vertices)));
+        append(vertices);
+        const std::array<std::uint32_t, 3> indices{0, 1, 2};
+        append(static_cast<std::uint64_t>(sizeof(indices)));
+        append(indices);
+    }
+    fixture.stage();
+    const auto boot = fixture.boot();
+    auto catalog = project::bootstrap_runtime_catalog(
+        {.boot = boot, .files = fixture.files, .native_files = &fixture.native_files});
+    REQUIRE(catalog);
+    arc::scene::cooked_scene_mesh_bindings bindings;
+    for (unsigned i = 0; i < 100; ++i)
+        bindings.push_back({.entity = {1, i + 1u},
+                            .source = {.guid = fixture.other, .expected_type = assets::asset_types::static_mesh},
+                            .subresource = i == 99 ? "Second" : "First"});
+    auto decoded = project::decode_scene_render_resources(*catalog.value(), bindings);
+    REQUIRE(decoded);
+    REQUIRE(decoded.value().size() == 100);
+    CHECK(decoded.value()[0].mesh == decoded.value()[98].mesh);
+    CHECK(decoded.value()[0].mesh != decoded.value()[99].mesh);
+    CHECK(decoded.value()[99].mesh->name == "Second");
+    bindings.back().subresource = "Missing";
+    CHECK_FALSE(project::decode_scene_render_resources(*catalog.value(), bindings));
+    bindings.back().subresource.clear();
+    CHECK_FALSE(project::decode_scene_render_resources(*catalog.value(), bindings));
+}
 
 TEST_CASE("D1.3 native catalog mounts cooked scene metadata without resident asset bytes")
 {
