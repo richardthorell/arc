@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "date": "2027-01-01",
+  "sourceCommit": "b7bd94625f09e08c56b9eadb3d6c55daadff14e1",
+  "nativeSourceCommit": "f19fa00f",
+  "configuration": "RelWithDebInfo editor, Vulkan validation and diagnostic capture enabled",
+  "fixture": "Generated blank-3d project with 4,712 additional empty entities; 4,715 entities total and one rendered floor mesh. Scene sealed by arc-scene-inspect.",
+  "before": {
+    "mountedHierarchyRows": 4717,
+    "captureError": "Viewport did not reach frame 23 within 10 seconds",
+    "sharedTextureReleaseErrors": 3,
+    "conclusion": "The texture-delivery failure reproduces without Bistro geometry or materials."
+  },
+  "after": {
+    "mountedHierarchyRows": 16,
+    "sharedTextureReleaseErrors": 0,
+    "scene": {
+      "sceneGuid": "733646c4-2803-4b42-86f8-469c5707b41e",
+      "sceneName": "Startup",
+      "sceneRevision": 2,
+      "worldEpoch": 2,
+      "totalEntityCount": 4715,
+      "dirty": false
+    },
+    "capture": {
+      "succeeded": true,
+      "frameIndex": 451,
+      "shaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+      "validationEnabled": true,
+      "validationErrors": 0,
+      "renderPath": "deferred",
+      "camera": {
+        "position": [
+          4.717484,
+          6.576446,
+          14.23547
+        ],
+        "forward": [
+          -0.294843,
+          -0.348528,
+          -0.889717
+        ],
+        "up": [
+          -0.109635,
+          0.937298,
+          -0.330835
+        ],
+        "projectionType": "perspective",
+        "nearPlane": 0.25,
+        "farPlane": 500,
+        "renderExtent": [
+          1226,
+          878
+        ],
+        "outputExtent": [
+          1226,
+          878
+        ],
+        "viewProjection": [
+          1.17762,
+          -0.189856,
+          -0.29499,
+          -0.294843,
+          0.000213,
+          1.623493,
+          -0.348702,
+          -0.348528,
+          -0.389647,
+          -0.57291,
+          -0.890162,
+          -0.889717,
+          -0.01,
+          -1.625518,
+          16.106579,
+          16.348528
+        ],
+        "inverseViewProjection": [
+          0.76526,
+          -1e-06,
+          -0.253601,
+          0,
+          -0.063298,
+          0.541149,
+          -0.191008,
+          0,
+          -18.86043,
+          -26.29253,
+          -56.913193,
+          -3.997985,
+          18.575481,
+          25.957222,
+          56.051765,
+          3.999985
+        ],
+        "projection": [
+          1.240408,
+          0,
+          0,
+          0,
+          0,
+          1.732051,
+          0,
+          0,
+          0.000612,
+          0.000127,
+          -1.0005,
+          -1,
+          0,
+          0,
+          -0.250125,
+          0
+        ],
+        "telemetry": {
+          "yawDegrees": -18.334661777619974,
+          "pitchDegrees": -20.397302080891716,
+          "rollDegrees": -1.4931855541392135e-05,
+          "forwardLength": 1.0000002507609687,
+          "upLength": 0.999999585626914,
+          "orthogonality": 3.865600634034294e-08
+        }
+      }
+    },
+    "channelsCaptured": [
+      "color",
+      "depth",
+      "objectId",
+      "normals",
+      "motionVectors",
+      "temporalConfidence"
+    ],
+    "anomalies": []
+  },
+  "tests": {
+    "hierarchyCases": 13,
+    "typecheck": "passed",
+    "lint": "passed",
+    "failedBefore": "Large-list fixture mounted 5,002 rows; regression requires fewer than 100."
+  },
+  "reviewedImage": "editor-hierarchy-2027-01-01.png",
+  "review": "The floor and selection outline render in the editor. The hierarchy retains its actor count, labels and controls while mounting only a viewport-sized subset. This diagnostic is not a performance benchmark or frozen golden.",
+  "limitations": [
+    "Full Bistro retest is tracked separately.",
+    "This does not establish delivery recovery after arbitrary Chromium stalls or renderer failure."
+  ]
+}

@@ -4,6 +4,7 @@
 #include <arc/project/runtime_render_control.h>
 #include <arc/project/runtime_animation_service.h>
 #include <arc/project/runtime_physics_service.h>
+#include <arc/project/runtime_benchmark_service.h>
 
 #include <arc/assets/assets.h>
 #include <arc/assets/package_artifact_reader.h>
@@ -98,9 +99,10 @@ packaged_runtime_application::packaged_runtime_application(runtime_launch_role r
                                                            framework::application_config config,
                                                            packaged_game_registrations registrations,
                                                            std::vector<packaged_scene_payload> scenes,
-                                                           runtime_catalog_session& catalog)
+                                                           runtime_catalog_session& catalog,
+                                                           std::optional<runtime_benchmark_options> benchmark)
     : role_(role), config_(std::move(config)), registrations_(std::move(registrations)), scenes_(std::move(scenes)),
-      catalog_(&catalog)
+      catalog_(&catalog), benchmark_(std::move(benchmark))
 {
 }
 
@@ -118,6 +120,7 @@ void packaged_runtime_application::register_services(framework::runtime_service_
     services.emplace<runtime_render_control>();
     services.emplace<runtime_animation_service>();
     physics_ = &services.emplace<runtime_physics_service>();
+    if (benchmark_) services.emplace<runtime_benchmark_service>(*benchmark_);
     if (registrations_.services) registrations_.services(services);
 }
 
@@ -283,7 +286,7 @@ packaged_application_result prepare_packaged_application(packaged_application_re
 
     return packaged_application_result::success(std::unique_ptr<packaged_runtime_application>(
         new packaged_runtime_application(boot.launch.role, std::move(config), std::move(request.registrations),
-                                         std::move(payloads), request.catalog)));
+                                         std::move(payloads), request.catalog, boot.launch.host.benchmark)));
 }
 
 } // namespace arc::project

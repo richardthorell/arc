@@ -172,6 +172,18 @@ class DistributionFixture(TestCase):
             with self.assertRaisesRegex(smoke_runner.SmokeFailure, "exited 124"):
                 smoke_runner.smoke(self.distribution, None, 2, [])
 
+    def test_benchmark_failure_uses_noninteractive_diagnostics(self) -> None:
+        artifacts = self.root / "benchmark-results"
+
+        def failed_launch(*args, **kwargs):
+            Path(kwargs["env"]["ARC_CI_SMOKE_LOG"]).write_text("benchmark view rejected")
+            return mock.Mock(returncode=1, stdout="", stderr="")
+
+        with mock.patch.object(smoke_runner.subprocess, "run", side_effect=failed_launch):
+            with self.assertRaisesRegex(smoke_runner.SmokeFailure, "benchmark view rejected"):
+                smoke_runner.smoke(self.distribution, None, 5, ["--benchmark", "--benchmark-auto-exit"], artifacts)
+        self.assertEqual((artifacts / "ci-smoke-diagnostic.txt").read_text(), "benchmark view rejected")
+
     def test_archive_rejects_path_traversal(self) -> None:
         archive = self.root / "unsafe.zip"
         with zipfile.ZipFile(archive, "w") as output:

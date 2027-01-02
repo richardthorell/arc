@@ -3,6 +3,8 @@
 #include "builtin_shaders.h"
 #include "vulkan_sky_constants.h"
 
+#include <chrono>
+
 namespace arc::render::vulkan::backend_detail
 {
 namespace
@@ -944,8 +946,11 @@ bool vulkan_render_backend::create_runtime_gbuffer_pipeline(gpu_material& materi
     pipeline.pColorBlendState = &color_blend;
     pipeline.pDynamicState = &dynamic;
     pipeline.layout = material.runtime.pipeline_layout;
+    const auto pipeline_started = std::chrono::steady_clock::now();
     const auto result = vkCreateGraphicsPipelines(device_, vk_pipeline_cache_, 1u, &pipeline, nullptr,
                                                   &material.runtime.gbuffer_pipeline);
+    last_profile_.cpu.compiled_pipeline_creation_ms +=
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - pipeline_started).count();
     vkDestroyShaderModule(device_, vert, nullptr);
     vkDestroyShaderModule(device_, frag, nullptr);
     if (result != VK_SUCCESS)
@@ -1174,8 +1179,11 @@ bool vulkan_render_backend::create_runtime_forward_pipeline(gpu_material& materi
     pipeline.pColorBlendState = &color_blend;
     pipeline.pDynamicState = &dynamic;
     pipeline.layout = material.runtime.pipeline_layout;
+    const auto pipeline_started = std::chrono::steady_clock::now();
     const auto result = vkCreateGraphicsPipelines(device_, vk_pipeline_cache_, 1u, &pipeline, nullptr,
                                                   &material.runtime.forward_pipeline);
+    last_profile_.cpu.compiled_pipeline_creation_ms +=
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - pipeline_started).count();
     vkDestroyShaderModule(device_, vert, nullptr);
     vkDestroyShaderModule(device_, frag, nullptr);
     if (result != VK_SUCCESS)
@@ -1332,8 +1340,11 @@ bool vulkan_render_backend::ensure_runtime_water_forward_pipeline(gpu_material& 
                                                 0u,
                                                 VK_NULL_HANDLE,
                                                 -1};
+    const auto pipeline_started = std::chrono::steady_clock::now();
     const auto result = vkCreateGraphicsPipelines(device_, vk_pipeline_cache_, 1u, &pipeline, nullptr,
                                                   &material.runtime.water_forward_pipeline);
+    last_profile_.cpu.compiled_pipeline_creation_ms +=
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - pipeline_started).count();
     vkDestroyShaderModule(device_, vertex_shader, nullptr);
     vkDestroyShaderModule(device_, fragment_shader, nullptr);
     if (result != VK_SUCCESS)

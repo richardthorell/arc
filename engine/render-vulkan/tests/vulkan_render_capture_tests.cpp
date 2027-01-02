@@ -336,6 +336,33 @@ std::vector<float> area_pixels(capture_fixture& fixture, bool compiled_forward, 
 #endif
 } // namespace
 
+TEST_CASE("Vulkan CPU API timings and triangle submissions reset each frame", "[gpu][capture][profile]")
+{
+    capture_fixture fixture;
+    fixture.render(1.0f / 60.0f);
+    auto profile = fixture.service.backend()->last_frame_profile();
+    REQUIRE(profile.cpu.available);
+    CHECK(profile.submitted_conventional_triangles == 1);
+    CHECK(profile.cpu.acquire_ms >= 0.0);
+    CHECK(profile.cpu.frame_fence_wait_ms >= 0.0);
+    CHECK(profile.cpu.submission_resource_wait_ms >= 0.0);
+    CHECK(profile.cpu.queue_submit_ms >= 0.0);
+    CHECK(profile.cpu.queue_present_ms >= 0.0);
+
+    fixture.world.items.clear();
+    fixture.render(1.0f / 60.0f);
+    profile = fixture.service.backend()->last_frame_profile();
+    CHECK(profile.submitted_conventional_triangles == 0);
+    CHECK(profile.cpu.compiled_pipeline_creation_ms == 0.0);
+    // A minimized surface performs no acquire, fence wait or queue operations.
+    REQUIRE(fixture.service.backend()->present_surface_frame(0, 0));
+    profile = fixture.service.backend()->last_frame_profile();
+    CHECK(profile.cpu.acquire_ms == 0.0);
+    CHECK(profile.cpu.frame_fence_wait_ms == 0.0);
+    CHECK(profile.cpu.queue_submit_ms == 0.0);
+    CHECK(profile.cpu.queue_present_ms == 0.0);
+}
+
 TEST_CASE("Vulkan capture queries retain complete snapshots during presentation", "[gpu][capture]")
 {
     capture_fixture fixture;
@@ -729,6 +756,7 @@ TEST_CASE("Vulkan material instances share pipelines through updates and retirem
     auto profile = fixture.service.backend()->last_frame_profile();
     CHECK(profile.compiled_material_pipeline_creations == 1);
     CHECK(profile.compiled_material_pipeline_cache_hits == 23);
+    CHECK(profile.cpu.compiled_pipeline_creation_ms > 0.0);
     const auto before = fixture.capture(0, true);
     // The first material created the pipeline; retiring it must not invalidate
     // the remaining instances' pipeline or compatible descriptor-set layouts.

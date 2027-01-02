@@ -121,7 +121,15 @@ sample; successful source acquisition or compilation alone is not visual accepta
 The installed-SDK package passed a relocated bootstrap and one scheduled gameplay
 step; see [the evidence record](Evidence/package-bootstrap.json). This exposed and
 fixed collider-reference serialization, sunlight-unit decoding and deferred ECS
-initialization defects. Rendered traversal and Shipping acceptance remain open.
+initialization defects. A later Shipping package rendered and walked from a
+temporary relocation while the original `Content` directory was unavailable,
+with zero Vulkan validation errors; the source was restored afterward. See
+[the source-independent capture and report](Evidence/shipping-source-independent-walk.json).
+Actual editor mouse/keyboard traversal now reaches all twelve street/interior/
+return waypoints through the normal controller. Pause/Resume, repeated Play/Stop,
+three-second UI-stall recovery and normal Close also pass. See the
+[live record and reviewed motion excerpts](Evidence/editor-traversal-recovery-2027-01-01.json).
+These diagnostic runs do not establish final visual references or performance.
 
 The sample's own headless `BistroWalkthroughCheck` target executes the real
 gameplay systems against a small synthetic floor: scheduled initialization, HUD,
@@ -130,6 +138,18 @@ reset, safe free-flight return and world cleanup. `BistroCameraCheck` checks
 20 yaw/pitch combinations against the renderer camera projection. Build these
 optional targets in the sample's SDK build tree and run the resulting executables.
 They do not replace actual keyboard/mouse traversal or editor Play/Stop review.
+
+`BistroWalkingBenchmarkCheck` runs the same scheduled gameplay, input actions,
+HUD and camera against the full authored exterior/interior collision. The
+installed Shipping SDK build completed three laps at each of 30/60/120 Hz,
+including presentation before the first fixed tick, then released its physics
+worlds. [Scheduled gameplay evidence](Evidence/scheduled-walking-route.json).
+Pass the two authored collision assets to
+repeat it:
+
+```powershell
+path/to/BistroWalkingBenchmarkCheck.exe samples/bistro/Content/Collision/exterior.arccollision samples/bistro/Content/Collision/interior.arccollision
+```
 
 After source preparation and assembly, generate the normal collision assets and
 the player entity with the inspector built from this branch:
@@ -200,6 +220,69 @@ Launch `Distribution/bin/BistroGame.exe` from the resulting directory. Source
 FBX, textures, scene files and intermediate caches are not required by the
 distribution. Copy the entire `Distribution` directory when relocating it.
 This recipe does not by itself establish traversal or performance acceptance.
+
+## Packaged benchmark
+
+The packaged host accepts typed `--benchmark-*` options through the standard
+runtime launch descriptor. The sample embeds all ten bookmarks and
+`Authoring/BenchmarkRoute.json`; source folders are not consulted at runtime.
+The default `route` is a timed inspection camera. `walk-route` instead follows
+the authored `Walkthrough.json` waypoints through the normal input actions,
+acceleration, capsule collision and interpolated first-person camera. It fails
+on a fall or a waypoint blocked for 30 simulation seconds, and reports laps,
+waypoints and player position in `projectMetrics`. It never teleports around
+obstacles. This automated driver does not validate desktop input ownership.
+
+From the repository root, use a newly built **Shipping** distribution:
+
+```powershell
+py -3 tools/run_benchmark.py --distribution path/to/Distribution --output out/build/bistro-1080p-01 --duration 60
+py -3 tools/run_benchmark.py --distribution path/to/Distribution --output out/build/bistro-1440p-01 --width 2560 --height 1440 --duration 60
+py -3 tools/run_benchmark.py --distribution path/to/Distribution --output out/build/bistro-foliage-01 --bookmark 04-foliage-details --capture --duration 5
+```
+
+`--allow-development` explicitly permits RelWithDebInfo diagnostics. Every run
+uses a new output directory, records the distribution checksum and machine
+configuration, and exits automatically. Capture runs enable validation and
+store raw output/HDR/object-ID, depth, normals, base color, material properties,
+motion and temporal-confidence channels separately, with camera clipping planes
+and GPU visibility counters; timing runs disable
+validation and capture. Native resolution is fixed and verified against the
+actual render extent. Reviewed image references are never changed automatically.
+Eight-bit output captures also include `output.png` for direct review, preserving
+the captured pixel values and the original raw buffer.
+
+The host writes per-frame CSV and JSON with average FPS, the reciprocal mean
+of the slowest 1% of frame times, median/p95/p99, CPU advance, extraction,
+submission and backend-present timings, unique completed GPU pass sums,
+process memory, submitted scene draws/triangles, uploads and pipeline creation counts.
+Scene draws exclude additional shadow/depth commands, and streamed texture
+bytes do not represent total GPU allocation. GPU pass sums are not GPU critical-path time.
+CPU API timings separate the submission resource wait, swapchain acquisition,
+frame fence wait, queue submission and queue presentation calls. These measure
+time inside API calls, not display latency; resource preparation can contain
+additional waits. Conventional triangle counts precede GPU visibility and
+exclude repeated shadow/depth draws and virtual geometry. Compiled material
+pipeline creation time excludes offline shader compilation and other pipelines.
+A completed run alone does not establish the 60 Hz target. Shipping measurements
+are published in [Evidence/Performance](Evidence/Performance/README.md); paced
+delivery remains pending. The Shipping automated
+walking soak completed 30 minutes, 73 laps and 879 waypoints with a clean exit,
+including minimize/restore. Separate editor mouse/keyboard traversal and motion
+review now cover the doorway in both directions, with repeated Play/Stop and
+clean shutdown. The [evidence index](Evidence/README.md) distinguishes these
+validation/capture runs from isolated Shipping timing.
+
+The manual `Bistro Windows Vulkan acceptance` Actions workflow requires a
+dedicated self-hosted Windows x64 runner labeled `arc-vulkan`, with an interactive
+desktop, Vulkan-capable GPU, Python, Git LFS, CMake, Ninja and Visual Studio 2022.
+It verifies LFS sources, builds a clean Shipping SDK, reimports and packages the
+sample, renders a relocated walking run while original content is unavailable,
+captures each bookmark, measures both target
+resolutions and runs the collision walking route for thirty minutes. All builds finish
+before GPU runs begin. Artifacts preserve diagnostics and measurements; a human
+must still review images and separately validate editor Play/Stop and walking.
+The workflow has not yet been executed and does not assert release acceptance.
 
 ## Materials, lighting and capture
 

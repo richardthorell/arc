@@ -1,0 +1,208 @@
+{
+  "formatVersion": 1,
+  "sourceCommit": "7f0a0587399b1bbfb5877a6b1592756efa282943",
+  "purpose": "rendered gameplay diagnostic; concurrent screen recording, not an isolated performance run",
+  "screenRecordingResult": "blank window capture; no visual-motion acceptance",
+  "distributionSha256": "0bd5274e3618312338dfaa9028b8b0e4e3940b23e27a3ae09e035d407d52d397",
+  "hardware": {
+    "os": "Windows-10-10.0.19045-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 94 Stepping 3, GenuineIntel",
+    "logicalProcessors": 8,
+    "windows": {
+      "gpu": [
+        {
+          "Name": "NVIDIA GeForce RTX 5070 Ti",
+          "DriverVersion": "32.0.16.1088"
+        }
+      ],
+      "cpu": [
+        {
+          "Name": "Intel(R) Core(TM) i7-6700K CPU @ 4.00GHz",
+          "NumberOfCores": 4,
+          "NumberOfLogicalProcessors": 8
+        }
+      ],
+      "os": {
+        "Caption": "Microsoft Windows 10 Home",
+        "Version": "10.0.19045",
+        "BuildNumber": "19045"
+      },
+      "system": {
+        "TotalPhysicalMemory": 17117343744
+      }
+    }
+  },
+  "report": {
+    "backendPresentIncludingWaits": {
+      "averageFps": 41.21564109183331,
+      "maximumMs": 85.7244,
+      "meanMs": 24.262633638814012,
+      "medianMs": 22.7447,
+      "onePercentLowFps": 15.604874075647338,
+      "p95Ms": 32.643,
+      "p99Ms": 52.6722,
+      "samples": 1855
+    },
+    "bookmark": "walk-route",
+    "completed": true,
+    "configuration": "Shipping",
+    "cpuAdvance": {
+      "averageFps": 2058.79588076564,
+      "maximumMs": 25.0377,
+      "meanMs": 0.48572080862533723,
+      "medianMs": 0.3512,
+      "onePercentLowFps": 158.50861744612584,
+      "p95Ms": 0.9644,
+      "p99Ms": 2.6715,
+      "samples": 1855
+    },
+    "cpuApiTimings": {
+      "acquire": {
+        "averageFps": 94103.6814577704,
+        "maximumMs": 0.071,
+        "meanMs": 0.010626576819406965,
+        "medianMs": 0.01,
+        "onePercentLowFps": 30729.41937570759,
+        "p95Ms": 0.0135,
+        "p99Ms": 0.0185,
+        "samples": 1855
+      },
+      "compiledPipelineCreation": null,
+      "frameFenceWait": {
+        "averageFps": 210245.94809021853,
+        "maximumMs": 0.0348,
+        "meanMs": 0.004756334231805935,
+        "medianMs": 0.0045,
+        "onePercentLowFps": 48432.32220239613,
+        "p95Ms": 0.0061,
+        "p99Ms": 0.0086,
+        "samples": 1855
+      },
+      "queuePresent": {
+        "averageFps": 14279.676902102989,
+        "maximumMs": 0.774,
+        "meanMs": 0.0700295956873316,
+        "medianMs": 0.0629,
+        "onePercentLowFps": 4161.7382923730665,
+        "p95Ms": 0.0998,
+        "p99Ms": 0.1297,
+        "samples": 1855
+      },
+      "queueSubmit": {
+        "averageFps": 2943.557639301686,
+        "maximumMs": 10.6632,
+        "meanMs": 0.3397249595687329,
+        "medianMs": 0.2959,
+        "onePercentLowFps": 826.0474499045698,
+        "p95Ms": 0.5133,
+        "p99Ms": 0.5702,
+        "samples": 1855
+      },
+      "submissionResourceWait": {
+        "averageFps": 92175.7451079773,
+        "maximumMs": 1.5191,
+        "meanMs": 0.010848840970350404,
+        "medianMs": 0.0094,
+        "onePercentLowFps": 8361.939970073057,
+        "p95Ms": 0.0125,
+        "p99Ms": 0.0238,
+        "samples": 1855
+      }
+    },
+    "cpuExtraction": {
+      "averageFps": 109.19637700431194,
+      "maximumMs": 45.3959,
+      "meanMs": 9.157812991913753,
+      "medianMs": 8.3589,
+      "onePercentLowFps": 31.830290273819234,
+      "p95Ms": 13.4041,
+      "p99Ms": 21.7994,
+      "samples": 1855
+    },
+    "cpuPresentIncludingWaits": {
+      "averageFps": 25.11973596365215,
+      "maximumMs": 121.2839,
+      "meanMs": 39.80933563342321,
+      "medianMs": 37.5958,
+      "onePercentLowFps": 10.102581613705567,
+      "p95Ms": 53.3245,
+      "p99Ms": 86.4674,
+      "samples": 1855
+    },
+    "cpuSubmission": {
+      "averageFps": 156.52269782049436,
+      "maximumMs": 39.0217,
+      "meanMs": 6.388849757412402,
+      "medianMs": 5.9694,
+      "onePercentLowFps": 56.09750336585021,
+      "p95Ms": 8.8321,
+      "p99Ms": 11.2411,
+      "samples": 1855
+    },
+    "driver": "NVIDIA",
+    "driverVersion": 2559967232,
+    "durationSeconds": 75.0,
+    "failure": "",
+    "firstPresentationCompiledPipelineCreationMs": 29.4111,
+    "firstPresentationCompiledPipelineCreations": 4,
+    "firstPresentationMs": 2507.0269,
+    "format": "arc.benchmark",
+    "formatVersion": 1,
+    "frame": {
+      "averageFps": 24.72623851832608,
+      "maximumMs": 122.3659,
+      "meanMs": 40.44286797843678,
+      "medianMs": 38.1088,
+      "onePercentLowFps": 9.848221797297368,
+      "p95Ms": 54.1661,
+      "p99Ms": 88.7946,
+      "samples": 1855
+    },
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "gpuPassSum": {
+      "averageFps": 241.80869865671613,
+      "maximumMs": 11.034080000000001,
+      "meanMs": 4.135500523989216,
+      "medianMs": 4.119328,
+      "onePercentLowFps": 169.5208021652981,
+      "p95Ms": 4.921920000000001,
+      "p99Ms": 5.328768000000001,
+      "samples": 1855
+    },
+    "gpuTimestampSupport": true,
+    "gpuVisibleTriangles": null,
+    "hardwareThreads": 8,
+    "height": 720,
+    "limitations": [
+      "GPU pass sums are not critical-path GPU duration; originating frame IDs are retained.",
+      "CPU synchronization metrics measure API call duration, not display latency. Acquisition/fence waits and queue-present calls are separate; resource preparation may contain additional waits.",
+      "Process memory is sampled every 60 presentations. Conventional triangle counts precede GPU visibility and exclude virtual geometry and repeated shadow/depth draws. Pipeline time covers compiled material creation calls, not all pipeline preparation or offline shader compilation.",
+      "Scene draw counts are extraction submissions, excluding additional shadow/depth pass commands. Texture bytes cover managed streaming only, not total GPU allocation.",
+      "Frame intervals include loop and instrumentation overhead; capture-mode timings are diagnostic only."
+    ],
+    "mode": "timing",
+    "nativeResolution": true,
+    "peakSampledPrivateBytes": 7289868288,
+    "peakWorkingSetBytes": 5276442624,
+    "projectGuid": "2a2e1d64-0256-4810-9c36-c33cf406871a",
+    "projectMetrics": {
+      "currentWaypoint": 0.0,
+      "grounded": 1.0,
+      "playerX": -12.005972862243652,
+      "playerY": 0.33034956455230713,
+      "playerZ": 2.6206445693969727,
+      "traversalLaps": 3.0,
+      "waypointsReached": 36.0
+    },
+    "sceneSubmittedConventionalTriangles": {
+      "maximum": 4122953,
+      "minimum": 4122953
+    },
+    "startupAndHydrationMs": 8675.6173,
+    "validationEnabled": false,
+    "validationErrors": 0,
+    "warmupSeconds": 2.0,
+    "width": 1280
+  }
+}

@@ -1,0 +1,373 @@
+{
+  "formatVersion": 1,
+  "status": "CPU API timing breakdown measured; 60 Hz target not met",
+  "sourceCommit": "7f0a0587399b1bbfb5877a6b1592756efa282943",
+  "configuration": "Shipping",
+  "validation": false,
+  "capture": false,
+  "concurrentScreenRecording": false,
+  "concurrentNativeBuilds": false,
+  "routeSeconds": 48,
+  "runSeconds": 60,
+  "warmupSeconds": 10,
+  "runs": {
+    "1080p": {
+      "backendPresentIncludingWaits": {
+        "averageFps": 41.88809798080911,
+        "maximumMs": 62.3894,
+        "meanMs": 23.873129795918324,
+        "medianMs": 22.9824,
+        "onePercentLowFps": 20.169637407739035,
+        "p95Ms": 29.4716,
+        "p99Ms": 40.9854,
+        "samples": 1470
+      },
+      "bookmark": "route",
+      "completed": true,
+      "configuration": "Shipping",
+      "cpuAdvance": {
+        "averageFps": 3281.0632430520163,
+        "maximumMs": 22.797,
+        "meanMs": 0.30477925170068004,
+        "medianMs": 0.2579,
+        "onePercentLowFps": 354.3226178299866,
+        "p95Ms": 0.4681,
+        "p99Ms": 0.771,
+        "samples": 1470
+      },
+      "cpuApiTimings": {
+        "acquire": {
+          "averageFps": 98030.06255251626,
+          "maximumMs": 0.0516,
+          "meanMs": 0.010200952380952364,
+          "medianMs": 0.0099,
+          "onePercentLowFps": 41174.85588800439,
+          "p95Ms": 0.0124,
+          "p99Ms": 0.015,
+          "samples": 1470
+        },
+        "compiledPipelineCreation": null,
+        "frameFenceWait": {
+          "averageFps": 209937.01889433037,
+          "maximumMs": 0.0808,
+          "meanMs": 0.004763333333333363,
+          "medianMs": 0.0045,
+          "onePercentLowFps": 38226.299694189605,
+          "p95Ms": 0.0057,
+          "p99Ms": 0.012,
+          "samples": 1470
+        },
+        "queuePresent": {
+          "averageFps": 14786.709263118928,
+          "maximumMs": 1.4085,
+          "meanMs": 0.0676282993197279,
+          "medianMs": 0.0609,
+          "onePercentLowFps": 3987.982878260176,
+          "p95Ms": 0.093,
+          "p99Ms": 0.1274,
+          "samples": 1470
+        },
+        "queueSubmit": {
+          "averageFps": 3003.079075362166,
+          "maximumMs": 2.4021,
+          "meanMs": 0.3329915646258505,
+          "medianMs": 0.2944,
+          "onePercentLowFps": 1281.6021735972863,
+          "p95Ms": 0.52,
+          "p99Ms": 0.5883,
+          "samples": 1470
+        },
+        "submissionResourceWait": {
+          "averageFps": 102855.46358426775,
+          "maximumMs": 0.0899,
+          "meanMs": 0.009722380952380977,
+          "medianMs": 0.0092,
+          "onePercentLowFps": 27362.276541408246,
+          "p95Ms": 0.0122,
+          "p99Ms": 0.0199,
+          "samples": 1470
+        }
+      },
+      "cpuExtraction": {
+        "averageFps": 114.83712981889889,
+        "maximumMs": 32.0175,
+        "meanMs": 8.7079849659864,
+        "medianMs": 8.1162,
+        "onePercentLowFps": 45.43284782782526,
+        "p95Ms": 12.1087,
+        "p99Ms": 15.7872,
+        "samples": 1470
+      },
+      "cpuPresentIncludingWaits": {
+        "averageFps": 24.753119417156,
+        "maximumMs": 104.5657,
+        "meanMs": 40.398948639455746,
+        "medianMs": 38.7856,
+        "onePercentLowFps": 11.519495132782914,
+        "p95Ms": 49.1087,
+        "p99Ms": 69.3983,
+        "samples": 1470
+      },
+      "cpuSubmission": {
+        "averageFps": 127.9138569960149,
+        "maximumMs": 37.102,
+        "meanMs": 7.817761292516999,
+        "medianMs": 7.4688,
+        "onePercentLowFps": 53.04281899244105,
+        "p95Ms": 10.1349,
+        "p99Ms": 13.1012,
+        "samples": 1470
+      },
+      "driver": "NVIDIA",
+      "driverVersion": 2559967232,
+      "durationSeconds": 60.0,
+      "failure": "",
+      "firstPresentationCompiledPipelineCreationMs": 25.204100000000004,
+      "firstPresentationCompiledPipelineCreations": 4,
+      "firstPresentationMs": 2826.2745,
+      "format": "arc.benchmark",
+      "formatVersion": 1,
+      "frame": {
+        "averageFps": 24.48542921078525,
+        "maximumMs": 105.2151,
+        "meanMs": 40.840615510204074,
+        "medianMs": 39.1659,
+        "onePercentLowFps": 11.159582551263588,
+        "p95Ms": 49.6515,
+        "p99Ms": 69.8962,
+        "samples": 1470
+      },
+      "gpu": "NVIDIA GeForce RTX 5070 Ti",
+      "gpuPassSum": {
+        "averageFps": 192.9918785110422,
+        "maximumMs": 6.333376,
+        "meanMs": 5.181565191836734,
+        "medianMs": 5.192672,
+        "onePercentLowFps": 161.83905791887574,
+        "p95Ms": 5.995328000000001,
+        "p99Ms": 6.128512000000001,
+        "samples": 1470
+      },
+      "gpuTimestampSupport": true,
+      "gpuVisibleTriangles": null,
+      "hardwareThreads": 8,
+      "height": 1080,
+      "limitations": [
+        "GPU pass sums are not critical-path GPU duration; originating frame IDs are retained.",
+        "CPU synchronization metrics measure API call duration, not display latency. Acquisition/fence waits and queue-present calls are separate; resource preparation may contain additional waits.",
+        "Process memory is sampled every 60 presentations. Conventional triangle counts precede GPU visibility and exclude virtual geometry and repeated shadow/depth draws. Pipeline time covers compiled material creation calls, not all pipeline preparation or offline shader compilation.",
+        "Scene draw counts are extraction submissions, excluding additional shadow/depth pass commands. Texture bytes cover managed streaming only, not total GPU allocation.",
+        "Frame intervals include loop and instrumentation overhead; capture-mode timings are diagnostic only."
+      ],
+      "mode": "timing",
+      "nativeResolution": true,
+      "peakSampledPrivateBytes": 7338721280,
+      "peakWorkingSetBytes": 5141266432,
+      "projectGuid": "2a2e1d64-0256-4810-9c36-c33cf406871a",
+      "projectMetrics": {},
+      "sceneSubmittedConventionalTriangles": {
+        "maximum": 4122953,
+        "minimum": 4122953
+      },
+      "startupAndHydrationMs": 10452.0168,
+      "validationEnabled": false,
+      "validationErrors": 0,
+      "warmupSeconds": 10.0,
+      "width": 1920
+    },
+    "1440p": {
+      "backendPresentIncludingWaits": {
+        "averageFps": 38.020430150202316,
+        "maximumMs": 87.7738,
+        "meanMs": 26.301648772763258,
+        "medianMs": 24.8093,
+        "onePercentLowFps": 14.38586042550498,
+        "p95Ms": 34.9792,
+        "p99Ms": 55.9795,
+        "samples": 1263
+      },
+      "bookmark": "route",
+      "completed": true,
+      "configuration": "Shipping",
+      "cpuAdvance": {
+        "averageFps": 2616.319536511644,
+        "maximumMs": 27.0263,
+        "meanMs": 0.38221631037212933,
+        "medianMs": 0.3171,
+        "onePercentLowFps": 235.01082857587053,
+        "p95Ms": 0.6257,
+        "p99Ms": 1.0569,
+        "samples": 1263
+      },
+      "cpuApiTimings": {
+        "acquire": {
+          "averageFps": 96426.1992197342,
+          "maximumMs": 0.1576,
+          "meanMs": 0.010370625494853519,
+          "medianMs": 0.0098,
+          "onePercentLowFps": 24436.09022556391,
+          "p95Ms": 0.0125,
+          "p99Ms": 0.0165,
+          "samples": 1263
+        },
+        "compiledPipelineCreation": null,
+        "frameFenceWait": {
+          "averageFps": 216415.3529814937,
+          "maximumMs": 0.0623,
+          "meanMs": 0.004620744259699139,
+          "medianMs": 0.0044,
+          "onePercentLowFps": 64102.56410256411,
+          "p95Ms": 0.0057,
+          "p99Ms": 0.0066,
+          "samples": 1263
+        },
+        "queuePresent": {
+          "averageFps": 13859.337056224134,
+          "maximumMs": 0.5196,
+          "meanMs": 0.07215352335708632,
+          "medianMs": 0.0659,
+          "onePercentLowFps": 4231.6330848605185,
+          "p95Ms": 0.1021,
+          "p99Ms": 0.1534,
+          "samples": 1263
+        },
+        "queueSubmit": {
+          "averageFps": 2723.5094500171303,
+          "maximumMs": 24.7916,
+          "meanMs": 0.36717331749802085,
+          "medianMs": 0.3029,
+          "onePercentLowFps": 391.96885958167877,
+          "p95Ms": 0.5253,
+          "p99Ms": 0.5827,
+          "samples": 1263
+        },
+        "submissionResourceWait": {
+          "averageFps": 95934.73703399899,
+          "maximumMs": 0.5583,
+          "meanMs": 0.010423752969121111,
+          "medianMs": 0.0094,
+          "onePercentLowFps": 13548.723293381969,
+          "p95Ms": 0.0124,
+          "p99Ms": 0.0289,
+          "samples": 1263
+        }
+      },
+      "cpuExtraction": {
+        "averageFps": 107.30024661555643,
+        "maximumMs": 42.5682,
+        "meanMs": 9.319643072050681,
+        "medianMs": 8.6478,
+        "onePercentLowFps": 41.02422985686646,
+        "p95Ms": 13.7098,
+        "p99Ms": 17.9623,
+        "samples": 1263
+      },
+      "cpuPresentIncludingWaits": {
+        "averageFps": 21.263688229924266,
+        "maximumMs": 128.0003,
+        "meanMs": 47.02853000791771,
+        "medianMs": 44.6018,
+        "onePercentLowFps": 8.75853257928207,
+        "p95Ms": 61.1394,
+        "p99Ms": 103.0579,
+        "samples": 1263
+      },
+      "cpuSubmission": {
+        "averageFps": 87.66421692494505,
+        "maximumMs": 47.0535,
+        "meanMs": 11.40716286619162,
+        "medianMs": 10.8927,
+        "onePercentLowFps": 27.084591638319864,
+        "p95Ms": 14.8877,
+        "p99Ms": 20.7555,
+        "samples": 1263
+      },
+      "driver": "NVIDIA",
+      "driverVersion": 2559967232,
+      "durationSeconds": 60.0,
+      "failure": "",
+      "firstPresentationCompiledPipelineCreationMs": 20.2118,
+      "firstPresentationCompiledPipelineCreations": 4,
+      "firstPresentationMs": 2613.2848,
+      "format": "arc.benchmark",
+      "formatVersion": 1,
+      "frame": {
+        "averageFps": 21.02347205737119,
+        "maximumMs": 129.1394,
+        "meanMs": 47.565882422802886,
+        "medianMs": 45.063,
+        "onePercentLowFps": 8.677082057496348,
+        "p95Ms": 62.067,
+        "p99Ms": 103.6867,
+        "samples": 1263
+      },
+      "gpu": "NVIDIA GeForce RTX 5070 Ti",
+      "gpuPassSum": {
+        "averageFps": 158.47158211804177,
+        "maximumMs": 27.36624,
+        "meanMs": 6.310279651623112,
+        "medianMs": 6.335392000000001,
+        "onePercentLowFps": 112.37941170449896,
+        "p95Ms": 7.075264,
+        "p99Ms": 7.195424000000001,
+        "samples": 1263
+      },
+      "gpuTimestampSupport": true,
+      "gpuVisibleTriangles": null,
+      "hardwareThreads": 8,
+      "height": 1440,
+      "limitations": [
+        "GPU pass sums are not critical-path GPU duration; originating frame IDs are retained.",
+        "CPU synchronization metrics measure API call duration, not display latency. Acquisition/fence waits and queue-present calls are separate; resource preparation may contain additional waits.",
+        "Process memory is sampled every 60 presentations. Conventional triangle counts precede GPU visibility and exclude virtual geometry and repeated shadow/depth draws. Pipeline time covers compiled material creation calls, not all pipeline preparation or offline shader compilation.",
+        "Scene draw counts are extraction submissions, excluding additional shadow/depth pass commands. Texture bytes cover managed streaming only, not total GPU allocation.",
+        "Frame intervals include loop and instrumentation overhead; capture-mode timings are diagnostic only."
+      ],
+      "mode": "timing",
+      "nativeResolution": true,
+      "peakSampledPrivateBytes": 7672295424,
+      "peakWorkingSetBytes": 5193404416,
+      "projectGuid": "2a2e1d64-0256-4810-9c36-c33cf406871a",
+      "projectMetrics": {},
+      "sceneSubmittedConventionalTriangles": {
+        "maximum": 4122953,
+        "minimum": 4122953
+      },
+      "startupAndHydrationMs": 13746.4691,
+      "validationEnabled": false,
+      "validationErrors": 0,
+      "warmupSeconds": 10.0,
+      "width": 2560
+    }
+  },
+  "hardware": {
+    "os": "Windows-10-10.0.19045-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 94 Stepping 3, GenuineIntel",
+    "logicalProcessors": 8,
+    "windows": {
+      "gpu": [
+        {
+          "Name": "NVIDIA GeForce RTX 5070 Ti",
+          "DriverVersion": "32.0.16.1088"
+        }
+      ],
+      "cpu": [
+        {
+          "Name": "Intel(R) Core(TM) i7-6700K CPU @ 4.00GHz",
+          "NumberOfCores": 4,
+          "NumberOfLogicalProcessors": 8
+        }
+      ],
+      "os": {
+        "Caption": "Microsoft Windows 10 Home",
+        "Version": "10.0.19045",
+        "BuildNumber": "19045"
+      },
+      "system": {
+        "TotalPhysicalMemory": 17117343744
+      }
+    }
+  },
+  "distributionSha256": "0bd5274e3618312338dfaa9028b8b0e4e3940b23e27a3ae09e035d407d52d397"
+}

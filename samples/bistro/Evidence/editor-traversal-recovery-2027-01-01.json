@@ -1,0 +1,1862 @@
+{
+  "schemaVersion": 1,
+  "date": "2027-01-01",
+  "nativeSourceCommit": "e2350f09",
+  "uiSourceCommit": "e2350f09",
+  "gameplayModuleSourceCommit": "723a9844",
+  "configuration": "RelWithDebInfo editor with Vulkan validation and capture readbacks; not a performance run",
+  "controls": "Normal editor Play, foreground-checked Windows relative mouse input and keyboard W; viewport reads through the authenticated gateway",
+  "traversal": {
+    "completed": true,
+    "waypointsReached": 12,
+    "waypointToleranceMeters": 0.65,
+    "eyeHeightRangeMeters": [
+      1.902435,
+      2.283958
+    ],
+    "teleportsBetweenSegments": 0,
+    "harnessNotes": "Initial absolute browser mouse input drifted under pointer lock. The successful traversal uses calibrated Windows relative input. It pauses once in the interior to lengthen key holds for the slow diagnostic frame cadence, then resumes from the same player without reset.",
+    "segments": [
+      {
+        "label": "jan1-calibrated-input-route",
+        "completedSegment": false,
+        "resumeFrom": 0,
+        "steps": [
+          {
+            "tag": "spawn",
+            "frame": 656,
+            "position": [
+              -12.002093,
+              1.936674,
+              6.001047
+            ],
+            "forward": [
+              0.783327,
+              0,
+              -0.62161
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-0-step-0",
+            "frame": 666,
+            "position": [
+              -12.641644,
+              1.921307,
+              5.623908
+            ],
+            "forward": [
+              -0.85699,
+              0,
+              -0.515333
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-0-step-1",
+            "frame": 676,
+            "position": [
+              -12.717905,
+              1.930823,
+              4.892537
+            ],
+            "forward": [
+              -0.092069,
+              0,
+              -0.995753
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-0-step-2",
+            "frame": 685,
+            "position": [
+              -12.715611,
+              1.943252,
+              4.157778
+            ],
+            "forward": [
+              0.0134,
+              0,
+              -0.99991
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-0-step-3",
+            "frame": 694,
+            "position": [
+              -12.632281,
+              1.958202,
+              3.428596
+            ],
+            "forward": [
+              0.123087,
+              0,
+              -0.992396
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-0-step-4",
+            "frame": 703,
+            "position": [
+              -12.547786,
+              1.972641,
+              2.699074
+            ],
+            "forward": [
+              0.123087,
+              0,
+              -0.992396
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-0-step-5",
+            "frame": 712,
+            "position": [
+              -12.462875,
+              1.978671,
+              1.967364
+            ],
+            "forward": [
+              0.118719,
+              0,
+              -0.992928
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-0-step-6",
+            "frame": 719,
+            "position": [
+              -12.377443,
+              1.980873,
+              1.234456
+            ],
+            "forward": [
+              0.118719,
+              0,
+              -0.992928
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-0-step-7",
+            "frame": 727,
+            "position": [
+              -12.291392,
+              1.979266,
+              0.501072
+            ],
+            "forward": [
+              0.118719,
+              0,
+              -0.992928
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-0-step-8",
+            "frame": 735,
+            "position": [
+              -12.154943,
+              1.959279,
+              -0.631253
+            ],
+            "forward": [
+              0.118719,
+              0,
+              -0.992928
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-0-step-9",
+            "frame": 742,
+            "position": [
+              -12.120661,
+              1.948013,
+              -0.914754
+            ],
+            "forward": [
+              0.112163,
+              0,
+              -0.99369
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-0-step-10",
+            "frame": 751,
+            "position": [
+              -12.087252,
+              1.949683,
+              -1.197344
+            ],
+            "forward": [
+              0.112163,
+              0,
+              -0.99369
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-0-step-11",
+            "frame": 759,
+            "position": [
+              -12.090242,
+              1.94957,
+              -1.194063
+            ],
+            "forward": [
+              0.112163,
+              0,
+              -0.99369
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-0-step-12",
+            "frame": 765,
+            "position": [
+              -12.092485,
+              1.949486,
+              -1.191603
+            ],
+            "forward": [
+              0.112163,
+              0,
+              -0.99369
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-0-step-13",
+            "frame": 773,
+            "position": [
+              -12.064167,
+              1.955144,
+              -1.466447
+            ],
+            "forward": [
+              0.112163,
+              0,
+              -0.99369
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-0-step-14",
+            "frame": 780,
+            "position": [
+              -12.066784,
+              1.955045,
+              -1.463576
+            ],
+            "forward": [
+              0.112163,
+              0,
+              -0.99369
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-0-step-15",
+            "frame": 788,
+            "position": [
+              -12.036631,
+              1.96073,
+              -1.738206
+            ],
+            "forward": [
+              0.118719,
+              0,
+              -0.992928
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "waypoint-0",
+            "frame": 793,
+            "position": [
+              -12.0385,
+              1.96066,
+              -1.736156
+            ],
+            "forward": [
+              0.118719,
+              0,
+              -0.992928
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-1-step-0",
+            "frame": 802,
+            "position": [
+              -11.312948,
+              1.969464,
+              -1.852141
+            ],
+            "forward": [
+              0.98681,
+              0,
+              -0.161881
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-1-step-1",
+            "frame": 811,
+            "position": [
+              -10.669028,
+              1.951448,
+              -1.486562
+            ],
+            "forward": [
+              0.869205,
+              0,
+              0.494452
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-1-step-2",
+            "frame": 820,
+            "position": [
+              -9.61118,
+              1.906224,
+              -1.043782
+            ],
+            "forward": [
+              0.921681,
+              0,
+              0.387948
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-1-step-3",
+            "frame": 827,
+            "position": [
+              -8.956161,
+              2.064353,
+              -0.837365
+            ],
+            "forward": [
+              0.96237,
+              0,
+              0.271743
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-1-step-4",
+            "frame": 834,
+            "position": [
+              -8.440311,
+              2.128073,
+              -0.874434
+            ],
+            "forward": [
+              0.96237,
+              0,
+              0.271743
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-1-step-5",
+            "frame": 841,
+            "position": [
+              -7.771039,
+              2.020583,
+              -0.799242
+            ],
+            "forward": [
+              0.947394,
+              0,
+              0.32007
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-1-step-6",
+            "frame": 849,
+            "position": [
+              -7.104053,
+              2.020583,
+              -0.489208
+            ],
+            "forward": [
+              0.899923,
+              0,
+              0.436049
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-1-step-7",
+            "frame": 856,
+            "position": [
+              -7.104053,
+              2.020583,
+              -0.489208
+            ],
+            "forward": [
+              0.90838,
+              0,
+              0.418146
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-1-step-8",
+            "frame": 864,
+            "position": [
+              -6.848434,
+              2.020583,
+              -0.374932
+            ],
+            "forward": [
+              0.912924,
+              0,
+              0.408129
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-1-step-9",
+            "frame": 872,
+            "position": [
+              -6.174392,
+              2.020583,
+              -0.073597
+            ],
+            "forward": [
+              0.912924,
+              0,
+              0.408129
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "waypoint-1",
+            "frame": 877,
+            "position": [
+              -6.174392,
+              2.020583,
+              -0.073597
+            ],
+            "forward": [
+              0.912924,
+              0,
+              0.408129
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-2-step-0",
+            "frame": 886,
+            "position": [
+              -5.526938,
+              2.020583,
+              -0.428477
+            ],
+            "forward": [
+              0.876912,
+              0,
+              -0.48065
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-2-step-1",
+            "frame": 896,
+            "position": [
+              -4.82999,
+              2.020583,
+              -0.672191
+            ],
+            "forward": [
+              0.94395,
+              0,
+              -0.330087
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-2-step-2",
+            "frame": 905,
+            "position": [
+              -4.133042,
+              2.020583,
+              -0.915906
+            ],
+            "forward": [
+              0.94395,
+              0,
+              -0.330087
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-2-step-3",
+            "frame": 912,
+            "position": [
+              -3.869145,
+              2.020583,
+              -1.009492
+            ],
+            "forward": [
+              0.942489,
+              0,
+              -0.334238
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-2-step-4",
+            "frame": 918,
+            "position": [
+              -3.605248,
+              2.020583,
+              -1.103079
+            ],
+            "forward": [
+              0.942489,
+              0,
+              -0.334238
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-2-step-5",
+            "frame": 926,
+            "position": [
+              -2.968495,
+              2.113693,
+              -1.322205
+            ],
+            "forward": [
+              0.942489,
+              0,
+              -0.334238
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-2-step-6",
+            "frame": 935,
+            "position": [
+              -3.006688,
+              2.020583,
+              -1.304361
+            ],
+            "forward": [
+              0.938755,
+              0,
+              -0.344585
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-2-step-7",
+            "frame": 947,
+            "position": [
+              -3.006688,
+              2.020583,
+              -1.304361
+            ],
+            "forward": [
+              0.936461,
+              0,
+              -0.350773
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-2-step-8",
+            "frame": 960,
+            "position": [
+              -3.006688,
+              2.020583,
+              -1.304361
+            ],
+            "forward": [
+              0.934125,
+              0,
+              -0.356946
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-2-step-9",
+            "frame": 968,
+            "position": [
+              -2.834062,
+              2.240869,
+              -1.365067
+            ],
+            "forward": [
+              0.934125,
+              0,
+              -0.356946
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "waypoint-2",
+            "frame": 975,
+            "position": [
+              -2.896437,
+              2.195262,
+              -1.335491
+            ],
+            "forward": [
+              0.934125,
+              0,
+              -0.356946
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-3-step-0",
+            "frame": 984,
+            "position": [
+              -2.332638,
+              2.276308,
+              -1.422154
+            ],
+            "forward": [
+              0.97736,
+              0,
+              -0.211585
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-3-step-1",
+            "frame": 994,
+            "position": [
+              -1.606852,
+              2.279616,
+              -1.555936
+            ],
+            "forward": [
+              0.983412,
+              0,
+              -0.181387
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-3-step-2",
+            "frame": 1003,
+            "position": [
+              -0.881944,
+              2.283958,
+              -1.680647
+            ],
+            "forward": [
+              0.985348,
+              0,
+              -0.170558
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-3-step-3",
+            "frame": 1011,
+            "position": [
+              -0.605737,
+              2.283958,
+              -1.726581
+            ],
+            "forward": [
+              0.986452,
+              0,
+              -0.164051
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-3-step-4",
+            "frame": 1019,
+            "position": [
+              0.122053,
+              2.283958,
+              -1.850909
+            ],
+            "forward": [
+              0.98572,
+              0,
+              -0.16839
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-3-step-5",
+            "frame": 1025,
+            "position": [
+              0.122053,
+              2.283958,
+              -1.850909
+            ],
+            "forward": [
+              0.98572,
+              0,
+              -0.16839
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-3-step-6",
+            "frame": 1033,
+            "position": [
+              0.122053,
+              2.283958,
+              -1.850909
+            ],
+            "forward": [
+              0.98572,
+              0,
+              -0.16839
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-3-step-7",
+            "frame": 1040,
+            "position": [
+              0.398055,
+              2.283958,
+              -1.898059
+            ],
+            "forward": [
+              0.98572,
+              0,
+              -0.16839
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-3-step-8",
+            "frame": 1047,
+            "position": [
+              0.398055,
+              2.283958,
+              -1.898059
+            ],
+            "forward": [
+              0.98572,
+              0,
+              -0.16839
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-3-step-9",
+            "frame": 1054,
+            "position": [
+              0.674057,
+              2.283958,
+              -1.945208
+            ],
+            "forward": [
+              0.98572,
+              0,
+              -0.16839
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "waypoint-3",
+            "frame": 1060,
+            "position": [
+              0.674057,
+              2.283958,
+              -1.945208
+            ],
+            "forward": [
+              0.98572,
+              0,
+              -0.16839
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-4-step-0",
+            "frame": 1068,
+            "position": [
+              0.455018,
+              2.283958,
+              -2.650302
+            ],
+            "forward": [
+              -0.296666,
+              0,
+              -0.954981
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-4-step-1",
+            "frame": 1075,
+            "position": [
+              0.455018,
+              2.283958,
+              -2.650302
+            ],
+            "forward": [
+              0.88421,
+              0,
+              -0.46709
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-4-step-2",
+            "frame": 1082,
+            "position": [
+              0.910381,
+              2.283958,
+              -3.231491
+            ],
+            "forward": [
+              0.616744,
+              0,
+              -0.787164
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-4-step-3",
+            "frame": 1089,
+            "position": [
+              1.068666,
+              2.283958,
+              -3.462458
+            ],
+            "forward": [
+              0.565303,
+              0,
+              -0.824884
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-4-step-4",
+            "frame": 1096,
+            "position": [
+              1.215066,
+              2.283958,
+              -3.701135
+            ],
+            "forward": [
+              0.522858,
+              0,
+              -0.85242
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-4-step-5",
+            "frame": 1102,
+            "position": [
+              1.359887,
+              2.283958,
+              -3.940774
+            ],
+            "forward": [
+              0.517221,
+              0,
+              -0.855852
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-4-step-6",
+            "frame": 1109,
+            "position": [
+              1.741769,
+              2.283958,
+              -4.57268
+            ],
+            "forward": [
+              0.517221,
+              0,
+              -0.855852
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-4-step-7",
+            "frame": 1115,
+            "position": [
+              1.741769,
+              2.283958,
+              -4.57268
+            ],
+            "forward": [
+              0.517221,
+              0,
+              -0.855852
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-4-step-8",
+            "frame": 1124,
+            "position": [
+              1.741769,
+              2.283958,
+              -4.57268
+            ],
+            "forward": [
+              0.517221,
+              0,
+              -0.855852
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-4-step-9",
+            "frame": 1131,
+            "position": [
+              1.741769,
+              2.283958,
+              -4.57268
+            ],
+            "forward": [
+              0.517221,
+              0,
+              -0.855852
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-4-step-10",
+            "frame": 1138,
+            "position": [
+              1.741769,
+              2.283958,
+              -4.57268
+            ],
+            "forward": [
+              0.517221,
+              0,
+              -0.855852
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-4-step-11",
+            "frame": 1145,
+            "position": [
+              1.88659,
+              2.283958,
+              -4.812319
+            ],
+            "forward": [
+              0.517221,
+              0,
+              -0.855852
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "waypoint-4",
+            "frame": 1150,
+            "position": [
+              1.88659,
+              2.283958,
+              -4.812319
+            ],
+            "forward": [
+              0.517221,
+              0,
+              -0.855852
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-5-step-0",
+            "frame": 1158,
+            "position": [
+              2.287749,
+              2.283958,
+              -5.432164
+            ],
+            "forward": [
+              0.543331,
+              0,
+              -0.839518
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-5-step-1",
+            "frame": 1166,
+            "position": [
+              2.695704,
+              2.283958,
+              -6.04756
+            ],
+            "forward": [
+              0.552533,
+              0,
+              -0.833491
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-5-step-2",
+            "frame": 1175,
+            "position": [
+              3.107711,
+              2.283958,
+              -6.66025
+            ],
+            "forward": [
+              0.558022,
+              0,
+              -0.829826
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-5-step-3",
+            "frame": 1182,
+            "position": [
+              3.262933,
+              2.283958,
+              -6.893286
+            ],
+            "forward": [
+              0.554365,
+              0,
+              -0.832274
+            ],
+            "validationErrors": 0
+          }
+        ],
+        "screenFrames": 544,
+        "recordingSha256": "9dd71d6a16eb71ddbc97379f6979a54e4a1d98006e310bbbe8a52b778b94ff71",
+        "durationSeconds": 379.979
+      },
+      {
+        "label": "jan1-input-route-return",
+        "completedSegment": true,
+        "resumeFrom": 5,
+        "steps": [
+          {
+            "tag": "resume",
+            "frame": 1228,
+            "position": [
+              3.262933,
+              2.283958,
+              -6.893286
+            ],
+            "forward": [
+              0.558022,
+              0,
+              -0.829826
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-5-step-0",
+            "frame": 1238,
+            "position": [
+              3.67494,
+              2.283958,
+              -7.505976
+            ],
+            "forward": [
+              0.558022,
+              0,
+              -0.829826
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "waypoint-5",
+            "frame": 1245,
+            "position": [
+              3.67494,
+              2.283958,
+              -7.505976
+            ],
+            "forward": [
+              0.558022,
+              0,
+              -0.829826
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-6-step-0",
+            "frame": 1256,
+            "position": [
+              5.497211,
+              2.283958,
+              -6.845326
+            ],
+            "forward": [
+              0.940124,
+              0,
+              0.340834
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-6-step-1",
+            "frame": 1267,
+            "position": [
+              5.339199,
+              2.283958,
+              -4.913438
+            ],
+            "forward": [
+              -0.081517,
+              0,
+              0.996672
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-6-step-2",
+            "frame": 1277,
+            "position": [
+              3.477096,
+              2.283958,
+              -4.37518
+            ],
+            "forward": [
+              -0.960671,
+              0,
+              0.277691
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-6-step-3",
+            "frame": 1285,
+            "position": [
+              2.41038,
+              2.283958,
+              -4.772573
+            ],
+            "forward": [
+              -0.937085,
+              0,
+              -0.3491
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "waypoint-6",
+            "frame": 1291,
+            "position": [
+              2.41038,
+              2.283958,
+              -4.772573
+            ],
+            "forward": [
+              -0.937085,
+              0,
+              -0.3491
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-7-step-0",
+            "frame": 1303,
+            "position": [
+              0.621006,
+              2.283958,
+              -3.267272
+            ],
+            "forward": [
+              -0.765235,
+              0,
+              0.643751
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-7-step-1",
+            "frame": 1311,
+            "position": [
+              0.763145,
+              2.283958,
+              -2.137848
+            ],
+            "forward": [
+              0.124866,
+              0,
+              0.992174
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "waypoint-7",
+            "frame": 1315,
+            "position": [
+              0.763145,
+              2.283958,
+              -2.137848
+            ],
+            "forward": [
+              0.124866,
+              0,
+              0.992174
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-8-step-0",
+            "frame": 1324,
+            "position": [
+              -0.106327,
+              2.283958,
+              -1.403129
+            ],
+            "forward": [
+              -0.763817,
+              0,
+              0.645433
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-8-step-1",
+            "frame": 1335,
+            "position": [
+              -2.043211,
+              2.277521,
+              -1.425477
+            ],
+            "forward": [
+              -0.999937,
+              0,
+              -0.01121
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "waypoint-8",
+            "frame": 1341,
+            "position": [
+              -2.043222,
+              2.277521,
+              -1.425472
+            ],
+            "forward": [
+              -0.999937,
+              0,
+              -0.01121
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-9-step-0",
+            "frame": 1351,
+            "position": [
+              -3.899467,
+              2.020583,
+              -0.866679
+            ],
+            "forward": [
+              -0.957558,
+              0,
+              0.288241
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-9-step-1",
+            "frame": 1362,
+            "position": [
+              -5.347054,
+              2.020583,
+              -0.346145
+            ],
+            "forward": [
+              -0.941011,
+              0,
+              0.338375
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-9-step-2",
+            "frame": 1371,
+            "position": [
+              -5.977432,
+              2.020583,
+              0.038254
+            ],
+            "forward": [
+              -0.853782,
+              0,
+              0.520631
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "waypoint-9",
+            "frame": 1378,
+            "position": [
+              -5.977432,
+              2.020583,
+              0.038254
+            ],
+            "forward": [
+              -0.853782,
+              0,
+              0.520631
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-10-step-0",
+            "frame": 1389,
+            "position": [
+              -7.430951,
+              2.020583,
+              -1.793441
+            ],
+            "forward": [
+              -0.621602,
+              0,
+              -0.783333
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-10-step-1",
+            "frame": 1401,
+            "position": [
+              -9.681408,
+              1.902435,
+              -1.959956
+            ],
+            "forward": [
+              -0.994862,
+              0,
+              -0.101236
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-10-step-2",
+            "frame": 1414,
+            "position": [
+              -11.998852,
+              1.968651,
+              -2.124657
+            ],
+            "forward": [
+              -0.997508,
+              0,
+              -0.070551
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "waypoint-10",
+            "frame": 1422,
+            "position": [
+              -12.001842,
+              1.968538,
+              -2.121376
+            ],
+            "forward": [
+              -0.997508,
+              0,
+              -0.070551
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-11-step-0",
+            "frame": 1435,
+            "position": [
+              -11.6302,
+              1.970964,
+              0.187824
+            ],
+            "forward": [
+              0.159707,
+              0,
+              0.987164
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-11-step-1",
+            "frame": 1446,
+            "position": [
+              -11.787331,
+              1.986571,
+              2.117727
+            ],
+            "forward": [
+              -0.081516,
+              0,
+              0.996672
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-11-step-2",
+            "frame": 1460,
+            "position": [
+              -11.928865,
+              1.971118,
+              4.053664
+            ],
+            "forward": [
+              -0.070548,
+              0,
+              0.997508
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "point-11-step-3",
+            "frame": 1470,
+            "position": [
+              -12.023384,
+              1.94269,
+              5.592582
+            ],
+            "forward": [
+              -0.057375,
+              0,
+              0.998353
+            ],
+            "validationErrors": 0
+          },
+          {
+            "tag": "waypoint-11",
+            "frame": 1476,
+            "position": [
+              -12.027687,
+              1.942513,
+              5.594734
+            ],
+            "forward": [
+              -0.057375,
+              0,
+              0.998353
+            ],
+            "validationErrors": 0
+          }
+        ],
+        "screenFrames": 252,
+        "recordingSha256": "47ee9c47480d05951357fdc9748107b92cd99aaf7eaa7d3a7aa11c7e83044d08",
+        "durationSeconds": 181.772
+      }
+    ]
+  },
+  "lifecycle": {
+    "uiStallMs": 3000,
+    "recoveredCapture": true,
+    "pauseResume": true,
+    "stopAndSecondPlay": true,
+    "normalClose": true,
+    "hostExited": true,
+    "textureReleaseErrors": 0,
+    "savedAuthoringChanges": false
+  },
+  "captures": [
+    {
+      "label": "jan1-final-play",
+      "sceneName": "Bistro",
+      "entityCount": 4715,
+      "dirty": false,
+      "frameIndex": 93,
+      "shaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+      "renderPath": "deferred",
+      "camera": {
+        "position": [
+          -12.004245,
+          1.936586,
+          6.002122
+        ],
+        "forward": [
+          0.783327,
+          0,
+          -0.62161
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ],
+        "projectionType": "perspective",
+        "nearPlane": 0.05,
+        "farPlane": 500,
+        "renderExtent": [
+          1226,
+          804
+        ],
+        "outputExtent": [
+          1226,
+          804
+        ],
+        "viewProjection": [
+          0.705904,
+          -0.000541,
+          0.783405,
+          0.783327,
+          0,
+          1.732051,
+          0,
+          0,
+          0.889879,
+          0.00043,
+          -0.621672,
+          -0.62161,
+          3.132685,
+          -3.363341,
+          13.085535,
+          13.134227
+        ],
+        "inverseViewProjection": [
+          0.547258,
+          0,
+          0.689631,
+          0,
+          0,
+          0.57735,
+          0,
+          0,
+          240.064514,
+          -38.728436,
+          -120.032257,
+          -19.998304,
+          -239.305099,
+          38.732708,
+          119.422798,
+          20.000305
+        ],
+        "projection": [
+          1.135864,
+          0,
+          0,
+          0,
+          0,
+          1.732051,
+          0,
+          0,
+          0.000204,
+          0.000691,
+          -1.0001,
+          -1,
+          0,
+          0,
+          -0.050005,
+          0
+        ],
+        "telemetry": {
+          "yawDegrees": 51.56620335639318,
+          "pitchDegrees": 0,
+          "rollDegrees": 0,
+          "forwardLength": 1.000000090514496,
+          "upLength": 1,
+          "orthogonality": 0
+        }
+      },
+      "validationEnabled": true,
+      "validationErrors": 0,
+      "compiledGbufferDraws": 2989,
+      "compiledForwardDraws": 834,
+      "channels": [
+        "color",
+        "depth",
+        "objectId",
+        "normals",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "anomalies": []
+    },
+    {
+      "label": "jan1-final-stall-recovery",
+      "sceneName": "Bistro",
+      "entityCount": 4715,
+      "dirty": false,
+      "frameIndex": 1504,
+      "shaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+      "renderPath": "deferred",
+      "camera": {
+        "position": [
+          -12.03208,
+          1.942332,
+          5.59693
+        ],
+        "forward": [
+          -0.057375,
+          0,
+          0.998353
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ],
+        "projectionType": "perspective",
+        "nearPlane": 0.05,
+        "farPlane": 500,
+        "renderExtent": [
+          1226,
+          804
+        ],
+        "outputExtent": [
+          1226,
+          804
+        ],
+        "viewProjection": [
+          -1.133993,
+          2.4e-05,
+          -0.057381,
+          -0.057375,
+          0,
+          1.732051,
+          0,
+          0,
+          -0.06517,
+          -0.000414,
+          0.998453,
+          0.998353,
+          -13.279537,
+          -3.361615,
+          -6.328684,
+          -6.278051
+        ],
+        "inverseViewProjection": [
+          -0.878937,
+          0,
+          -0.050512,
+          0,
+          0,
+          0.57735,
+          0,
+          0,
+          240.616623,
+          -38.842609,
+          -111.926987,
+          -19.997925,
+          -240.698044,
+          38.846733,
+          112.936523,
+          19.999924
+        ],
+        "projection": [
+          1.135864,
+          0,
+          0,
+          0,
+          0,
+          1.732051,
+          0,
+          0,
+          0,
+          0.000415,
+          -1.0001,
+          -1,
+          0,
+          0,
+          -0.050005,
+          0
+        ],
+        "telemetry": {
+          "yawDegrees": -176.71084936969552,
+          "pitchDegrees": 0,
+          "rollDegrees": 0,
+          "forwardLength": 1.0000003016169545,
+          "upLength": 1,
+          "orthogonality": 0
+        }
+      },
+      "validationEnabled": true,
+      "validationErrors": 0,
+      "compiledGbufferDraws": 2989,
+      "compiledForwardDraws": 834,
+      "channels": [
+        "color",
+        "depth",
+        "objectId",
+        "normals",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "anomalies": []
+    },
+    {
+      "label": "jan1-final-second-play",
+      "sceneName": "Bistro",
+      "entityCount": 4715,
+      "dirty": false,
+      "frameIndex": 1564,
+      "shaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+      "renderPath": "deferred",
+      "camera": {
+        "position": [
+          -12.002093,
+          1.936674,
+          6.001047
+        ],
+        "forward": [
+          0.783327,
+          0,
+          -0.62161
+        ],
+        "up": [
+          0,
+          1,
+          0
+        ],
+        "projectionType": "perspective",
+        "nearPlane": 0.05,
+        "farPlane": 500,
+        "renderExtent": [
+          1226,
+          804
+        ],
+        "outputExtent": [
+          1226,
+          804
+        ],
+        "viewProjection": [
+          0.706224,
+          0.000541,
+          0.783405,
+          0.783327,
+          0,
+          1.732051,
+          0,
+          0,
+          0.889626,
+          -0.00043,
+          -0.621672,
+          -0.62161,
+          3.137479,
+          -3.345345,
+          13.083181,
+          13.131873
+        ],
+        "inverseViewProjection": [
+          0.547258,
+          0,
+          0.689631,
+          0,
+          0,
+          0.57735,
+          0,
+          0,
+          240.016907,
+          -38.729465,
+          -120.008476,
+          -19.997923,
+          -239.257706,
+          38.732941,
+          119.398727,
+          19.999924
+        ],
+        "projection": [
+          1.135864,
+          0,
+          0,
+          0,
+          0,
+          1.732051,
+          0,
+          0,
+          -0.000204,
+          -0.000691,
+          -1.0001,
+          -1,
+          0,
+          0,
+          -0.050005,
+          0
+        ],
+        "telemetry": {
+          "yawDegrees": 51.56620335639318,
+          "pitchDegrees": 0,
+          "rollDegrees": 0,
+          "forwardLength": 1.000000090514496,
+          "upLength": 1,
+          "orthogonality": 0
+        }
+      },
+      "validationEnabled": true,
+      "validationErrors": 0,
+      "compiledGbufferDraws": 2989,
+      "compiledForwardDraws": 834,
+      "channels": [
+        "color",
+        "depth",
+        "objectId",
+        "normals",
+        "motionVectors",
+        "temporalConfidence"
+      ],
+      "anomalies": []
+    }
+  ],
+  "motionReview": {
+    "overviewSecondsIn": [
+      0,
+      41.76,
+      80.08,
+      120.76,
+      160.2,
+      200.28,
+      240.08,
+      280.04,
+      320.12,
+      360.04
+    ],
+    "doorwayEntryWindowSeconds": [
+      180,
+      200
+    ],
+    "overviewSecondsOut": [
+      0,
+      25.04,
+      50.16,
+      76.04,
+      100.12,
+      125.76,
+      150,
+      175.44
+    ],
+    "observations": "Street, doorway and interior remain visible; the camera stays above floors and crosses the threshold in both directions. No doorway clipping or abrupt exposure flash was observed in the inspected frames. UI diagnostic cadence remains visibly slow and glass/metal reflections remain approximate.",
+    "clips": [
+      {
+        "file": "editor-walk-in-2027-01-01.mp4",
+        "sourceWindowSeconds": [
+          180,
+          210
+        ]
+      },
+      {
+        "file": "editor-walk-out-2027-01-01.mp4",
+        "sourceWindowSeconds": [
+          60,
+          95
+        ]
+      }
+    ],
+    "reviewedGoldens": false,
+    "shippingPerformanceAcceptance": false
+  }
+}

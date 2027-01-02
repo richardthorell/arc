@@ -1,0 +1,151 @@
+{
+  "formatVersion": 1,
+  "status": "completed camera-only soak; physical traversal is a separate gate",
+  "sourceCommit": "f6382a87",
+  "configuration": "Shipping",
+  "report": {
+    "backendPresentIncludingWaits": {
+      "averageFps": 38.745171029660945,
+      "maximumMs": 224.5912,
+      "meanMs": 25.80966797731931,
+      "medianMs": 24.2536,
+      "onePercentLowFps": 14.313591980034897,
+      "p95Ms": 34.8699,
+      "p99Ms": 51.8168,
+      "samples": 40387
+    },
+    "bookmark": "route",
+    "completed": true,
+    "configuration": "Shipping",
+    "cpuAdvance": {
+      "averageFps": 2885.556178396477,
+      "maximumMs": 46.2815,
+      "meanMs": 0.34655364102309966,
+      "medianMs": 0.2873,
+      "onePercentLowFps": 385.2822927119277,
+      "p95Ms": 0.6266,
+      "p99Ms": 1.1037,
+      "samples": 40387
+    },
+    "cpuExtraction": {
+      "averageFps": 104.89927831395238,
+      "maximumMs": 119.2889,
+      "meanMs": 9.532954049570355,
+      "medianMs": 8.8429,
+      "onePercentLowFps": 33.902606773113106,
+      "p95Ms": 14.0777,
+      "p99Ms": 19.5119,
+      "samples": 40387
+    },
+    "cpuPresentIncludingWaits": {
+      "averageFps": 22.69975900263275,
+      "maximumMs": 344.1059,
+      "meanMs": 44.0533311337807,
+      "medianMs": 41.4282,
+      "onePercentLowFps": 8.838842487591226,
+      "p95Ms": 59.7679,
+      "p99Ms": 87.8431,
+      "samples": 40387
+    },
+    "cpuSubmission": {
+      "averageFps": 114.80213934996185,
+      "maximumMs": 98.9629,
+      "meanMs": 8.710639067026518,
+      "medianMs": 8.2312,
+      "onePercentLowFps": 38.568887675475175,
+      "p95Ms": 12.0358,
+      "p99Ms": 15.9855,
+      "samples": 40387
+    },
+    "driver": "NVIDIA",
+    "driverVersion": 2559967232,
+    "durationSeconds": 1800.0,
+    "failure": "",
+    "firstPresentationMs": 2541.0814,
+    "format": "arc.benchmark",
+    "formatVersion": 1,
+    "frame": {
+      "averageFps": 22.437090409302183,
+      "maximumMs": 345.7044,
+      "meanMs": 44.56905872186576,
+      "medianMs": 41.8918,
+      "onePercentLowFps": 8.689272067481278,
+      "p95Ms": 60.6497,
+      "p99Ms": 89.1801,
+      "samples": 40387
+    },
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "gpuPassSum": {
+      "averageFps": 305.25748875793704,
+      "maximumMs": 39.683232,
+      "meanMs": 3.275922907146038,
+      "medianMs": 3.218144000000001,
+      "onePercentLowFps": 207.03611880793505,
+      "p95Ms": 3.9856320000000007,
+      "p99Ms": 4.504352000000001,
+      "samples": 40386
+    },
+    "gpuTimestampSupport": true,
+    "hardwareThreads": 8,
+    "height": 1080,
+    "limitations": [
+      "GPU pass sums are not critical-path GPU duration; originating frame IDs are retained.",
+      "CPU present time includes renderer work and waits; separate presentation wait timing is unavailable.",
+      "Process memory is sampled every 60 presentations. Triangle counts and pipeline preparation time are not exposed by this host.",
+      "Scene draw counts are extraction submissions, excluding additional shadow/depth pass commands. Texture bytes cover managed streaming only, not total GPU allocation.",
+      "Frame intervals include loop and instrumentation overhead; capture-mode timings are diagnostic only."
+    ],
+    "mode": "timing",
+    "nativeResolution": true,
+    "peakSampledPrivateBytes": 7316054016,
+    "peakWorkingSetBytes": 5788897280,
+    "presentationWaitMs": null,
+    "projectGuid": "2a2e1d64-0256-4810-9c36-c33cf406871a",
+    "startupAndHydrationMs": 8988.1691,
+    "triangles": null,
+    "validationEnabled": false,
+    "validationErrors": 0,
+    "warmupSeconds": 10.0,
+    "width": 1920
+  },
+  "hardware": {
+    "os": "Windows-10-10.0.19045-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 94 Stepping 3, GenuineIntel",
+    "logicalProcessors": 8,
+    "windows": {
+      "gpu": [
+        {
+          "Name": "NVIDIA GeForce RTX 5070 Ti",
+          "DriverVersion": "32.0.16.1088"
+        }
+      ],
+      "cpu": [
+        {
+          "Name": "Intel(R) Core(TM) i7-6700K CPU @ 4.00GHz",
+          "NumberOfCores": 4,
+          "NumberOfLogicalProcessors": 8
+        }
+      ],
+      "os": {
+        "Caption": "Microsoft Windows 10 Home",
+        "Version": "10.0.19045",
+        "BuildNumber": "19045"
+      },
+      "system": {
+        "TotalPhysicalMemory": 17117343744
+      }
+    }
+  },
+  "distributionSha256": "ead529af2c322003c2b0dd04e32749e87655ecfec25353779d3bb35efa272485",
+  "frameCsvSha256": "9928d28576e661f3d300990a13caeeeb97859ad01f0400a25e8dac339e891c6d",
+  "processExitCode": 0,
+  "wallClockSeconds": 1826.1892621996813,
+  "notes": [
+    "Camera inspection route only; no character traversal.",
+    "Validation and capture disabled. This run does not establish Vulkan validation acceptance.",
+    "Small editor JavaScript tests and Python checks ran concurrently; use the isolated 60-second runs for performance comparisons.",
+    "Runtime logged simulation catch-up warnings. No 60 Hz delivery claim.",
+    "Memory CSV retains every sixtieth measured frame and the final frame; memory itself is sampled every sixty presentations."
+  ]
+}

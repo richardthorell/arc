@@ -1,0 +1,288 @@
+{
+  "formatVersion": 1,
+  "sourceCommit": "7f0a0587399b1bbfb5877a6b1592756efa282943",
+  "configuration": "Shipping",
+  "distributionSha256": "0bd5274e3618312338dfaa9028b8b0e4e3940b23e27a3ae09e035d407d52d397",
+  "relocatedToTemporaryDirectory": true,
+  "unrelatedWorkingDirectory": true,
+  "originalContentDirectoryUnavailableDuringRun": true,
+  "originalContentRestoredAfterRun": true,
+  "launch": {
+    "exitCode": 0,
+    "role": "client",
+    "entrypoint": "bin/BistroGame.exe",
+    "timeoutSeconds": 600.0
+  },
+  "report": {
+    "backendPresentIncludingWaits": {
+      "averageFps": 3.1152583160513445,
+      "maximumMs": 594.1452,
+      "meanMs": 321.0006678571429,
+      "medianMs": 305.566,
+      "onePercentLowFps": 1.6830902614377763,
+      "p95Ms": 451.0071,
+      "p99Ms": 594.1452,
+      "samples": 28
+    },
+    "bookmark": "walk-route",
+    "capture": {
+      "builtinShaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+      "cameraForward": [
+        0.5368225574493408,
+        0.0,
+        -0.8436951637268066
+      ],
+      "cameraPosition": [
+        -12.003540992736816,
+        1.9366146326065063,
+        6.001770496368408
+      ],
+      "channels": [
+        {
+          "channel": 0,
+          "file": "0.raw",
+          "format": 1,
+          "height": 1080,
+          "width": 1920
+        },
+        {
+          "channel": 1,
+          "file": "1.raw",
+          "format": 7,
+          "height": 1080,
+          "width": 1920
+        },
+        {
+          "channel": 2,
+          "file": "2.raw",
+          "format": 3,
+          "height": 1080,
+          "width": 1920
+        },
+        {
+          "channel": 3,
+          "file": "3.raw",
+          "format": 4,
+          "height": 1080,
+          "width": 1920
+        },
+        {
+          "channel": 4,
+          "file": "4.raw",
+          "format": 2,
+          "height": 1080,
+          "width": 1920
+        },
+        {
+          "channel": 5,
+          "file": "5.raw",
+          "format": 2,
+          "height": 1080,
+          "width": 1920
+        },
+        {
+          "channel": 6,
+          "file": "6.raw",
+          "format": 2,
+          "height": 1080,
+          "width": 1920
+        },
+        {
+          "channel": 13,
+          "file": "13.raw",
+          "format": 5,
+          "height": 1080,
+          "width": 1920
+        },
+        {
+          "channel": 12,
+          "file": "12.raw",
+          "format": 6,
+          "height": 1080,
+          "width": 1920
+        }
+      ],
+      "compiledForwardDraws": 834,
+      "compiledGbufferDraws": 2989,
+      "diagnostics": [],
+      "exposureEV100": 12.21642017364502,
+      "exposureMultiplier": 0.0001751095405779779,
+      "exposureValid": true,
+      "farPlane": 500.0,
+      "frame": 8,
+      "gpuVisibility": {
+        "candidates": 3823,
+        "enabled": true,
+        "fallback": "",
+        "frustumRejected": 772,
+        "historyValid": true,
+        "hzb": true,
+        "occlusionRejected": 318
+      },
+      "nearPlane": 0.05000000074505806
+    },
+    "completed": true,
+    "configuration": "Shipping",
+    "cpuAdvance": {
+      "averageFps": 975.3344874791436,
+      "maximumMs": 1.6264,
+      "meanMs": 1.0252892857142857,
+      "medianMs": 0.9744,
+      "onePercentLowFps": 614.8548942449581,
+      "p95Ms": 1.5529,
+      "p99Ms": 1.6264,
+      "samples": 28
+    },
+    "cpuApiTimings": {
+      "acquire": {
+        "averageFps": 34038.414782397274,
+        "maximumMs": 0.0485,
+        "meanMs": 0.02937857142857143,
+        "medianMs": 0.0275,
+        "onePercentLowFps": 20618.556701030928,
+        "p95Ms": 0.0426,
+        "p99Ms": 0.0485,
+        "samples": 28
+      },
+      "compiledPipelineCreation": null,
+      "frameFenceWait": {
+        "averageFps": 107858.24345146382,
+        "maximumMs": 0.0139,
+        "meanMs": 0.00927142857142857,
+        "medianMs": 0.0086,
+        "onePercentLowFps": 71942.44604316547,
+        "p95Ms": 0.0129,
+        "p99Ms": 0.0139,
+        "samples": 28
+      },
+      "queuePresent": {
+        "averageFps": 9674.855740990291,
+        "maximumMs": 0.1573,
+        "meanMs": 0.10336071428571428,
+        "medianMs": 0.095,
+        "onePercentLowFps": 6357.279084551812,
+        "p95Ms": 0.138,
+        "p99Ms": 0.1573,
+        "samples": 28
+      },
+      "queueSubmit": {
+        "averageFps": 722.675758615973,
+        "maximumMs": 1.8007,
+        "meanMs": 1.383746428571428,
+        "medianMs": 1.3883,
+        "onePercentLowFps": 555.3395901593825,
+        "p95Ms": 1.7994,
+        "p99Ms": 1.8007,
+        "samples": 28
+      },
+      "submissionResourceWait": {
+        "averageFps": 25.725415368987903,
+        "maximumMs": 51.1397,
+        "meanMs": 38.87206428571428,
+        "medianMs": 44.0905,
+        "onePercentLowFps": 19.554279747436922,
+        "p95Ms": 50.5655,
+        "p99Ms": 51.1397,
+        "samples": 28
+      }
+    },
+    "cpuExtraction": {
+      "averageFps": 97.34518812305267,
+      "maximumMs": 17.9874,
+      "meanMs": 10.272721428571428,
+      "medianMs": 9.2527,
+      "onePercentLowFps": 55.59447168573557,
+      "p95Ms": 16.1227,
+      "p99Ms": 17.9874,
+      "samples": 28
+    },
+    "cpuPresentIncludingWaits": {
+      "averageFps": 2.642050630616439,
+      "maximumMs": 635.0063,
+      "meanMs": 378.4938821428572,
+      "medianMs": 362.423,
+      "onePercentLowFps": 1.5747875257300596,
+      "p95Ms": 513.066,
+      "p99Ms": 635.0063,
+      "samples": 28
+    },
+    "cpuSubmission": {
+      "averageFps": 21.17725574833917,
+      "maximumMs": 59.764,
+      "meanMs": 47.220471428571436,
+      "medianMs": 52.0565,
+      "onePercentLowFps": 16.732481092296364,
+      "p95Ms": 58.1066,
+      "p99Ms": 59.764,
+      "samples": 28
+    },
+    "driver": "NVIDIA",
+    "driverVersion": 2559967232,
+    "durationSeconds": 12.0,
+    "failure": "",
+    "firstPresentationCompiledPipelineCreationMs": 30.4465,
+    "firstPresentationCompiledPipelineCreations": 4,
+    "firstPresentationMs": 3376.3006,
+    "format": "arc.benchmark",
+    "formatVersion": 1,
+    "frame": {
+      "averageFps": 2.2915839019537314,
+      "maximumMs": 1886.0459,
+      "meanMs": 436.37939642857145,
+      "medianMs": 372.4237,
+      "onePercentLowFps": 0.5302097896981192,
+      "p95Ms": 636.2961,
+      "p99Ms": 1886.0459,
+      "samples": 28
+    },
+    "gpu": "NVIDIA GeForce RTX 5070 Ti",
+    "gpuPassSum": {
+      "averageFps": 22.41264115993692,
+      "maximumMs": 57.85391999999997,
+      "meanMs": 44.6176777142857,
+      "medianMs": 50.59465599999995,
+      "onePercentLowFps": 17.284913450981378,
+      "p95Ms": 55.262975999999945,
+      "p99Ms": 57.85391999999997,
+      "samples": 28
+    },
+    "gpuTimestampSupport": true,
+    "gpuVisibleTriangles": null,
+    "hardwareThreads": 8,
+    "height": 1080,
+    "limitations": [
+      "GPU pass sums are not critical-path GPU duration; originating frame IDs are retained.",
+      "CPU synchronization metrics measure API call duration, not display latency. Acquisition/fence waits and queue-present calls are separate; resource preparation may contain additional waits.",
+      "Process memory is sampled every 60 presentations. Conventional triangle counts precede GPU visibility and exclude virtual geometry and repeated shadow/depth draws. Pipeline time covers compiled material creation calls, not all pipeline preparation or offline shader compilation.",
+      "Scene draw counts are extraction submissions, excluding additional shadow/depth pass commands. Texture bytes cover managed streaming only, not total GPU allocation.",
+      "Frame intervals include loop and instrumentation overhead; capture-mode timings are diagnostic only."
+    ],
+    "mode": "capture",
+    "nativeResolution": true,
+    "peakSampledPrivateBytes": 7329320960,
+    "peakWorkingSetBytes": 4851437568,
+    "projectGuid": "2a2e1d64-0256-4810-9c36-c33cf406871a",
+    "projectMetrics": {
+      "currentWaypoint": 1.0,
+      "grounded": 1.0,
+      "playerX": -12.001848220825195,
+      "playerY": 0.3158785104751587,
+      "playerZ": -1.9801037311553955,
+      "traversalLaps": 0.0,
+      "waypointsReached": 1.0
+    },
+    "sceneSubmittedConventionalTriangles": {
+      "maximum": 4122953,
+      "minimum": 4122953
+    },
+    "startupAndHydrationMs": 17276.919,
+    "validationEnabled": true,
+    "validationErrors": 0,
+    "warmupSeconds": 2.0,
+    "width": 1920
+  },
+  "notes": [
+    "Diagnostic capture timings include Vulkan validation and readbacks.",
+    "This short run proves source-independent rendering and initial walking, not a full traversal lap."
+  ]
+}

@@ -14,6 +14,7 @@
 #include "windows_vulkan_presenter.h"
 #include "windows_scene_smoke.h"
 #include "windows_offline_qa.h"
+#include "windows_benchmark.h"
 #include "windows_offline_qa_input.h"
 #include <chrono>
 #include <filesystem>
@@ -430,13 +431,13 @@ std::filesystem::path writable_data_root(const std::string& project_guid)
 // Extract Unicode process arguments using the Windows parser; do not split
 // WinMain's LPSTR at whitespace (it would corrupt quoted paths and values).
 // No raw argv or invalid endpoint is ever included in an error diagnostic.
-arc::project::runtime_content_options_result content_options_from_windows_command_line()
+arc::core::result<std::vector<std::string>, arc::project::project_error> arguments_from_windows_command_line()
 {
     namespace project = arc::project;
     int count = 0;
     auto* arguments = CommandLineToArgvW(GetCommandLineW(), &count);
     if (!arguments)
-        return project::runtime_content_options_result::failure(
+        return arc::core::result<std::vector<std::string>, project::project_error>::failure(
             {.code = project::project_error_code::invalid_descriptor,
              .field = "content",
              .message = "Unable to parse Windows launch arguments"});
@@ -463,15 +464,11 @@ arc::project::runtime_content_options_result content_options_from_windows_comman
     }
     LocalFree(arguments);
     if (!valid)
-        return project::runtime_content_options_result::failure(
+        return arc::core::result<std::vector<std::string>, project::project_error>::failure(
             {.code = project::project_error_code::invalid_descriptor,
              .field = "content",
              .message = "Invalid Unicode launch argument"});
-    std::vector<std::string_view> views;
-    views.reserve(owned.size());
-    for (const auto& value : owned)
-        views.emplace_back(value);
-    return project::parse_runtime_content_arguments(views);
+    return arc::core::result<std::vector<std::string>, project::project_error>::success(std::move(owned));
 }
 
 // GUI-subsystem applications do not necessarily have stdout/stderr. Write a
@@ -514,6 +511,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
 #if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
     namespace fs = std::filesystem;
     namespace project = arc::project;
+    const auto launch_began = std::chrono::steady_clock::now();
     const std::string_view packaged_arguments = command_line ? std::string_view(command_line) : std::string_view{};
     const bool scene_smoke = packaged_arguments.find("--ci-scene-smoke") != std::string_view::npos;
     const bool offline_qa = arc::platform::windows::windows_offline_qa::requested();
@@ -550,8 +548,24 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
         {.worker_count = 1, .run_inline = false, .io_worker_count = 2, .enable_render_thread = false}};
     arc::io::async_file_service native_files{jobs};
     arc::io::virtual_file_system files{jobs};
-    const auto content_options = content_options_from_windows_command_line();
+    const auto arguments = arguments_from_windows_command_line();
+    if (!arguments) return boot_failure(arguments.error().message);
+    std::vector<std::string_view> argument_views;
+    for (const auto& argument : arguments.value())
+        argument_views.emplace_back(argument);
+    const auto content_options = project::parse_runtime_content_arguments(argument_views);
     if (!content_options) return boot_failure(content_options.error().field + ": " + content_options.error().message);
+    const auto benchmark_options = project::parse_runtime_benchmark_arguments(argument_views);
+    if (!benchmark_options) return boot_failure(benchmark_options.error().message);
+    const bool benchmark = benchmark_options.value().has_value();
+    if (benchmark && (render_smoke || offline_qa))
+        return boot_failure("Benchmark and smoke/QA modes require separate runs");
+    if (benchmark)
+    {
+        definition.config.initial_width = benchmark_options.value()->width;
+        definition.config.initial_height = benchmark_options.value()->height;
+        definition.config.relative_mouse = false;
+    }
 
     project::runtime_boot_request boot;
     boot.content.trusted_launch = content_options.value();
@@ -569,6 +583,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
     boot.host.distribution.native_path = executable;
     boot.host.writable_storage_root = storage;
     boot.host.capabilities = query_platform_capabilities();
+    boot.host.benchmark = benchmark_options.value();
     boot.expected = std::move(definition.expected);
     project::packaged_runtime_request request{.boot = std::move(boot),
                                               .files = files,
@@ -831,8 +846,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
 #if defined(ARC_WINDOWS_PACKAGED_BOOTSTRAP)
                        ,
                        .session = session.get(),
-                       .pause_on_focus_loss = !(scene_smoke || first_frame_smoke || offline_qa),
-                       .qa_input = arc::platform::windows::offline_qa_input_gate{offline_qa}
+                       .pause_on_focus_loss = !(scene_smoke || first_frame_smoke || offline_qa || benchmark),
+                       .qa_input = arc::platform::windows::offline_qa_input_gate{offline_qa || benchmark}
 #endif
     };
     const arc::framework::application_config& config = runtime.config();
@@ -873,6 +888,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
     arc::platform::windows::windows_vulkan_presenter presenter;
     arc::platform::windows::windows_scene_smoke scene_check;
     arc::platform::windows::windows_offline_qa qa_check;
+    arc::platform::windows::windows_benchmark benchmark_check;
     if (render_smoke) static_cast<void>(write_ci_smoke_diagnostic("initializing packaged renderer"));
     if (const auto error = presenter.initialize(window, *session); !error.empty())
     {
@@ -881,6 +897,13 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
         return boot_failure("Renderer startup failed: " + error);
     }
     if (render_smoke) static_cast<void>(write_ci_smoke_diagnostic("presenting packaged renderer frame"));
+    if (benchmark)
+    {
+        const auto startup_ms =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - launch_began).count();
+        if (const auto error = benchmark_check.start(presenter, *session, startup_ms); !error.empty())
+            return boot_failure(error);
+    }
     if (offline_qa)
     {
         const auto error = render_smoke ? std::string("Offline QA requires a separate run from capture smoke")
@@ -967,11 +990,14 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
         if (session->state() == project::packaged_runtime_state::running ||
             session->state() == project::packaged_runtime_state::suspended)
         {
-            const auto advance_started = offline_qa ? clock::now() : clock::time_point{};
+            const auto advance_started = offline_qa || benchmark ? clock::now() : clock::time_point{};
             if (offline_qa) qa_check.before_advance();
+            if (benchmark) benchmark_check.before_advance();
             auto frame = session->advance(delta);
             const double advance_milliseconds =
-                offline_qa ? std::chrono::duration<double, std::milli>(clock::now() - advance_started).count() : 0;
+                offline_qa || benchmark
+                    ? std::chrono::duration<double, std::milli>(clock::now() - advance_started).count()
+                    : 0;
             if (!frame)
             {
                 state.failure = frame.error().field + ": " + frame.error().message;
@@ -989,6 +1015,17 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
                     {
                         state.failure = "Renderer frame failed: " + error;
                         session->request_stop();
+                    }
+                    else if (benchmark)
+                    {
+                        if (const auto benchmark_error = benchmark_check.after_present(presenter, advance_milliseconds);
+                            !benchmark_error.empty())
+                        {
+                            state.failure = benchmark_error;
+                            session->request_stop();
+                        }
+                        else if (benchmark_check.auto_exit())
+                            session->request_stop();
                     }
                     else if (offline_qa)
                     {
@@ -1071,6 +1108,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR command_line, int show_c
     if (!stopped && state.failure.empty()) state.failure = stopped.error().field + ": " + stopped.error().message;
     if (offline_qa)
         if (const auto error = qa_check.finish(state.failure); !error.empty() && state.failure.empty())
+            state.failure = error;
+    if (benchmark)
+        if (const auto error = benchmark_check.finish(state.failure); !error.empty() && state.failure.empty())
             state.failure = error;
     if (!state.failure.empty()) return boot_failure(state.failure);
     if (scene_smoke && !scene_check.finished()) return boot_failure("Packaged scene smoke ended before acceptance");

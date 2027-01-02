@@ -1,0 +1,30 @@
+{
+  "formatVersion": 1,
+  "sourceCommit": "7f0a0587399b1bbfb5877a6b1592756efa282943",
+  "configuration": "Shipping",
+  "usesInstalledSdk": true,
+  "presentationBeforeFirstFixedTick": "passed",
+  "fixedSimulationHz": 60,
+  "lapsPerRun": 3,
+  "waypointsPerRun": 36,
+  "presentationRatesHz": [
+    30,
+    60,
+    120
+  ],
+  "routeOutput": [
+    "Bistro gameplay route: 30 Hz, 36 waypoints, 3 laps",
+    "Bistro gameplay route: 60 Hz, 36 waypoints, 3 laps",
+    "Bistro gameplay route: 120 Hz, 36 waypoints, 3 laps"
+  ],
+  "controlsOutput": [
+    "Bistro scheduled movement, HUD, focus, jump, reset, flight and cleanup passed at 30/60/120 Hz"
+  ],
+  "collisionSha256": {
+    "exterior": "4bf629b38b618764655a010cd1c9044e485b13b4516a1b24bbd4ca306e33f594",
+    "interior": "46f964a13abc13f9853608b0ed984967ea75fe8b355bee6264d2e03c94f69517"
+  },
+  "limitations": [
+    "Headless scheduled gameplay; no desktop input or editor Play/Stop acceptance."
+  ]
+}

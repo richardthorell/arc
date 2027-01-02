@@ -23,6 +23,11 @@ target_include_directories(BistroCameraCheck PRIVATE Source/BistroRuntime)
 target_link_libraries(BistroCameraCheck PRIVATE ARC::Scene)
 
 set(bistro_generated "${CMAKE_CURRENT_BINARY_DIR}/generated/bistro")
+add_custom_command(OUTPUT "${bistro_generated}/BistroBenchmarkData.h"
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_benchmark_data.py"
+    --project "${CMAKE_CURRENT_SOURCE_DIR}" --output "${bistro_generated}/BistroBenchmarkData.h"
+  DEPENDS tools/embed_benchmark_data.py Authoring/Bookmarks.json Authoring/BenchmarkRoute.json Authoring/Walkthrough.json
+  VERBATIM)
 add_custom_command(
   OUTPUT "${bistro_generated}/BistroData.h" "${bistro_generated}/BistroFont.cpp"
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_game_data.py"
@@ -30,7 +35,7 @@ add_custom_command(
   DEPENDS tools/embed_game_data.py Config/Player.json Config/Input.json Content/Fonts/NotoSans.ttf
   VERBATIM)
 add_library(BistroRuntime STATIC Source/BistroRuntime/Runtime.cpp Source/BistroRuntime/Walkthrough.cpp
-  "${bistro_generated}/BistroFont.cpp")
+  Source/BistroRuntime/Benchmark.cpp "${bistro_generated}/BistroBenchmarkData.h" "${bistro_generated}/BistroFont.cpp")
 target_compile_features(BistroRuntime PUBLIC cxx_std_20)
 target_link_libraries(BistroRuntime PUBLIC ARC::Runtime ARC::Scene ARC::Project)
 target_include_directories(BistroRuntime PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Source/BistroRuntime"
@@ -38,6 +43,10 @@ target_include_directories(BistroRuntime PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Sou
 add_executable(BistroWalkthroughCheck EXCLUDE_FROM_ALL tools/walkthrough_check.cpp)
 target_compile_features(BistroWalkthroughCheck PRIVATE cxx_std_20)
 target_link_libraries(BistroWalkthroughCheck PRIVATE BistroRuntime)
+add_executable(BistroWalkingBenchmarkCheck EXCLUDE_FROM_ALL tools/walking_benchmark_check.cpp)
+target_compile_features(BistroWalkingBenchmarkCheck PRIVATE cxx_std_20)
+target_include_directories(BistroWalkingBenchmarkCheck PRIVATE "${bistro_generated}")
+target_link_libraries(BistroWalkingBenchmarkCheck PRIVATE BistroRuntime)
 add_executable(BistroCollisionCheck EXCLUDE_FROM_ALL tools/collision_check.cpp)
 add_dependencies(BistroCollisionCheck BistroRuntime)
 target_compile_features(BistroCollisionCheck PRIVATE cxx_std_20)

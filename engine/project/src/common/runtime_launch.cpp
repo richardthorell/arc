@@ -47,6 +47,14 @@ project_status validate_runtime_launch(const runtime_launch_descriptor& descript
     auto valid_manifest = validate_distribution_manifest(descriptor.manifest);
     if (!valid_manifest) return valid_manifest;
 
+    if (descriptor.host.benchmark)
+    {
+        if (descriptor.role != runtime_launch_role::client)
+            return invalid(project_error_code::invalid_descriptor, "benchmark", "Camera benchmarks require a client");
+        const auto valid = validate_runtime_benchmark_options(*descriptor.host.benchmark);
+        if (!valid) return valid;
+    }
+
     if (descriptor.role != runtime_launch_role::client && descriptor.role != runtime_launch_role::server)
         return invalid(project_error_code::invalid_descriptor, "role", "Unknown packaged runtime launch role");
 

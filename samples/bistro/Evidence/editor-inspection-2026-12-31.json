@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-31",
+  "sourceCommit": "dff158e9",
+  "configuration": "RelWithDebInfo editor, Vulkan validation and capture enabled",
+  "purpose": "Diagnostic inspection after the frame-zero attachment fix; not performance or golden acceptance",
+  "scene": {
+    "sceneGuid": "df48af42-eb3c-4b07-8df5-b0b899a23554",
+    "sceneName": "Bistro",
+    "sceneRevision": 2,
+    "worldEpoch": 2,
+    "totalEntityCount": 4715,
+    "dirty": false
+  },
+  "viewport": {
+    "camera": {
+      "distance": 16,
+      "focus": {
+        "position": [
+          0,
+          1,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "settings": {
+        "active": true,
+        "antiAliasing": "inherit",
+        "brightenSpeed": 3,
+        "clearColor": [
+          0.1,
+          0.22,
+          0.34,
+          1
+        ],
+        "darkenSpeed": 1,
+        "exposureCompensation": 0,
+        "exposureMetering": "average",
+        "exposureMode": "automatic",
+        "farPlane": 500,
+        "fovYDegrees": 60,
+        "manualEV100": 10,
+        "maximumEV100": 20,
+        "minimumEV100": -8,
+        "nearPlane": 0.25,
+        "orthographicHeight": 10,
+        "projection": "perspective"
+      },
+      "transform": {
+        "position": [
+          4.71748,
+          6.57645,
+          14.2355
+        ],
+        "rotation": [
+          -0.1748,
+          0.156801,
+          0.0282091,
+          0.971629
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "frameIndex": 127,
+    "width": 1226,
+    "height": 878,
+    "submitted": true,
+    "renderOptions": {
+      "antiAliasing": "inherit",
+      "cameraSpeed": 4,
+      "componentGizmos": true,
+      "environment": {
+        "decals": true,
+        "fog": true,
+        "sky": true,
+        "terrain": true,
+        "vegetation": true,
+        "water": true
+      },
+      "grid": false,
+      "hoverOutline": true,
+      "overlay": "none",
+      "realtime": true,
+      "renderMode": "shaded",
+      "selectionBounds": false,
+      "selectionHierarchy": false,
+      "selectionOutline": true,
+      "shadows": true,
+      "skeletons": false,
+      "visualization": "standard"
+    },
+    "triangles": 4122953
+  },
+  "transition": {
+    "fromFrame": 127,
+    "appliedFrame": 127,
+    "capturedFrame": 129,
+    "finalFrame": 130
+  },
+  "capture": {
+    "succeeded": true,
+    "frameIndex": 129,
+    "shaderBundle": "cf384f0abca51b8fe9406ef712df9487727ca98b717fee280e33497050e27253",
+    "validationEnabled": true,
+    "validationErrors": 0,
+    "renderPath": "deferred",
+    "compiledGbufferDraws": 2989,
+    "compiledForwardDraws": 834,
+    "exposureEV100": 12.054363,
+    "temporalHistoryValid": true
+  },
+  "channelsCaptured": [
+    "color",
+    "depth",
+    "objectId",
+    "normals",
+    "motionVectors",
+    "temporalConfidence"
+  ],
+  "anomalies": [],
+  "reviewedImage": "editor-inspection-2026-12-31.png",
+  "review": "Textured street, restaurant, scooter, foliage and red awnings are visible.",
+  "lifecycle": {
+    "inspection": "passed after UI attachment fix 877d551a",
+    "play": "failed: native host stopped responding after Play",
+    "diagnosis": "Viewport runtime tick waited for the main-thread-affinity physics job; host main thread waited for the viewport-held mutex. Native thread stacks confirmed the cycle.",
+    "stopAndShutdown": "not accepted: native host required termination; no authoring edits were saved",
+    "additionalLogs": "Electron reported shared-texture release errors; not resolved by this run.",
+    "fixValidation": "Regression reproduces the old affinity hang and passes with any-worker scheduling plus exclusive world access. Live editor rebuild/retest is pending."
+  },
+  "nextAcceptance": [
+    "Rebuild the development SDK, native host and BistroEditor module with the physics scheduling fix.",
+    "Repeat Play, movement, pause/resume, Stop and clean editor shutdown through normal UI and gateway diagnostics.",
+    "Review manual input and rendered motion; finish shadow opacity, glass/reflective fidelity and frozen golden tolerances.",
+    "Run the dedicated full-asset Windows/Vulkan workflow and continue measured CPU preparation/command-recording profiling."
+  ]
+}

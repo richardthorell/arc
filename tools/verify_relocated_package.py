@@ -155,7 +155,7 @@ def smoke(distribution: Path | None, archive: Path | None, timeout: float,
         env["ARC_SERVER_DATA_ROOT"] = str(writable_data)
         diagnostic = workspace / "ci-smoke-diagnostic.txt"
         if manifest["role"] == "client" and any(arg in arguments for arg in (
-                "--ci-smoke", "--ci-smoke-step", "--ci-render-smoke", "--ci-scene-smoke")):
+                "--ci-smoke", "--ci-smoke-step", "--ci-render-smoke", "--ci-scene-smoke", "--benchmark")):
             env["ARC_CI_SMOKE_LOG"] = str(diagnostic)
         else:
             env.pop("ARC_CI_SMOKE_LOG", None)

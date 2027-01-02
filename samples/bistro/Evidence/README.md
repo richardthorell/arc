@@ -106,8 +106,10 @@ in this report must not be used as performance results.
 The live close retest also failed to exit normally after the window-close request;
 the owned editor process tree was terminated to allow rebuilding. Bounded
 shared-texture waits alone have not established clean shutdown acceptance. The
-run also logged Electron shared-texture release errors. Neither shutdown nor the
-30-minute stability gate is complete.
+run also logged Electron shared-texture release errors. At that stage, neither
+shutdown nor the 30-minute stability gate was complete.
+The close-dialog state was not recorded, so this does not isolate a shutdown
+deadlock from an unanswered save/discard dialog.
 
 Hardware: NVIDIA RTX 5070 Ti, driver 610.88, 16 GB VRAM; Intel i7-6700K,
 4 cores/8 threads; 16 GB system RAM; Windows 10 Home build 19045. This was a
@@ -117,6 +119,174 @@ out-of-memory errors. Subsequent capture and timing work must run separately fro
 compilation. Both matrices ran without concurrent builds, distinguishing the
 earlier editor allocation failure from build contention. Electron also reports
 intermittent shared-texture release errors; these remain under investigation.
+
+## Shipping source independence and scheduled walking
+
+The updated package passed a 12-second rendered walking check after relocation
+to a temporary directory, launched from an unrelated working directory. The
+original sample `Content` directory was moved aside for the entire run and
+restored in cleanup. The package exited successfully, reached its first walking
+waypoint and reported zero Vulkan validation errors. It includes 21 distribution
+files and uses cooked content plus embedded gameplay/font data.
+
+![Relocated Shipping Bistro with its original content unavailable](shipping-source-independent-walk.png)
+
+The [nine-channel report](shipping-source-independent-walk.json) preserves
+the package hash, shader bundle, camera, exposure and executed paths. The image
+was inspected: the street, scooter, entrance and readable HUD render correctly.
+This short run is not a full-lap or performance acceptance result.
+
+The [scheduled route fixture](scheduled-walking-route.json) also verifies three
+laps at each of 30/60/120 Hz using the regular input, controller, camera and HUD
+against the authored collision. A [75-second packaged run](packaged-walking-75s.json)
+completed three laps.
+The subsequent [30-minute physical walking soak](Performance/walking-soak-2026-12-31.json)
+completed 73 laps and 879 waypoints, survived minimize/restore and exited cleanly.
+It ran without validation or captures and is stability evidence; its timings
+include window lifecycle interruptions and are not isolated performance results.
+The earlier 75-second run's screen-recording attempt captured blank window frames, and desktop capture
+could not obtain foreground access. Those recordings provide no visual-motion
+evidence. Manual keyboard/mouse traversal and editor Play/Stop remain open.
+
+## Editor inspection and remaining Play/Stop gate
+
+![Editor inspection after preserving the initializing viewport surface](editor-inspection-2026-12-31.png)
+
+The [editor diagnostic record](editor-inspection-2026-12-31.json) preserves scene,
+camera, shader and path identity. The initial viewport stalled while polling
+repeatedly replaced a successfully attached surface before its first frame.
+Keeping that surface attached and preventing overlapping attach requests fixes
+the reproduction. All 14 viewport component tests, focused lint and the full
+TypeScript check pass. The live viewport then advanced; a six-channel capture
+at frame 129 reports no anomalies and zero Vulkan validation errors. The image
+was inspected and is diagnostic evidence, not a reviewed golden.
+
+The subsequent Play attempt exposed a separate native scheduling deadlock.
+Thread stacks show the viewport thread waiting for the main-thread-affinity
+physics job while the host main thread waits for the viewport-held mutex.
+The regression reproduces that dependency and passes after allowing any worker
+to run physics while retaining exclusive world access. The native host required
+termination; Play/Stop and clean editor shutdown have not passed. Shared-texture
+release errors also remain unresolved. No authoring edits were saved.
+
+## Editor lifecycle follow-up, 2027-01-01
+
+The matching development SDK, native host and BistroEditor were rebuilt with
+the physics scheduling fix. A fresh process completed Play, Pause, Resume,
+Stop and normal window Close. Native and editor processes exited without forced
+termination. The [six-channel diagnostic](editor-play-before-presentation-2027-01-01.json)
+reports zero Vulkan validation errors and no capture anomalies. Physics PR #1278
+also has a green full CI gate on `19ed6266` and is ready for review.
+
+![Play before correcting presentation systems](editor-play-before-presentation-2027-01-01.png)
+
+This image is rejected as gameplay camera/HUD acceptance: the camera stays at
+its authored position and the HUD is absent. Code inspection found that both
+the editor simulation and Play world disable presentation systems, which are
+responsible for Bistro's interpolated camera and HUD. Play now enables those
+systems while the authoring world stays opted out. A regression checks camera
+presentation without a fixed tick and after Stop/restart: it fails before the
+fix and passes afterward (28 assertions). All 198 native editor cases / 31,150
+assertions pass with the pinned Slang compiler. The image above predates that
+fix and still shows unfinished glass shading.
+
+Cold project loading took 68.7 seconds. The first frame then spent several
+minutes preparing a forward material pipeline; a native stack found the render
+thread inside NVIDIA's pipeline compiler. Frame-zero capture deadlines during
+that interval did not establish another deadlock. Startup and pipeline preparation
+remain separate performance costs requiring improvement.
+
+Further editor fixes now have focused regressions: stale asynchronous surface
+attachments after StrictMode cleanup, producer texture ownership after failed
+delivery, overlapping runtime inspection queries, and conflicting pointer lock
+and pointer capture on right-click. The live session above preceded the last
+three fixes. It reported shared-texture transfer timeouts/release errors and
+the right-click InvalidStateError; the movement capture timed out. It does not
+establish manual movement or motion acceptance.
+
+Repeat live camera/HUD, input and lifecycle acceptance after the presentation
+fix and the updated delivery/input/polling code. Shadow opacity, glass fidelity,
+frozen golden tolerances, the dedicated full-asset workflow and the measured
+Shipping performance target remain open. Profile CPU preparation and command
+recording separately from capture and validation runs.
+
+### Large-hierarchy reproduction
+
+The first presentation-fix retest completed the normal Play/Pause/Resume/Stop
+and Close controls, and the pointer-capture exception did not recur. Rendering
+nevertheless stopped at frame 61. A generated three-entity project rendered
+normally, while the same scene with 4,712 additional empty entities reproduced
+the capture timeout and three shared-texture release errors. This isolates a
+trigger independent of Bistro's geometry and materials.
+
+The hierarchy now mounts only visible rows plus a small margin. The
+[comparison record](editor-hierarchy-2027-01-01.json) preserves the fixture and
+capture identity: mounted rows fell from 4,717 to 16; the six-channel retest
+passed with zero validation errors and no shared-texture release errors.
+Thirteen hierarchy tests cover bounded row count, distant scrolling/search,
+collapse state, keyboard navigation, hierarchy shrink and keeping a focused
+rename mounted. TypeScript and lint pass. These are diagnostic results, not
+Shipping timing measurements or proof of recovery after arbitrary Chromium
+stalls. Full Bistro acceptance is repeated separately.
+
+![Large hierarchy with bounded mounted rows and a functioning viewport](editor-hierarchy-2027-01-01.png)
+
+### Full-scene Play after presentation and hierarchy fixes
+
+The [full-scene record](editor-windowed-play-2027-01-01.json) supersedes the
+camera/HUD and texture-delivery failures above for the tested run. Bistro's
+4,715 entities now render from the gameplay spawn with a readable HUD. Actual
+right-click capture and keyboard movement change the camera. Pause/Resume,
+Stop, a second Play and normal Close succeed without forced termination or
+saved authoring edits. Six-channel captures report zero Vulkan validation
+errors and no anomalies. No pointer-capture exception or shared-texture release
+error occurs in this run; arbitrary Chromium stall recovery is not established.
+
+![Bistro gameplay camera and HUD in the editor](editor-windowed-play-2027-01-01.png)
+
+The [editor UI image](editor-windowed-play-ui-2027-01-01.png) also shows the
+bounded hierarchy beside the active Play viewport. These are inspected
+diagnostics, not frozen reference images or timing measurements.
+
+Two quick reset taps failed: a press and release arriving before the next
+simulation tick were both discarded by the input action edge calculation.
+The new core regression fails before the fix and passes afterward. ARC now
+retains complete action transitions until the next frame, including chords,
+alternative bindings, analog thresholds and device disconnects. All thirteen
+input test executables pass. The scheduled Bistro fixture now sends both reset
+events within one fixed step; live retesting against the matching rebuilt SDK
+is tracked separately.
+
+Full manual exterior/interior/return traversal, motion review, compiled cutout
+shadows, glass fidelity, frozen references, the dedicated workflow and the
+Shipping performance target remain open. Cold load and pipeline preparation
+also remain slow.
+
+### Completed reset and lifecycle retest
+
+The [final input record](editor-input-reset-2027-01-01.json) preserves both
+reproductions and the passing integrated run. After the core input fix, a tap
+immediately following focus regain still failed because Bistro cleared the new
+commands while unpausing. Its scheduled regression fails before the sample fix
+and passes afterward at 30/60/120 Hz. The integrated benchmark also still
+completes three physical laps and 36 waypoints at each presentation rate.
+
+In the final live run, real keyboard input moves the camera 1.92 m. Right-click
+recapture followed immediately by a complete R tap returns it within 3 mm of
+spawn. Pause/Resume, Stop, a second Play and normal Close succeed. All four
+six-channel captures pass with zero Vulkan validation errors and no capture
+anomalies. The [UI image](editor-input-hud-2027-01-01.png) shows the toolbar above
+the rendered area and an unobscured HUD. Authoring remains clean.
+
+![Reset restores the gameplay spawn](editor-input-reset-2027-01-01.png)
+
+One late shared-texture release error nevertheless occurred during this final
+lifecycle run. Rendering and captures continued, but the lifetime/recovery issue
+remains open; Vulkan validation does not cover Electron's texture bookkeeping.
+The preceding run also had one capture exceed its ten-second deadline before
+subsequent captures recovered. The input fix does not establish the broader
+graphics regression gate. These captures remain inspected diagnostics, not
+frozen goldens, complete manual traversal/motion review or performance results.
 
 ### Shared-texture stall recovery and cutout shadows (2027-01-01)
 
@@ -150,6 +320,43 @@ Integrated gameplay, packaging and soak evidence is maintained in the dependent
 benchmark PR's [evidence directory](https://github.com/richardthorell/arc/tree/feat/bistro-benchmark/samples/bistro/Evidence).
 Glass/refraction fidelity, reviewed frozen references, cold pipeline preparation
 and the Shipping performance target remain follow-up work.
+
+### Completed editor input traversal and recovery
+
+The [final integration record](editor-traversal-recovery-2027-01-01.json)
+supersedes the pending input-traversal and texture-recovery items above for the
+tested scenarios. Normal editor mouse/keyboard input reaches all twelve authored
+street/interior/return waypoints through the real controller, without moving the
+camera or player through debug writes. The harness uses calibrated Windows
+relative input restricted to the owned foreground editor. It pauses once inside
+to lengthen key holds for the slow diagnostic cadence, then resumes without a
+reset or teleport. The record retains 95 captured poses, with eye heights between
+1.90 m and 2.28 m, and the 0.65 m waypoint tolerance.
+
+Actual screen recordings were inspected across both segments and more closely
+at the entrance. The [30-second entry clip](editor-walk-in-2027-01-01.mp4) and
+[35-second exit clip](editor-walk-out-2027-01-01.mp4) preserve wall-clock cadence
+without interpolating frames. Floors, doorway and interior remain visible; no
+floor fall, doorway clipping or abrupt exposure flash was observed in the
+inspected frames. The UI remains visibly slow during diagnostic recording and
+readbacks, and glass/metal reflections remain approximate. This is not a smooth
+60 Hz demonstration or a performance result.
+
+![Interior reached through normal input](editor-traversal-interior-2027-01-01.png)
+
+The full Bistro scene then survives a three-second UI-thread stall, Pause/Resume,
+Stop, a second Play and normal Close. The native host exits normally, authoring
+remains clean, and no texture-release errors occur. Three six-channel lifecycle
+captures report zero Vulkan validation errors and no anomalies; all 95 traversal
+captures also report zero validation errors. The second Play restores the spawn.
+
+![Second Play restores the gameplay spawn](editor-traversal-restart-2027-01-01.png)
+
+This run uses native/editor code at `e2350f09` and the compatible gameplay module
+at `723a9844`. The later snapshot-wrapper change only adds the Android libc++
+fallback; its native build and CI validation are reported in the PR. Final
+reviewed references, glass fidelity, cold loading/pipeline preparation, the
+dedicated full-asset workflow and the Shipping frame-time target remain open.
 
 Environment artwork: Amazon Lumberyard Bistro, distributed by NVIDIA ORCA under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Original attribution and
